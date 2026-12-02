@@ -8,6 +8,8 @@
  *   4. 她正忙（这个调度器看到的，或别的插件说的）不投递。
  *   5. idleCountsSeen：「他来过」打断安静，也解掉「上次没人接」的折扣。
  *   6. 处境和身份段照配置说实话。
+ *   7. 配了 sendTools：自己醒的那一轮只把发送工具真发出去的那句记进事件流（2026-12-03）。
+ *      工具交回 `{ ok:false }`（宿主照样记 isError:false）也算没发出去；正文不记。
  */
 import { test, before, after } from 'node:test'
 import assert from 'node:assert/strict'
@@ -28,6 +30,9 @@ const { normalizeConfig, updateConfig, loadConfig } = await import('../lib/setti
 const { driveOf } = await import('../lib/drive.js')
 const { idleHoursOf, proactiveSection, proactiveConfig } = await import('../lib/proactive.js')
 const { proactiveBrief, PROACTIVE_BRIEF } = await import('../lib/persona.js')
+const { sentOf } = await import('../lib/compact.js')
+const { validateEvent } = await import('../lib/schema.js')
+const { searchEvents, renderRecall } = await import('../lib/recall.js')
 
 const HOUR = 3_600_000
 const realNow = Date.now
@@ -47,6 +52,7 @@ async function until(cond, ms = 8000) {
 
 function host({ bail, append } = {}) {
   const listeners = []
+  const hooks = []
   const followups = []
   const appended = []
   const session = { id: 's-main', header: { id: 's-main' }, append: append ?? ((type, m, o) => { appended.push({ type, text: m?.content?.[0]?.text, op: o?.surfaceOp }); return { seq: 999 } }) }
@@ -54,7 +60,13 @@ function host({ bail, append } = {}) {
   const registry = { get: (id) => (id === 'w' ? ws : undefined), list: () => [ws], archivedSessionIds: [], create: async () => ws, rename: async () => {}, addSession: async () => {}, removeSession: async () => {} }
   const ctx = {
     get: (n) => (n === 'workspaceRegistry' ? registry : undefined),
-    on: (ev, fn) => { if (ev !== 'session/event') return () => {}; listeners.push(fn); return () => { const i = listeners.indexOf(fn); if (i >= 0) listeners.splice(i, 1) } },
+    on: (ev, fn) => {
+      // 宿主的 `tools/result` 钩子：工具交回的值只有这里拿得到（会话事件里只有 content / isError）。
+      const list = ev === 'session/event' ? listeners : ev === 'tools/result' ? hooks : null
+      if (!list) return () => {}
+      list.push(fn)
+      return () => { const i = list.indexOf(fn); if (i >= 0) list.splice(i, 1) }
+    },
     ...(bail ? { bail } : {}),
     sessionController: {
       create: async () => { throw new Error('exists') },
@@ -62,7 +74,9 @@ function host({ bail, append } = {}) {
     },
   }
   const emit = (event) => { for (const fn of [...listeners]) fn(session, event) }
-  return { ctx, followups, appended, emit }
+  /** 宿主先通知钩子、再写 tool/result：测试里也按这个次序。 */
+  const hook = (exec, result) => { for (const fn of [...hooks]) fn(exec, result) }
+  return { ctx, followups, appended, emit, hook, hooks }
 }
 
 let n = 0
@@ -83,15 +97,20 @@ const metas = async (root) => (await readEvents(root)).events.filter((e) => e.ty
 const utts = async (root) => (await readEvents(root)).events.filter((e) => e.type === 'utterance' && e.source === 'timer')
 
 const REASON = '想跟他说一句。'.repeat(40)
-/** 一轮：ping、调一次工具、工具结果、turn/end。text 非空就再写一句正文。 */
-function playTurn(h, { tool = 'send_chat', isError = false, text = '' } = {}) {
+/**
+ * 一轮：ping、调一次工具、工具结果、turn/end。text 非空就再写一句正文。
+ * `value` 给了就先走一次 `tools/result` 钩子（工具交回的值），再写会话里的 tool/result。
+ * `argsAs` 是 'string' 时参数按宿主记在 tool-call 块里的样子写成 JSON 字符串。
+ */
+function playTurn(h, { tool = 'send_chat', isError = false, text = '', args = { text: '你好' }, value, argsAs = 'object' } = {}) {
   const ping = h.followups.at(-1).message
   h.emit({ type: 'turn/start', seq: 9 })
   h.emit({ type: 'user/message', seq: 10, surfaceOp: 'append', data: ping })
   const content = [{ type: 'reasoning', text: REASON }]
-  if (tool) content.push({ type: 'tool-call', id: 'c1', name: tool, arguments: { text: '你好' } })
+  if (tool) content.push({ type: 'tool-call', id: 'c1', name: tool, arguments: argsAs === 'string' ? JSON.stringify(args) : args })
   if (text) content.push({ type: 'text', text })
   h.emit({ type: 'assistant/message', seq: 11, surfaceOp: 'append', data: { message: { id: 'a', role: 'assistant', content } } })
+  if (tool && value !== undefined) h.hook({ name: tool, callId: 'c1', arguments: args }, isError ? { isError: true, error: { message: 'x' }, content: [] } : { isError: false, value, content: [] })
   if (tool) h.emit({ type: 'tool/result', seq: 12, surfaceOp: 'append', data: { message: { role: 'tool', toolCallId: 'c1', isError, content: [{ type: 'text', text: 'x' }] } } })
   h.emit({ type: 'turn/end', seq: 14 })
 }
@@ -267,11 +286,128 @@ test('醒着没开口：一个字都不进事件流', async () => {
   assert.equal(r.utts.length, 0, '没说话就不该多一条 utterance')
 })
 
-test('配了 sendTools、话从工具出去的：账照记，不编原文', async () => {
-  const r = await run({ sendTools: ['send_chat'] }, { tool: 'send_chat' })
+test('配了 sendTools、参数里认不出原话：账照记，不编原文', async () => {
+  const r = await run({ sendTools: ['send_chat'] }, { tool: 'send_chat', args: { chat: 'room-1' } })
   assert.ok(r.meta.includes('proactive-turn'))
-  assert.equal(r.utts.length, 0, '正文没留，就不该凭空造一条 utterance')
+  assert.equal(r.utts.length, 0, '认不出发出去的是哪句，就不该凭空造一条 utterance')
   assert.ok(r.logs.some((l) => l.includes('话是从工具发出去的')), '日志要把这件事说清楚')
+})
+
+test('配了 sendTools、发成了：按参数里的原话记一条，不带 who（工具没说对谁）', async () => {
+  const r = await run({ sendTools: ['send_chat'] }, { tool: 'send_chat', args: { chat: 'room-1', text: '雨停了，出去走走？' } })
+  assert.ok(r.meta.includes('proactive-turn'))
+  assert.equal(r.utts.length, 1)
+  assert.equal(r.utts[0].text, '雨停了，出去走走？')
+  assert.deepEqual(r.utts[0].flags, ['uncommitted'])
+  assert.equal(r.utts[0].source, 'timer')
+  assert.equal(r.utts[0].sessionId, 's-main')
+  assert.equal(r.utts[0].who, undefined, '工具没说发给谁，就不替它认成{T}')
+  assert.equal(r.utts[0].to, undefined, '去处只认工具交回的，参数里的聊天编号不抄')
+})
+
+test('配了 sendTools、发成了还写了正文：只记发出去的那句，正文不记（2026-12-03）', async () => {
+  const r = await run({ sendTools: ['send_chat'] }, { tool: 'send_chat', args: { text: '晚饭吃了吗' }, text: '我先问一句，等他回。' })
+  assert.ok(r.meta.includes('proactive-turn'))
+  assert.deepEqual(r.utts.map((u) => u.text), ['晚饭吃了吗'], '正文只留在会话里、到不了人，不该记成说过的话')
+})
+
+test('配了 sendTools：工具交回的 said / to / who / scene 优先于参数', async () => {
+  const value = { ok: true, said: '真正发出去的这句', to: 'QQ 私聊', who: { id: 'owner', name: '' }, scene: 'private', message: '已发到' }
+  const r = await run({ sendTools: ['send_chat'] }, { tool: 'send_chat', args: { text: '参数里的那句' }, value, argsAs: 'string' })
+  assert.ok(r.meta.includes('proactive-turn'))
+  assert.equal(r.utts.length, 1)
+  assert.equal(r.utts[0].text, '真正发出去的这句', '工具可能改写过：以它说的为准')
+  assert.equal(r.utts[0].to, 'QQ 私聊')
+  assert.deepEqual(r.utts[0].who, { id: 'owner', name: '' })
+  assert.equal(r.utts[0].scene, 'private')
+})
+
+test('配了 sendTools：发到群里的那句带 scene=group', async () => {
+  const value = { ok: true, said: '大家晚上好', to: 'QQ 群', scene: 'group' }
+  const r = await run({ sendTools: ['send_chat'] }, { tool: 'send_chat', args: { text: '大家晚上好' }, value })
+  assert.equal(r.utts.length, 1)
+  assert.equal(r.utts[0].scene, 'group')
+  assert.equal(r.utts[0].who, undefined)
+})
+
+test('工具交回 ok:false（没发出去）：isError 是 false 也记成没送到，正文和参数都不记', async () => {
+  const value = { ok: false, message: '没发出去：对方没连上' }
+  const r = await run({ sendTools: ['send_chat'] }, { tool: 'send_chat', args: { text: '在吗' }, value, text: '发不出去，等会儿再说。' })
+  assert.ok(r.meta.includes('proactive-fail'), '没发出去就是没送到')
+  assert.ok(!r.meta.includes('proactive-turn'), '不能算开了口')
+  assert.equal(r.utts.length, 0, '没送到的话不进「说过的话」')
+  assert.equal(r.folded, 0, '她试过，不能折掉')
+})
+
+test('工具交回 ok:false（不知道到没到）：同样记没送到，不当成说过', async () => {
+  const value = { ok: false, outcome: 'unknown', sentParts: 0, message: '不知道这句到没到（超时）。可能已经发出去了。' }
+  const r = await run({ sendTools: ['send_chat'] }, { tool: 'send_chat', args: { text: '在吗' }, value })
+  assert.ok(r.meta.includes('proactive-fail'))
+  assert.ok(!r.meta.includes('proactive-turn'))
+  assert.equal(r.utts.length, 0)
+})
+
+test('工具交回 ok:false、拆成几条只发出去前几条：整句按没发出去算，交回的 said 也不记', async () => {
+  const value = { ok: false, outcome: 'unknown', sentParts: 1, said: '在吗？今天下雨了', message: '前 1 条发出去了；第 2 条不知道到没到（超时）。' }
+  const r = await run({ sendTools: ['send_chat'] }, { tool: 'send_chat', args: { text: '在吗？今天下雨了' }, value })
+  assert.ok(r.meta.includes('proactive-fail'), '没发完就是没送到')
+  assert.ok(!r.meta.includes('proactive-turn'))
+  assert.equal(r.utts.length, 0, '只发出去一半的，这一版整句不记')
+})
+
+test('工具交回 queued:true（排进队列、等人放行）：不算开口，也不算没送到；不记原话、不折', async () => {
+  const value = { ok: true, queued: true, message: '交给主人看了，还没发出去。' }
+  const r = await run({ sendTools: ['send_chat'] }, { tool: 'send_chat', args: { text: '在吗' }, value, text: '先排着吧。' })
+  assert.ok(!r.meta.includes('proactive-turn'), '还没发出去，不算开口')
+  assert.ok(!r.meta.includes('proactive-fail'), '工具没坏，不是没送到')
+  assert.ok(!r.meta.includes('proactive-silent'), '她不是选择不说')
+  assert.equal(r.utts.length, 0, '排着队的话不进「说过的话」，正文也不记')
+  assert.equal(r.folded, 0, '这一轮留着')
+  assert.ok(r.logs.some((l) => l.includes('排着队')), '日志说清是排着队')
+})
+
+test('工具交回 ok:true：照旧算开口（钩子在、value 没有 said 时退回参数）', async () => {
+  const r = await run({ sendTools: ['send_chat'] }, { tool: 'send_chat', args: { message: '早点睡' }, value: { ok: true, message: '已发到' } })
+  assert.ok(r.meta.includes('proactive-turn'))
+  assert.deepEqual(r.utts.map((u) => u.text), ['早点睡'])
+})
+
+test('没配 sendTools（正文就是她说的话）：工具交回什么都不影响，正文照旧记成对{T}说的', async () => {
+  const r = await run({}, { tool: 'send_chat', args: { text: '你好' }, value: { ok: false }, text: '我自己醒了，书还在第十一页。' })
+  assert.ok(r.meta.includes('proactive-turn'))
+  assert.deepEqual(r.utts.map((u) => u.text), ['我自己醒了，书还在第十一页。'])
+  assert.deepEqual(r.utts[0].who, { id: 'owner', name: '' })
+  assert.equal(r.utts[0].to, undefined)
+})
+
+test('sentOf：said 优先、参数退一步、都没有就空串；去处一行、限长、去控制字符', () => {
+  assert.deepEqual(sentOf({ text: 'a' }, { said: 'b' }), { text: 'b' })
+  assert.deepEqual(sentOf(JSON.stringify({ content: 'c' }), undefined), { text: 'c' })
+  assert.deepEqual(sentOf('不是 JSON', null), { text: '' })
+  assert.deepEqual(sentOf({ chat: 'x' }, { ok: true }), { text: '' })
+  const to = sentOf({}, { to: '  QQ\n私聊' + '长'.repeat(80), who: { id: '', name: '' }, scene: 'nowhere' })
+  assert.equal(to.to, ('QQ 私聊' + '长'.repeat(80)).slice(0, 40))
+  assert.equal(to.who, undefined, '空的 who 不算')
+  assert.equal(to.scene, undefined, '认不出的场合不记')
+})
+
+test('去处只有系统侧写得进来：她自己（tool 来源）带的 to 一律不收', () => {
+  const sys = validateEvent({ type: 'utterance', text: '晚安', to: 'QQ 私聊' }, { day: 1, stage: 1, source: 'timer' })
+  assert.equal(sys.to, 'QQ 私聊')
+  const hers = validateEvent({ type: 'utterance', text: '晚安', to: 'QQ 私聊' }, { day: 1, stage: 1, source: 'tool' })
+  assert.equal(hers.to, undefined)
+  const heard = validateEvent({ type: 'heard', text: '晚安', to: 'QQ 私聊', who: { id: 'owner', name: '' } }, { day: 1, stage: 1, source: 'timer' })
+  assert.equal(heard.to, undefined, '只有 utterance 有去处')
+  const blank = validateEvent({ type: 'utterance', text: '晚安', to: '   ' }, { day: 1, stage: 1, source: 'timer' })
+  assert.equal(blank.to, undefined)
+})
+
+test('her_recall 翻到发出去的那句：写明发到哪儿，也照旧标「聊天里说的」', async () => {
+  const root = await setup({ sendTools: ['send_chat'] })
+  await appendEvent({ type: 'utterance', text: '雨停了，出去走走？', flags: ['uncommitted'], to: 'QQ 私聊', who: { id: 'owner', name: '' } }, { day: 1, stage: 1, source: 'timer' }, root)
+  const { events } = await readEvents(root)
+  const out = renderRecall(searchEvents(events, '出去走走', { now: Date.now() }).rows)
+  assert.ok(out.includes('雨停了，出去走走？（发到QQ 私聊）｜聊天里说的'), out)
 })
 
 test('记进事件流时超长会切成几条，单条不超 2000 字（校验器上限）', async () => {
@@ -298,6 +434,43 @@ test('代码模式里的发送：嵌套派发按真正的工具名认', async ()
   await until(async () => (await metas(root)).includes('proactive-turn'))
   assert.ok((await metas(root)).includes('proactive-turn'))
   assert.equal(h.appended.length, 0)
+  s.dispose()
+  clearWakeSection()
+})
+
+test('代码模式里的发送：工具交回 ok:false 也是没送到；发成的按交回的原话记', async () => {
+  for (const [value, want] of [[{ ok: false, message: '没发出去' }, 'proactive-fail'], [{ ok: true, said: '代码里发的那句' }, 'proactive-turn']]) {
+    const root = await setup({ sendTools: ['send_chat'] })
+    const h = host()
+    const s = startScheduler(h.ctx, { root, sessionId: 's-main', log: () => {} })
+    await s.tick()
+    const ping = h.followups.at(-1).message
+    h.emit({ type: 'turn/start', seq: 9 })
+    h.emit({ type: 'user/message', seq: 10, surfaceOp: 'append', data: ping })
+    h.emit({ type: 'assistant/message', seq: 11, surfaceOp: 'append', data: { message: { id: 'a', role: 'assistant', content: [{ type: 'reasoning', text: REASON }, { type: 'tool-call', id: 'c1', name: 'run_code', arguments: {} }] } } })
+    h.hook({ name: 'send_chat', callId: 'c2', arguments: { text: '参数里的' } }, { isError: false, value, content: [] })
+    h.emit({ type: 'tool/ptc-dispatch', seq: 12, data: { rootCallId: 'c1', subCallId: 'c2', name: 'send_chat', isError: false, content: [] } })
+    h.emit({ type: 'tool/result', seq: 13, surfaceOp: 'append', data: { message: { role: 'tool', toolCallId: 'c1', isError: false, content: [{ type: 'text', text: 'x' }] } } })
+    h.emit({ type: 'turn/end', seq: 14 })
+    await until(async () => (await metas(root)).includes(want))
+    const m = await metas(root)
+    assert.ok(m.includes(want), `${JSON.stringify(value)} → ${want}`)
+    const u = await utts(root)
+    assert.deepEqual(u.map((x) => x.text), want === 'proactive-turn' ? ['代码里发的那句'] : [])
+    s.dispose()
+    clearWakeSection()
+  }
+})
+
+test('钩子是这一轮挂的、收摊就摘：投递一轮之后不留监听', async () => {
+  const root = await setup({ sendTools: ['send_chat'] })
+  const h = host()
+  const s = startScheduler(h.ctx, { root, sessionId: 's-main', log: () => {} })
+  await s.tick()
+  assert.equal(h.hooks.length, 1, '配了发送工具，这一轮要挂一个结果钩子')
+  playTurn(h, { tool: 'send_chat', value: { ok: true } })
+  await until(async () => (await metas(root)).includes('proactive-turn'))
+  assert.equal(h.hooks.length, 0, 'turn/end 之后钩子要摘掉')
   s.dispose()
   clearWakeSection()
 })

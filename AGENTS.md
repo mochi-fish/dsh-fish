@@ -73,7 +73,7 @@
 node --test
 ```
 
-当前基线 **3637 个**，独立进程跑 `node --test` 应全绿。任何一条红都不许提交——包括看起来"不是我弄的"那条。
+当前基线 **3652 个**，独立进程跑 `node --test` 应全绿。任何一条红都不许提交——包括看起来"不是我弄的"那条。
 按环境挑跑法：
 
 - **正常环境**：上面这条命令（不带参数，Node 自己递归找 `test/*.test.mjs`），约 33 秒。
@@ -224,7 +224,7 @@ POST http://127.0.0.1:<port>/say      → 字段与 POST /dsh-fish/say 完全一
 
 先问一句：**她写的正文会被插件自动发出去吗？** 会，就什么都不用填，只认正文的默认行为是对的。不会，也就是正文只留在会话里、要调工具才发得出去，才填下面这几项。都不认具体插件，工具名由配置给。
 
-- `proactive.sendTools`：发送工具的名字，也要放进 `tools.allow`（工具面收窄开着时，没放行她调不到）。填了之后，只有这些工具调成功才算她开了口（记 `proactive-turn:`，占额度，不折叠），代码模式（run_code）里调的也算；只写正文算没开口。处境和身份段会照实写用这个工具、正文发不到聊天里。**三种结局分开记**（2026-11-26）：成功 = `proactive-turn:`；她选择不说 = `proactive-silent:` + 折叠；调了发送工具但工具报错、或到这一轮收摊都没等到结果 = `proactive-fail:`（不占开口额度、不进静默封顶的「她选择不说」那一路、也不折叠——折掉她就忘了自己试过）。投递本身没落成（没认出那条 ping）也记 `proactive-fail:`。工具自己返回「没发出去」但没有报错的，这里认不出来。
+- `proactive.sendTools`：发送工具的名字，也要放进 `tools.allow`（工具面收窄开着时，没放行她调不到）。填了之后，只有这些工具调成功才算她开了口（记 `proactive-turn:`，占额度，不折叠），代码模式（run_code）里调的也算；只写正文算没开口。处境和身份段会照实写用这个工具、正文发不到聊天里。**三种结局分开记**（2026-11-26）：成功 = `proactive-turn:`；她选择不说 = `proactive-silent:` + 折叠；调了发送工具但工具报错、或到这一轮收摊都没等到结果 = `proactive-fail:`（不占开口额度、不进静默封顶的「她选择不说」那一路、也不折叠——折掉她就忘了自己试过）。投递本身没落成（没认出那条 ping）也记 `proactive-fail:`。工具没抛错、只交回 `{ ok: false }` 的（宿主照样记 `isError: false`），也算没发出去：结账时走宿主的 `tools/result` 钩子看工具交回的值（2026-12-03）。**自己醒的那一轮记进事件流的，只有发送工具真发出去的那几句**（`utterance`，`uncommitted`）：原话先取工具交回的 `value.said`，没有就取参数里的 `text` / `message` / `content`，都没有就不记（不编）；发到哪儿、对谁、在哪种场合只认工具交回的 `value.to`（一行去处标签，≤40 字）/ `value.who` / `value.scene`，参数里的聊天编号不抄。正文不记——它发不到聊天里，还在会话里翻得到。写发送工具的插件：成功时交回 `said`（真正发出去的字，改写过、去过前缀的以它为准）最准。拆成几条发、只发出去前几条的，交回 `ok: false` 就整句按没发出去算（发出去的那几条也不记）。当场不发、只排进队列的（比如要人先放行），交回 `{ ok: true, queued: true }`、不带 `said`：这一轮既不记 `utterance`，也不记 `proactive-fail:`（话还没到人那儿，工具也没坏），不占额度、不折叠；放行以后真发出去的那句不补记。
 - `proactive.idleCountsSeen`：`true` 时 `seen:` 也算打断安静、也算「他接了」。她靠工具回话、正文不进事件流时要开。它要有 `seen:` 可认：走 `/say`，或者 `source.kind` 不是 `user`，或者带 `clientTimeZone`，或者带 `rpcId`（走宿主 prompt 的桥一定会带）；`{kind:'user'}` 又没时区、又没 rpcId 的桥要自己写。代价是他在这台机器上和别的 agent 说话也算，所以默认关。
 
 还有一项和工具无关：`proactive.foldSilent` 是 `false` 时，没开口的一轮只记账、不折。折叠会改历史，上下文很大、靠缓存省钱时可以关。
@@ -379,7 +379,7 @@ qq_send_message, qq_get_unread_messages, qq_reply
 - [ ] 没有新增人格设置入口
 - [ ] 新输入口都过了 `lib/guard.js`
 - [ ] 加 / 改名 / 删了工具，`test/toolmap.test.mjs` 的 `MAP`（或 `lib/toolreg.js` 的 `SCENE_TOOLS`）跟着改了（见 §8）
-- [ ] `node --test` 3637 全绿
+- [ ] `node --test` 3652 全绿
 - [ ] 改了 `lib/client/*.js` 或 `lib/session-pressure-formulas.js` 的话，跑过 `node scripts/build-client.mjs` 重产 `lib/client.js`
 - [ ] 界面文案没有「他」「四道门」「三道门」；给她看的文本里指主人的字写的是 `{T}` 而不是写死「他」（见 §4）
 - [ ] 改了 `EVENT_SCHEMA_VERSION` 的话，`CHANGELOG.md` 里写了迁移说明
