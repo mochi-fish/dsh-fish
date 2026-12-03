@@ -4,7 +4,11 @@
 
 ## 它能碰什么，不能碰什么
 
-- **没有自己的端口，也不监听任何地址。** 插件挂在 DSH 宿主的 HTTP 服务上（`/dsh-fish/*`），每条路由都过 `lib/observe.js` 的 `guarded()`：先问宿主的 `connection` 服务这一条该不该放行，被拒就是 403，宿主的服务取不到就是 503。也就是说**它的访问控制和宿主一致**——宿主信任的进程，就能让她听见话。
+- **接口挂在宿主上。** 插件挂在 DSH 宿主的 HTTP 服务上（`/dsh-fish/*`），每条路由都过 `lib/observe.js` 的 `guarded()`：先问宿主的 `connection` 服务这一条该不该放行，被拒就是 403，宿主的服务取不到就是 503。也就是说**它的访问控制和宿主一致**——宿主信任的进程，就能让她听见话。
+- **另外在本机回环（`127.0.0.1`）上起了几个小站**，都只绑回环、都校验 Host 头（挡 DNS rebinding），外网连不进来：
+  - 说明站（`lib/wikiserve.js`，默认 17321）：只吐内置说明，不带她的数据。
+  - 记忆星图（`lib/mapserve.js`，默认 17322）：一整页都是她的记忆。地址里带着每次启动随机生成的口令（32 字节，只在内存里，`timingSafeEqual` 比对），没带、带错一律 403，带 `Origin` 的浏览器请求也一律 403；口令只经 `/dsh-fish/memory-map` 交给设置页，那条路由在上面说的信任栅栏后面。插件重启就换一个口令。挡不住的：能读宿主进程内存、或者能以宿主信任的身份调 `/dsh-fish/memory-map` 的程序；浏览器历史里也会留下带口令的地址，直到插件下次重启。
+  - 桥接投递口（`lib/bridgeserve.js`）：默认不开（`config.bridge.port = 0`）。开了以后本机程序都能以主人的名义让她听见话（浏览器发来的不认），见 `AGENTS.md` §7.1。
 - **零依赖，不引第三方包。** `dependencies` / `peerDependencies` / `devDependencies` 永远是 `{}`（见 `AGENTS.md` §1），所以没有供应链这一层。
 - **子进程只有 ffmpeg / ffprobe**（`lib/video.js`、`lib/media.js`），参数由插件自己拼，不经过 shell。**不用 yt-dlp，不下载整段视频。**
 - **出站只有两处**：B 站接口（`lib/bili.js`，`https://api.bilibili.com`）与自更新时的 npm registry（`lib/selfupdate.js`，`registry.npmjs.org` / `registry.npmmirror.com`）。除此之外不往外发任何东西。

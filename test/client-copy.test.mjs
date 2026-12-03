@@ -110,7 +110,7 @@ async function mount(seed = {}) {
     assert.ok(e, '要能认得读盘那一个 effect')
     await e.deps[0]()
   }
-  return { render, runAutosave, runLoad }
+  return { render, runAutosave, runLoad, effects: () => react.effects() }
 }
 
 /** 假的同源接口：没登记的路径一律 404。 */
@@ -1271,4 +1271,55 @@ test('上一次没搬成：卡片上给出原因和「再试一次」', async ()
   assert.match(c.all, /上次没搬成/)
   assert.match(c.all, /有文件正被占用/)
   assert.match(c.all, /再试一次/)
+})
+
+test('记忆星图的地址带着口令：离开「记忆」页就扔掉，回来现取一份新的（2026-12-03）', async () => {
+  // 地址里的口令每次插件启动都换（lib/mapserve.js），手上那份可能已经过期；
+  // 所以不能一直留着第一次取到的地址，离开这一页就扔，回来再问 /memory-map。
+  const OLD = `http://127.0.0.1:17322/?key=${'a'.repeat(64)}`
+  const NEW = `http://127.0.0.1:17322/?key=${'b'.repeat(64)}`
+  let asked = 0
+  const restore = stubFetch({ '/memory-map': () => { asked += 1; return { url: NEW } } })
+  const tick = () => new Promise((r) => setImmediate(r))
+  try {
+    const app = await mount({ state: stateWith(), tab: 'memory', mapUrl: OLD, mapErr: '上一回的报错' })
+    const link = (tree) => findAll(tree, (n) => n.type === 'a' && text(n).includes('打开记忆星图'))[0]
+    const tabBtn = (tree, name) => {
+      const hit = findAll(tree, (n) => n.type === 'button' && hasClass(n, 'tab') && text(n) === name)
+      assert.equal(hit.length, 1, `页签栏上要有「${name}」`)
+      return hit[0]
+    }
+    // 取星图地址的那个 effect：依赖正好是 [tab, mapUrl] 两项（扫码那两个也是两项，头一项不是页签名）
+    const mapEffect = (tab) => {
+      const hit = app.effects().filter((e) => Array.isArray(e.deps) && e.deps.length === 2
+        && e.deps[0] === tab && typeof e.deps[1] === 'string')
+      assert.equal(hit.length, 1, '要能认出取星图地址的那个 effect')
+      return hit[0]
+    }
+
+    let tree = app.render()
+    assert.equal(link(tree)?.props.href, OLD, '手上有地址时给链接')
+    mapEffect('memory').fn()
+    assert.equal(asked, 0, '手上有地址、人还在这一页时不重取')
+
+    // 离开「记忆」页：地址和上一回的报错一起扔掉，不发请求
+    tabBtn(tree, '数据').props.onClick()
+    app.render()
+    assert.equal(mapEffect('data').deps[1], OLD)
+    mapEffect('data').fn()
+    app.render()
+    assert.equal(mapEffect('data').deps[1], '', '离开这一页以后手上不再留着旧地址')
+    assert.equal(asked, 0)
+
+    // 回到「记忆」页：先说「正在准备」（旧报错不再冒出来），再现取一份
+    tabBtn(app.render(), '记忆').props.onClick()
+    tree = app.render()
+    assert.equal(link(tree), undefined, '旧地址不能再当链接给出去')
+    assert.match(text(tree), /正在准备地址/)
+    assert.doesNotMatch(text(tree), /上一回的报错/)
+    mapEffect('memory').fn()
+    for (let i = 0; i < 50 && !link(app.render()); i++) await tick()
+    assert.equal(asked, 1, '回到这一页现取一次')
+    assert.equal(link(app.render())?.props.href, NEW, '链接换成新取到的地址')
+  } finally { restore() }
 })
