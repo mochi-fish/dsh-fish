@@ -135,6 +135,8 @@ export interface GrantEvent extends FishEventBase {
 export interface HeardEvent extends FishEventBase {
   type: 'heard'
   re?: string
+  via?: string
+  room?: string
 }
 
 export interface AbsenceEvent extends FishEventBase {
@@ -339,6 +341,7 @@ export interface DerivedSelf {
   spokenSinceSeen: boolean
   heardSinceWake: boolean
   lastReunion: { at: string; text: string } | null
+  sharedSession?: boolean
 }
 
 // ============================================================================
