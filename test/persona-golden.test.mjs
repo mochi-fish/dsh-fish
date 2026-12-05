@@ -259,7 +259,14 @@ test('人格快照：固定场景的整段原文与 golden 一致', async (t) =>
       }
       assert.ok(fs.existsSync(file), `${file} 不存在。首次建立快照请设 UPDATE_GOLDEN=1 跑一次`)
       const expected = fs.readFileSync(file, 'utf8').replace(/\r\n/g, '\n').replace(/\n$/, '')
-      assert.equal(text, expected, `${s.name}（${s.note}）的人格文本变了：\n${firstDiff(text, expected)}`)
+      assert.equal(
+        text,
+        expected,
+        `${s.name}（${s.note}）的人格文本变了：\n${firstDiff(text, expected)}\n` +
+          '这里红不一定是错，但要先看清「她对自己的说法被换成了什么」。确认就是要改：' +
+          "PowerShell `$env:UPDATE_GOLDEN='1'; node --test test/persona-golden.test.mjs`" +
+          '（bash：`UPDATE_GOLDEN=1 node --test test/persona-golden.test.mjs`）重生成，review 一遍快照 diff 再提交；不许为了变绿去改断言。',
+      )
     })
   }
 })

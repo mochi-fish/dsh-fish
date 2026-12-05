@@ -18,6 +18,7 @@
  * 用法：
  *   node .github/doc-check.mjs              # 跑一遍全量测试，拿实际条数来比
  *   node .github/doc-check.mjs --actual 2521 # 已知条数时跳过跑测试（本地快查）
+ *   node .github/doc-check.mjs --write       # 对不上时直接把文档里的数字改成实际值
  */
 import { execFileSync } from 'node:child_process'
 import fs from 'node:fs'
@@ -123,10 +124,29 @@ for (const rel of FILES) {
   })
 }
 
+// `--write`：直接把这几份文件里的数字改成实际值（只动匹配到的那几个数，别的字不碰）。
+// 加了测试以后跑一次 `node .github/doc-check.mjs --write`，比手改五处可靠。
+if (problems.length && process.argv.includes('--write')) {
+  for (const rel of FILES) {
+    const abs = path.join(ROOT, rel)
+    if (!fs.existsSync(abs)) continue
+    const before = fs.readFileSync(abs, 'utf8')
+    let after = before
+    for (const { re } of CASE_PATTERNS) after = after.replace(re, (all, n) => all.replace(n, String(cases)))
+    after = after.replace(FILE_COUNT_RE, (all, n) => all.replace(n, String(files)))
+    if (after !== before) {
+      fs.writeFileSync(abs, after)
+      console.log(`改了 ${rel}`)
+    }
+  }
+  console.log(`✔ 已改成 ${cases} 条 / ${files} 个测试文件。`)
+  process.exit(0)
+}
+
 if (problems.length) {
   console.error('文档里的基线数字和实际对不上：')
   for (const p of problems) console.error(`  ✖ ${p}`)
-  console.error(`\n改法：把上面这些数字改成 ${cases} 条 / ${files} 个测试文件。`)
+  console.error(`\n改法：把上面这些数字改成 ${cases} 条 / ${files} 个测试文件，或者加上 --write 让脚本直接改。`)
   console.error('如果只是加了几条测试，动文档就够；如果数字差得远，先确认测试真的跑全了。')
   process.exit(1)
 }

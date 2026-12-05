@@ -354,7 +354,7 @@
 lib/        插件本体，162 个模块。入口是 index.js，她看到的那段提示词在 persona.js，
             她唯一的写入口是 capture.js，四条禁令在 rules.js，默认值只在 settings.js，
             契约类型在 types.d.ts；浏览器那半边在 client.js（分片源码在 lib/client/）
-test/       276 个测试文件，node --test 直接跑，全量 3921 条
+test/       278 个测试文件，node --test 直接跑，全量 3929 条
 media/      README 与设置页用到的图
 scripts/    安装迁移与前端拼接脚本（fix-legacy-link.mjs、build-client.mjs）
 tools/      命令行自检（check-install.mjs，零依赖，插件没加载也能跑）
@@ -377,7 +377,7 @@ node --test
 
 ### 想把她接到 QQ / 微信 / 别的聊天软件（桥接）
 
-大肥鱼**不内置**任何 IM 协议、登录或收发——桥是别人的独立进程，插件只提供投递口。要接的话，先读 **[AGENTS.md 第 7 节（桥接契约）](AGENTS.md#7-桥接不内置靠-http-投递--白名单放行)**：
+大肥鱼**不内置**任何 IM 协议、登录或收发——桥是别人的独立进程，插件只提供投递口。要接的话，先读 **[docs/桥接契约.md](https://github.com/mochi-fish/dsh-fish/blob/main/docs/桥接契约.md)**：
 
 - **只走 HTTP**：桥把消息 `POST /dsh-fish/say`（或插件自带的本机投递口 `127.0.0.1:<bridge.port>/say`），不要自己再起一条 DSH 会话（会人格分裂、还会被 `instance.json` 判成只读房客）。
 - **报清楚「谁说的、是不是他」**：`scene` / `speaker` / `speakerId` / `guest` / `owner` 各有含义，群聊与他本人必须分开；私下接了别人的好友，把主人 QQ 号填进 `config.bridge.ownerIds`，别人的私聊就不会被记成他。

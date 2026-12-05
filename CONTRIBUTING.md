@@ -4,14 +4,14 @@
 
 只是这里的审查会比一般项目严：它管着一个人几十天的事件流，`events.jsonl` 只能追加，删一行就等于改她的记忆。所以功能 PR 会按下面的硬约定逐条看，也会实际跑一遍、想清楚它跟现有机制的相互作用——**评估通过就会合并，慢不等于不收**。提前按下面的约定写，来回的次数会少很多。
 
-**动手之前先读 [`AGENTS.md`](AGENTS.md)。** 那份写的是「不能做什么」——零依赖、不许加人格设置界面、四条黑名单是代码级硬禁、`events.jsonl` 只能追加。违背其中任何一条，即使测试全绿也算改坏了。
+**动手之前先读 [`AGENTS.md`](AGENTS.md)。** 那份只写测试查不出来的判断（人格只从事件长出来、`events.jsonl` 只追加、禁止项靠代码、给她看的文本写 `{T}`……），违背其中任何一条，即使测试全绿也算改坏了。桥接契约在 [`docs/桥接契约.md`](docs/桥接契约.md)。
 
 ## 环境
 
 不需要装任何东西。Node 20 以上，零依赖，没有 install 步骤。
 
 ```bash
-node --test        # 在仓库根目录，约 45 秒，当前基线 3921 条
+node --test        # 在仓库根目录，约 45 秒，当前基线 3929 条
 ```
 
 别写成 `node --test "test/*.test.mjs"`（Node 20 不展开 glob），也别写成 `node --test test/`（Node 26 + Windows 下 `MODULE_NOT_FOUND`）。沙箱里用 `node --test --test-isolation=none`，但有两条跨文件假红，逐文件跑才是准的。
@@ -20,15 +20,9 @@ node --test        # 在仓库根目录，约 45 秒，当前基线 3921 条
 
 ## 提 PR 之前
 
-跑一遍 `AGENTS.md` 末尾的自检清单。这里再强调三条最常被踩的：
+照 PR 模板逐条打勾。机器查得了的都在 CI 里，红了照失败信息改：零依赖和只用内置模块（`test/agents-rules.test.mjs`）、界面守门词（`test/p5.test.mjs`、`test/principle-zoom.test.mjs`）、工具登记（`test/toolmap.test.mjs`）、包名和 `cordis.patch.yml`（`test/client.test.mjs`、`test/agents-rules.test.mjs`）、`npm pack` 白名单（`.github/pack-check.mjs`）、文档基线数字（`.github/doc-check.mjs`）、桥接契约的字段表（`test/bridge-contract.test.mjs`）。
 
-1. **三个依赖字段保持 `{}`。** 多挂一个包就可能把宿主在用的旧核心包拖进依赖树，装完重启宿主直接崩。
-2. **不加人格设置入口。** 设置页只放环境参数（几点醒、醒几次、刷不刷 B 站）。人格只能通过事件长出来。
-3. **新输入口必须过 `lib/guard.js`。** 新工具、新接口、新的外部文本源，都要在 `guard.js` 里过一遍，否则秘密外发和提示词注入没有兜底。
-
-面向用户的界面文案另有三条守门词：不出现男字旁的「他」（统一写「你」）、统一「四个阶段 / 三道瓶颈」（禁「四道门 / 三道门」）、立场不是第五关。这三条都有测试逐字扫，`test/p5.test.mjs` 与 `test/principle-zoom.test.mjs` 会当场红（具体哪一条自己搜测试名，不要照抄行号——行号会漂）。
-
-还有一条管**反方向**的文本：**给她看的文本里指主人的那个字写 `{T}`，不要写死「他」**。`lib/pronoun.js` 的 `OWNER_SLOT` 是 `{T}`，出口过 `fillOwner(text, pronoun)` 填成 `他` / `她` / `TA`。上面那条管界面（界面永远写「你」，不出第三人称），这条管她读到的模板句，两者不冲突。
+查不出来的那几条在 `AGENTS.md`：设置页只放环境参数、不加人格入口；新输入口过 `lib/guard.js`；给她看的文本指主人写 `{T}`（界面文案写「你」，两者不冲突）。
 
 ## 自己的工具别写进这个仓库
 

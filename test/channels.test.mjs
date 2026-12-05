@@ -119,7 +119,7 @@ test('房间标题带上渠道名，侧栏里能一眼认出是哪间', () => {
   assert.match(channelTitle('qq-group:987654', 'group'), /群聊/)
   assert.match(channelTitle('qq:123456', 'private'), /私聊/)
   assert.match(channelTitle('qq-group:987654', 'group'), /qq-group:987654/)
-  assert.doesNotMatch(channelTitle('qq:1', 'group'), /他/, 'AGENTS.md §4：界面文案不出现男字旁的「他」')
+  assert.doesNotMatch(channelTitle('qq:1', 'group'), /他/, 'AGENTS.md 第 4 条：界面文案不出现男字旁的「他」')
 })
 
 test('没有 channel 的调用仍回书房——观测台与老桥的行为一字不变', async () => {

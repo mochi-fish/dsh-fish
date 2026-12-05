@@ -288,7 +288,7 @@ test('## 你是谁：seed 原话一字不改，后面加一句时间定位', () 
   assert.match(text, /你自己一天天过来的/, '要把"中间这些天"说成她自己的，不是被谁推着走的')
 })
 
-// 导入的那一位不能套我们的成长叙事（AGENTS.md 第 2 条：别人的既成事实）。
+// 导入的那一位不能套我们的成长叙事（AGENTS.md 第 1 条：别人的既成事实）。
 test('## 你是谁：导入的人设不加天框', () => {
   const seed = '我是另一个人写好的。'
   const text = seedSection(model({ seed, day: 30, persona: { imported: true, source: 'import' } }))

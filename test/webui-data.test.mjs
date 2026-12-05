@@ -422,7 +422,7 @@ test('性能：1 万条事件（九成是记账）冷启动可接受、30 秒缓
     await writeFile(join(root, 'config.json'), JSON.stringify(CONFIG))
     const lines = []
     for (let i = 0; i < 10_000; i += 1) {
-      // 真实账本约九成是 meta（AGENTS.md §meta：443 行里 400 行是记账），
+      // 真实账本约九成是 meta（见 lib/meta.js：443 行里 400 行是记账），
       // 派生成本主要来自她说过的话两两比相似度，所以按这个比例量，不拿一半一半当基准。
       const isMeta = i % 10 !== 0
       lines.push(JSON.stringify({

@@ -253,7 +253,7 @@ test('旅行日记：出门那趟写的日记带趟次标记，家里写的不�
 // ---- issue #34：群里那轮她写东西，不能记成「他来过」 ----
 // 窗口外写 growth_commit 会补一条 `seen:`（冷落检测要的「他在场」证据）。
 // 但群房那一条会话不是他——群友说几百句也能把它刷成「今天聊过」，
-// 于是他一周没露面、面板还显示今天聊过。AGENTS.md §7.2 第 2 条：外客不动生命体征。
+// 于是他一周没露面、面板还显示今天聊过。docs/桥接契约.md §7.2 第 2 条：外客不动生命体征。
 const seenCount = async (root) => (await readEvents(root)).events.filter((e) => e.type === 'meta' && String(e.text).startsWith('seen:')).length
 
 test('群房里她写东西不记 seen:；家里那间照记（issue #34）', async () => {

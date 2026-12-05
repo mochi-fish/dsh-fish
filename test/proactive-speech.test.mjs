@@ -1,5 +1,5 @@
 /**
- * proactive-speech.test.mjs —— 对话靠工具发出去的部署里，主动回合怎么算（AGENTS.md §7.3）。
+ * proactive-speech.test.mjs —— 对话靠工具发出去的部署里，主动回合怎么算（docs/桥接契约.md §7.3）。
  *
  * 真 startScheduler + 假宿主，从 tick 一路走到记账。必须钉住的：
  *   1. 默认配置下行为不变：只调工具没写正文，还是记没开口，还是折。

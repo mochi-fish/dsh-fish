@@ -8,8 +8,8 @@
 - **另外在本机回环（`127.0.0.1`）上起了几个小站**，都只绑回环、都校验 Host 头（挡 DNS rebinding），外网连不进来：
   - 说明站（`lib/wikiserve.js`，默认 17321）：只吐内置说明，不带她的数据。
   - 记忆星图（`lib/mapserve.js`，默认 17322）：一整页都是她的记忆。地址里带着每次启动随机生成的口令（32 字节，只在内存里，`timingSafeEqual` 比对），没带、带错一律 403，带 `Origin` 的浏览器请求也一律 403；口令只经 `/dsh-fish/memory-map` 交给设置页，那条路由在上面说的信任栅栏后面。插件重启就换一个口令。挡不住的：能读宿主进程内存、或者能以宿主信任的身份调 `/dsh-fish/memory-map` 的程序；浏览器历史里也会留下带口令的地址，直到插件下次重启。
-  - 桥接投递口（`lib/bridgeserve.js`）：默认不开（`config.bridge.port = 0`）。开了以后本机程序都能以主人的名义让她听见话（浏览器发来的不认），见 `AGENTS.md` §7.1。
-- **零依赖，不引第三方包。** `dependencies` / `peerDependencies` / `devDependencies` 永远是 `{}`（见 `AGENTS.md` §1），所以没有供应链这一层。
+  - 桥接投递口（`lib/bridgeserve.js`）：默认不开（`config.bridge.port = 0`）。开了以后本机程序都能以主人的名义让她听见话（浏览器发来的不认），见 `docs/桥接契约.md` §7.1。
+- **零依赖，不引第三方包。** `dependencies` / `peerDependencies` / `devDependencies` 永远是 `{}`（`test/agents-rules.test.mjs` 和 CI 查），所以没有供应链这一层。
 - **子进程只有 ffmpeg / ffprobe**（`lib/video.js`、`lib/media.js`），参数由插件自己拼，不经过 shell。**不用 yt-dlp，不下载整段视频。**
 - **出站只有两处**：B 站接口（`lib/bili.js`，`https://api.bilibili.com`）与自更新时的 npm registry（`lib/selfupdate.js`，`registry.npmjs.org` / `registry.npmmirror.com`）。除此之外不往外发任何东西。
 
@@ -40,4 +40,4 @@
 
 - **设置页能改参数、能重置**：这是设计，重置不删 `events.jsonl`，只改名前缀封存。
 - **B 站 cookie 存在 `owner.json` 里**：见上，属已知设计；担心的话别分享备份包。
-- **她记住了你不想让她记的东西**：那是产品行为，不是漏洞——用 `her_note` / 设置里的记忆参数处理，或者在事件流里降低召回，不要删 `events.jsonl`（见 `AGENTS.md` §5）。
+- **她记住了你不想让她记的东西**：那是产品行为，不是漏洞——用 `her_note` / 设置里的记忆参数处理，或者在事件流里降低召回，不要删 `events.jsonl`（见 `AGENTS.md` 第 2 条）。

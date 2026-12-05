@@ -1296,7 +1296,7 @@ test('群聊里的话：既不算他来过，也不进这一轮', async () => {
           id: 'g-1',
           role: 'user',
           content: [{ type: 'text', text: '群里有人说了句话' }],
-          // 桥注入时把场次写在 source 上（AGENTS.md §7.2 第 1 条）
+          // 桥注入时把场次写在 source 上（docs/桥接契约.md §7.2 第 1 条）
           source: { kind: 'qq', scene: 'group' },
         },
       }
@@ -2301,7 +2301,7 @@ test('群聊里他本人说的一句（owner:true）：进记忆，但不算他�
           id: 'g-owner-1',
           role: 'user',
           content: [{ type: 'text', text: '嗯。这个版本我打算先发一版试试看，有问题再说。' }],
-          // 桥按 QQ 号判出来「这是主人」，写在 source 上（AGENTS.md §7.1）
+          // 桥按 QQ 号判出来「这是主人」，写在 source 上（docs/桥接契约.md §7.1）
           source: { kind: 'qq', scene: 'group', owner: true },
         },
       }
