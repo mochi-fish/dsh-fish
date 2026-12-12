@@ -2,7 +2,7 @@
 
 给要动这份代码的人（或 AI）。机器查得了的规矩都在测试和 CI 里：`node --test`（CI 在 Node 20 / 22 / 24 和 Windows 上跑，另有零依赖、`npm pack` 白名单、文档基线数字、`scripts/build-client.mjs --check`、`scripts/build-map-html.mjs --check`、`tsc --noEmit`）。红了照失败信息改；**不许为了变绿删断言、改快照断言**。
 
-当前全量基线 4406 条（310 个测试文件）；数字对不上时先跑 `node .github/doc-check.mjs`。
+当前全量基线 4413 条（310 个测试文件）；数字对不上时先跑 `node .github/doc-check.mjs`。
 
 下面只留测试查不出来的判断。违背任何一条，测试全绿也算改坏了。
 
@@ -16,3 +16,4 @@
 8. 动了升级 / 迁移脚本（`scripts/fix-legacy-link.mjs`、`lib/selfupdate.js`），同步改 `README.md` 的升级表和 `docs/releases/` 的逐版说明。
 
 这些判断的来由（踩过的事故、被推翻的方案、当时的用户裁定）记在 [`docs/规约缘由.md`](docs/规约缘由.md)，不占每轮的上下文；判断变了，那一页跟着改。
+
