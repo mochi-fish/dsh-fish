@@ -4,13 +4,15 @@ import { mkdtemp, rm } from 'node:fs/promises'
 import { readFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { cueLineFrom, cueBullet, cuePick, rememberHuman, clearHuman, cueFor, flashFor, materialFlash, CUE_TTL_MS, cleanCueInput, ANAPHORA_CUE_RE } from '../lib/cue.js'
+import { cueLineFrom, cueBullet, cuePick, rememberHuman, clearHuman, cueFor, flashFor, flushFlash, materialFlash, CUE_TTL_MS, cleanCueInput, ANAPHORA_CUE_RE } from '../lib/cue.js'
 import { writeNotes } from '../lib/note.js'
 import { noteScene } from '../lib/shared.js'
 import { resetMatchState } from '../lib/match.js'
 import { primeLoops, resetLoopsCache } from '../lib/loops.js'
 import { updateConfig } from '../lib/settings.js'
 import { logFile } from '../lib/log.js'
+import { readEvents } from '../lib/store.js'
+import { markShown, resetShown, seedShown } from '../lib/shown.js'
 
 const SINCE = '2026-11-01T04:00:00.000Z'
 
@@ -27,8 +29,9 @@ function belief(over = {}) {
 test('他这句话碰到 topic：摆一条原话和日期，不判对错', () => {
   const line = cueLineFrom({ beliefs: [belief()] }, '今天还是叫老大吧')
   assert.match(line, /^## 这一句碰到的旧话/)
-  assert.match(line, /你以前说过：「我想叫他老大。」（11-01）/)
-  assert.match(line, /只是你当时说过，不代表现在也这么想/)
+  assert.match(line, /你以前说过：「我想叫他老大。」（2026-11-01，书房）/)
+  assert.match(line, /这是当时的一段，不是全文/)
+  assert.match(line, /不代表现在也这么想/)
   assert.doesNotMatch(line, /对|错|正确|错误/)
 })
 
@@ -235,16 +238,72 @@ test('ANAPHORA_CUE_RE：词面未命中且明确指代前情时带一条活跃�
     // 书房/私聊：词面未命中，命中指代 -> 优先摆最近未静默的 open 便条
     noteScene('s-home-ana', 'private')
     const lineNote = cueLineFrom(model, '上次说的那件事怎么样了', { root, sessionId: 's-home-ana', now })
-    assert.match(lineNote, /你最近记挂过：「周五前把赤道仪校准表发给他」——不一定指眼前这件，对得上再翻 her_note 或 her_recall 核对。/)
+    assert.match(lineNote, /你最近记挂过：「周五前把赤道仪校准表发给他」（2026-12-12）——不一定指眼前这件，对得上再翻 her_note 或 her_recall 核对；这段只是片段。/)
 
     // 没有 root/便条时退回 active model.beliefs[0]
     const lineBelief = cueLineFrom(model, '按之前说的办吧', { now })
-    assert.match(lineBelief, /你最近记挂过：「我想早点睡。」——不一定指眼前这件/)
+    assert.match(lineBelief, /你最近记挂过：「我想早点睡。」（2026-11-01）——不一定指眼前这件/)
 
     // 群聊轮必须抑制，不跨房带出私聊便条/判断
     noteScene('s-grp-ana', 'group')
     assert.equal(cueLineFrom(model, '上次说的那件事怎么样了', { root, sessionId: 's-grp-ana', now }), '')
   } finally {
+    await rm(root, { recursive: true, force: true })
+  }
+})
+
+test('摆出来的旧话带完整日期和房间：群聊/私聊/老数据书房', () => {
+  const group = cueLineFrom({ beliefs: [belief({ scene: 'group' })] }, '叫老大')
+  assert.match(group, /（2026-11-01，群聊）/)
+  const priv = cueLineFrom({ beliefs: [belief({ scene: 'private' })] }, '叫老大')
+  assert.match(priv, /（2026-11-01，私聊）/)
+  const old = cueLineFrom({ beliefs: [belief()] }, '叫老大')
+  assert.match(old, /（2026-11-01，书房）/)
+})
+
+test('同一句话 24h 内跨判断/规矩不再递，过了 24h 恢复', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'fish-cue-shown-'))
+  const now = Date.parse('2026-12-12T02:00:00.000Z')
+  const model = { beliefs: [belief()] }
+  try {
+    resetShown()
+    rememberHuman('shown-a', '叫老大', { at: now })
+    assert.match(cueFor('shown-a', { now, model, root }), /你以前说过/)
+    await flushFlash('shown-a', root)
+
+    // 下一轮从事件流重建：同一句还在 24h 内，换一个会话也不递
+    seedShown(await readEvents(root), now + 1000)
+    rememberHuman('shown-b', '叫老大', { at: now + 1000 })
+    assert.equal(cueFor('shown-b', { now: now + 1000, model, root }), '')
+
+    // 25 小时后恢复
+    const later = now + 25 * 3600_000
+    seedShown(await readEvents(root), later)
+    rememberHuman('shown-c', '叫老大', { at: later })
+    assert.match(cueFor('shown-c', { now: later, model, root }), /你以前说过/)
+  } finally {
+    clearHuman('shown-a')
+    clearHuman('shown-b')
+    clearHuman('shown-c')
+    resetShown()
+    await rm(root, { recursive: true, force: true })
+  }
+})
+
+test('跨类型去重：同一句话先作为判断递过，规矩也不再递', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'fish-cue-shown-kind-'))
+  const now = Date.parse('2026-12-12T02:00:00.000Z')
+  const said = '每天十点前必须回家。'
+  const model = { beliefs: [belief({ topic: '规矩', text: said, scene: 'desk' })] }
+  try {
+    resetShown()
+    await markShown({ root, text: said, kind: 'belief', now })
+    seedShown(await readEvents(root), now + 1000)
+    rememberHuman('shown-rule', '十点前必须回家', { at: now + 1000 })
+    assert.equal(cueFor('shown-rule', { now: now + 1000, model, root }), '')
+  } finally {
+    clearHuman('shown-rule')
+    resetShown()
     await rm(root, { recursive: true, force: true })
   }
 })
