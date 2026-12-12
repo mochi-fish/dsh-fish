@@ -326,6 +326,7 @@
 - **交接页里过了日子的约定不再冒充「还没到」（1.1.9）**：还没到的排前面、近的优先；过了日子的排后面并照实写「已经过了」，没写日子的写「日子还没定」。她没划掉的约定一条都不会凭空消失。
 - **「带几轮原话」是上限，不是固定值（1.3.0）**：0 不带；1 只带刚才；2–3 往前补；4 起固定摆 8～9 槽（刚才 1 轮 + 我做到哪 3 条 + 对话 3 条 + 还挂着 2 条），整页最多 2000 字，短句多带、长句少带。
 - **约定时刻（`her_appoint`）与外部本机桥口（`config.bridge.port`）**：约定可精确到 `HH:MM` 到点摆到眼前、双方确认才作数；需要外部 IM 桥投递时可在设置页开启仅绑 `127.0.0.1` 的本机 `/whoami` 与 `/say` 端口（默认 `0` 关闭，无口令，仅限受信任本机进程使用）。
+- **装了 trillion-context 时，界面显示 34% 也可能报「上下文超出上限」（2026-12-12）**：trillion 在系统提示变化时会按「换了个人」另开一条 lane，新 lane 没有已折好的历史，长会话第一轮就把原文全发出去。看到 `CONTEXT_WINDOW_EXCEEDED` 就换一条新会话继续——记忆库在她这边，换新不丢；别让跑了好几天的同一条会话继续加。排查与处理见 [排查手册](https://github.com/mochi-fish/dsh-fish/blob/main/docs/troubleshooting.md)，上游进度见 [trillion-context#6](https://github.com/mochi-fish/trillion-context/issues/6)。
 
 ---
 
@@ -389,7 +390,7 @@
 lib/        插件本体，162 个模块。入口是 index.js，她看到的那段提示词在 persona.js，
             她唯一的写入口是 capture.js，四条禁令在 rules.js，默认值只在 settings.js，
             契约类型在 types.d.ts；浏览器那半边在 client.js（分片源码在 lib/client/）
-test/       310 个测试文件，node --test 直接跑，全量 4401 条
+test/       310 个测试文件，node --test 直接跑，全量 4406 条
 media/      README 与设置页用到的图
 scripts/    安装迁移与前端拼接脚本（fix-legacy-link.mjs、build-client.mjs）
 tools/      命令行自检（check-install.mjs，零依赖，插件没加载也能跑）
