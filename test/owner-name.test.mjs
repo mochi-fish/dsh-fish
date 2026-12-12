@@ -20,6 +20,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
 import { appendEvent, readEvents } from '../lib/store.js'
+import { noteOwnerRename } from '../lib/turns.js'
 import { deriveSelf, pickNameHit, pickOwnerRename, pickNameWithdraw, NAME_SET_PREFIX, NAME_CLEAR_PREFIX, LEGACY_NAME_SET_PREFIX, IMPORT_NAME_PREFIX } from '../lib/derive.js'
 
 async function withRoot(fn) {
@@ -216,5 +217,64 @@ test('issue #234：owner-name-clear 清掉她起的名字；他锁定的名她�
 
     await meta(root, `${NAME_SET_PREFIX}俊儇`)
     assert.equal((await model(root)).name, '俊儇', '他再说一次仍然能覆盖')
+  })
+})
+
+// 2026-12-12（用户 m06982）：聊天里的明确命名只留证、不改称呼；但足够让他改口。
+test('m06982：聊天里明确叫过一次只点亮 namedInChat，不改称呼、不进信念', async () => {
+  await withRoot(async (root) => {
+    await appendEvent({ type: 'seed', text: '起点' }, { day: 1, stage: 1, source: 'system' }, root)
+    await appendEvent(
+      { type: 'utterance', text: '以后叫你「阿岸」吧。', flags: ['uncommitted'] },
+      { day: 1, stage: 1, source: 'system' },
+      root,
+    )
+    const m = await model(root)
+    assert.equal(m.namedInChat, true)
+    assert.equal(m.namedByHer, false, '没认领的话不算正式起名')
+    assert.equal(m.name ?? null, null, '聊天行不改称呼')
+    assert.equal(m.beliefs.filter((b) => b.status === 'active').length, 0, '聊天行不进信念')
+  })
+})
+
+test('m06982：群聊、外客、群消息转述都不点亮 namedInChat', async () => {
+  const cases = [
+    [{ scene: 'group' }, '以后叫你「阿岸」吧。'],
+    [{ guest: true }, '以后叫你「阿岸」吧。'],
+    [{ who: { id: 'member' } }, '以后叫你「阿岸」吧。'],
+    [{}, '他在群里跟你说话了（林汐）：以后叫你「阿岸」吧。'],
+  ]
+  for (const [extra, text] of cases) {
+    await withRoot(async (root) => {
+      await appendEvent({ type: 'seed', text: '起点' }, { day: 1, stage: 1, source: 'system' }, root)
+      await appendEvent(
+        { type: 'utterance', text, flags: ['uncommitted'], ...extra },
+        { day: 1, stage: 1, source: 'system' },
+        root,
+      )
+      assert.equal((await model(root)).namedInChat, false, JSON.stringify(extra))
+    })
+  }
+})
+
+test('m06982：她只在聊天里叫过，他就能改口；没叫过仍然挡', async () => {
+  await withRoot(async (root) => {
+    await appendEvent({ type: 'seed', text: '起点' }, { day: 1, stage: 1, source: 'system' }, root)
+    const logs = []
+    assert.equal(
+      await noteOwnerRename(root, '以后叫我俊儇。', { scene: 'private' }, (m) => logs.push(m)),
+      false,
+      '她还没叫过，先不动',
+    )
+    await appendEvent(
+      { type: 'utterance', text: '以后叫你「阿岸」吧。', flags: ['uncommitted'] },
+      { day: 1, stage: 1, source: 'system' },
+      root,
+    )
+    assert.equal(await noteOwnerRename(root, '以后叫我俊儇。', { scene: 'private' }), true)
+    assert.equal((await model(root)).name, '俊儇')
+    // 同名再改一次：不写事件，但要留一行日志
+    assert.equal(await noteOwnerRename(root, '以后叫我俊儇。', { scene: 'private' }, (m) => logs.push(m)), true)
+    assert.ok(logs.some((l) => l.includes('他要的称呼与当前一致（俊儇），不写事件')), logs.join('|'))
   })
 })
