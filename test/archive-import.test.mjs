@@ -356,6 +356,34 @@ test('读取旧会话：只列鱼家（含归档），不列别的项目', { ski
   }
 })
 
+test('读取旧会话认 DSH_HOME：数据根搬走后不再扫空目录', { skip: ZSTD_SKIP }, async () => {
+  const root = await tempRoot()
+  const dsh = await tempRoot()
+  const previous = process.env.DSH_HOME
+  try {
+    process.env.DSH_HOME = dsh
+    const write = async (base, scope, dir, cwd, title) => {
+      const d = join(base, scope, dir)
+      await fsp.mkdir(d, { recursive: true })
+      const lines = [
+        { type: 'session', version: 4, id: dir.replace(/^session-/, ''), createdAt: 1, cwd },
+        { type: 'session/title', time: 2, data: { title } },
+      ].map((x) => JSON.stringify(x)).join('\n') + '\n'
+      await fsp.writeFile(join(d, 'session.v4.jsonl.zstd'), zstdCompressSync(Buffer.from(lines)))
+    }
+    await write(join(dsh, 'sessions'), '--scope-fish--', 'session-newhome', join(root, 'home'), '搬家后的家')
+    await write(join(dsh, 'sessions-archive-20261212'), '--scope-old--', 'fish-wake-oldhome', 'C:\\Users\\OLD\\.dsh-fish\\home', '搬家前的归档')
+
+    const got = await listImportCandidates(root, { fishRoot: root })
+    assert.deepEqual(got.candidates.map((c) => c.sessionId).sort(), ['fish-wake-oldhome', 'newhome'])
+    assert.equal(got.candidates.find((c) => c.sessionId === 'newhome').title, '搬家后的家')
+  } finally {
+    if (previous === undefined) delete process.env.DSH_HOME
+    else process.env.DSH_HOME = previous
+    await Promise.all([root, dsh].map((p) => fsp.rm(p, { recursive: true, force: true })))
+  }
+})
+
 test('后台导入：进度与完成结果', async () => {
   const root = await tempRoot()
   try {
