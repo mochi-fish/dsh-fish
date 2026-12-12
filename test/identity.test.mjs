@@ -66,7 +66,7 @@ import {
   toolNamesIn,
   trimToolDocs,
 } from '../lib/identity.js'
-import { legacySelfDocPath, selfDocPath } from '../lib/selfdoc.js'
+import { SELF_DOC_NOTE, legacySelfDocPath, selfDocPath } from '../lib/selfdoc.js'
 import { armHandoff, disarmHandoff, handoffShown, resetHandoff } from '../lib/handoff.js'
 import { notesPath } from '../lib/note.js'
 import { appointPath } from '../lib/appoint.js'
@@ -1516,4 +1516,25 @@ test('issue #234：runtime-context 快照不算新的一轮', () => {
   assert.equal(isTurnBoundaryEvent({ type: 'turn/start' }), true)
   assert.equal(isTurnBoundaryEvent({ type: 'turn/end' }), true)
   assert.equal(isTurnBoundaryEvent({ type: 'assistant/message' }), false)
+})
+
+// 2026-12-12（用户 m06982）：文件头那行是给人看的，她读到的正文里不该有。
+test('m06982：身份文件带「自动生成」头，注入前剥掉（容忍 BOM 与 CRLF）', () => {
+  resetIdentityCache()
+  const root = tmp()
+  try {
+    fs.mkdirSync(join(root, 'home'), { recursive: true })
+    const file = selfDocPath(root)
+    fs.writeFileSync(file, `${SELF_DOC_NOTE}\n\n正文第一行\n正文第二行\n`, 'utf8')
+    assert.equal(identityText(root), '正文第一行\n正文第二行\n')
+    fs.writeFileSync(file, `\uFEFF${SELF_DOC_NOTE}\r\n\r\n正文`, 'utf8')
+    resetIdentityCache()
+    assert.equal(identityText(root), '正文', 'BOM 与 CRLF 都要容忍')
+    // 正文中间再出现同样一句，是她自己在说这件事，不动
+    fs.writeFileSync(file, `别的开头\n${SELF_DOC_NOTE}\n`, 'utf8')
+    resetIdentityCache()
+    assert.equal(identityText(root), `别的开头\n${SELF_DOC_NOTE}\n`)
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true })
+  }
 })
