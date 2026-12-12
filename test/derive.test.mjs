@@ -145,6 +145,57 @@ test('revise refuted 会记进 refuted 并把旧信念置为 refuted', () => {
   assert.equal(m.beliefs.filter((b) => b.status === 'active').length, 1)
 })
 
+test('revise 把逐字相同的其他 active 副本一起换下', () => {
+  const A = '晚上比白天安静，我喜欢在这个时候写东西。'
+  const evs = [
+    ev(ulidAt(T0), 'seed', 1, '种', { source: 'system' }),
+    ev(ulidAt(T0 + 1_000), 'utterance', 1, A),
+    ev(ulidAt(T0 + 11_000), 'utterance', 1, A),
+    ev(ulidAt(T0 + 71_000), 'utterance', 1, A),
+    ev(ulidAt(T0 + 2 * DAY_MS), 'revise', 2, '今天得改一句：晚上在园里，我手上有了一件自己想做、没人派下来的事。', {
+      refs: [ulidAt(T0 + 1_000)], verdict: 'refined',
+    }),
+  ]
+  const m = deriveSelf(evs, { now: T0 + 2 * DAY_MS })
+  const copies = m.beliefsHistory.filter((b) => b.text === A)
+  assert.equal(copies.length, 3)
+  assert.ok(copies.every((b) => b.status === 'refined'), JSON.stringify(copies.map((b) => b.status)))
+  assert.equal(m.beliefs.filter((b) => b.status === 'active').length, 1, '只剩 revise 的新句')
+  assert.ok(!m.beliefs.some((b) => b.text === A), '旧副本不能再进在用的 beliefs')
+  assert.ok(!m.solid.some((b) => b.text === A), '旧副本不能再进 solid')
+})
+
+test('只差几个字的句子不算逐字副本，仍保持 active', () => {
+  const A = '晚上比白天安静，我喜欢在这个时候写东西。'
+  const near = '晚上比白天安静，我喜欢在这个时候写字。'
+  const oldId = ulidAt(T0 + 1_000)
+  const evs = [
+    ev(ulidAt(T0), 'seed', 1, '种', { source: 'system' }),
+    ev(oldId, 'utterance', 1, A),
+    ev(ulidAt(T0 + 2_000), 'utterance', 1, near),
+    ev(ulidAt(T0 + 2 * DAY_MS), 'revise', 2, '现在更喜欢清晨，晚上留给休息。', {
+      refs: [oldId], verdict: 'refined',
+    }),
+  ]
+  const m = deriveSelf(evs, { now: T0 + 2 * DAY_MS })
+  const kept = m.beliefs.find((b) => b.text === near)
+  assert.equal(kept?.status, 'active', '改一个字是补充，不是副本')
+})
+
+test('confirmed 不把逐字副本换下', () => {
+  const A = '我不喜欢被催。'
+  const evs = [
+    ev(ulidAt(T0), 'seed', 1, '种', { source: 'system' }),
+    ev(ulidAt(T0 + 1_000), 'utterance', 1, A),
+    ev(ulidAt(T0 + 2_000), 'utterance', 1, A),
+    ev(ulidAt(T0 + 2 * DAY_MS), 'revise', 2, '这句还是我的意思。', {
+      refs: [ulidAt(T0 + 1_000)], verdict: 'confirmed',
+    }),
+  ]
+  const m = deriveSelf(evs, { now: T0 + 2 * DAY_MS })
+  assert.equal(m.beliefs.filter((b) => b.text === A && b.status === 'active').length, 2)
+})
+
 test('称呼从她的话里提出，后来的盖掉先前的', () => {
   assert.equal(pickName('我以后称呼你叫阿岸，行吗'), '阿岸')
   const evs = [
