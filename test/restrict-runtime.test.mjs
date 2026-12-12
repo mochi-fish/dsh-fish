@@ -56,31 +56,47 @@ function busCtx() {
  * 一个像真宿主的 agent：restrict 遇到不认识的名字就抛错（宿主原文的报错形状），
  * view 给 restrictableNames，`visible: false` 时模仿老宿主不给 visible。
  * `own` 是她自己那一层的名字：view 的 visible 里有、restrictableNames 里没有，restrict 点不了名。
+ * `viewMode`：'both' 两种都给；'visible-only' 只有 visible、没有 restrictableNames 的那一版老宿主；
+ * 'none' 连 view 都不给（`bucket()` 里 catch 到、退回全量 allow 的那一支）。后两种是 2026-12-12 加的。
+ * `restrictKnown`：restrict 实际认的名字（缺省同 `names()`）。真机上 view 报的 inherited 名单
+ * 与 restrict 的校验不完全是一回事，用它造「view 说认得、restrict 当场抛」的那一拍（2026-12-12）。
+ * `calls` 记**每一次** restrict 调用（含抛错的那些）——「第一拍就干净」和「先抛错再剔名重试」
+ * 是两回事，只看 `sent` 分不出来。
  */
-function hostAgent(cwd, names, { visible = true, own = [] } = {}) {
+function hostAgent(cwd, names, { visible = true, own = [], viewMode = 'both', restrictKnown = null } = {}) {
   // 2026-11-22 起按会话 id 认人：这个假宿主的 id 固定是 s1，先记进台账。
   rememberHerSession('s1')
   const sent = []
+  const calls = []
   const guards = []
   const agent = {
     session: { header: { cwd, id: 's1' } },    ctx: {
       effect() {},
       tools: {
-        view: () => (visible
-          ? { restrictableNames: new Set(names()), visible: new Map([...names(), ...own].map((n) => [n, {}])) }
-          : { restrictableNames: new Set(names()) }),
+        view: () => {
+          if (viewMode === 'none') throw new Error('view() unavailable in this host build')
+          if (!visible) return { restrictableNames: new Set(names()) }
+          const table = new Map([...names(), ...own].map((n) => [n, {}]))
+          if (viewMode === 'visible-only') return { visible: table }
+          return { restrictableNames: new Set(names()), visible: table }
+        },
         guard: (fn) => { guards.push(fn); return () => {} },
         restrict: ({ allow }) => {
-          const known = new Set(names())
-          const u = allow.find((n) => !known.has(n))
-          if (u) throw new Error(`tools.restrict() names unknown global tool "${u}"; known global tools: ${[...known].join(', ')}`)
+          calls.push(allow.slice())
+          const known = new Set(restrictKnown ? restrictKnown() : names())
+          // 宿主原文的形状：**一口气列出全部**不认得的名字（不是只报第一个）。
+          // 剔名重试要能一次剔干净，所以这里必须照真的那样写全。
+          const unknown = allow.filter((n) => !known.has(n))
+          if (unknown.length) {
+            throw new Error(`tools.restrict() names unknown inherited tools ${unknown.map((n) => `"${n}"`).join(', ')}; known inherited tools: ${[...known].join(', ')}`)
+          }
           sent.push(allow.slice())
           return () => {}
         },
       },
     },
   }
-  return { agent, sent, guards }
+  return { agent, sent, calls, guards }
 }
 
 /** 观测台路由用的假 ctx（同 test/p5.test.mjs）。 */
@@ -613,9 +629,17 @@ test('老宿主上自己的工具晚到：照旧等它们登记齐，晚到的�
     const own = HER_TOOLS.filter((n) => n !== 'read_image' && n !== 'her_archive')
     for (const n of own) noteRegisteredTool(n)
     registerToolRestrict(bus, { herDir, dream: true, retryMs: 5, retryMax: 30, log: () => {}, onResult: (r) => seen.push(r) })
+    // 名字什么时候到，按「宿主被看了几眼」算，不按墙上的毫秒数算（2026-12-12 修抖动）：
+    // 全量跑的时候机器一忙，20ms 的定时器会被推迟到 30 拍重试（5ms×30）全跑完才响，
+    // 于是这一局只报出 narrowed-late，永远等不到 applied-late。改成第 3 次 view 才看见
+    // 它们——「晚到」的意思本来就是「晚于第一拍」，不依赖计时器快慢。
     let names = ['web_search']
-    const host = hostAgent(herDir, () => names, { visible: false })
-    setTimeout(() => { names = [...own, 'web_search'] }, 20)
+    let views = 0
+    const host = hostAgent(herDir, () => {
+      views += 1
+      if (views >= 3) names = [...own, 'web_search']
+      return names
+    }, { visible: false })
     bus.emit('agent/created', { agent: host.agent })
     await until(() => seen.some((r) => r.why === 'applied-late'), 2000)
 
@@ -643,5 +667,105 @@ test('收窄关着时，她这一局真看得见的工具仍然答得出（#58 �
     assert.ok(Array.isArray(vis), '见到 agent 之后要给得出工具表')
     assert.ok(vis.includes('web_search') && vis.includes('her_note'), JSON.stringify(vis))
     assert.ok(!vis.includes('read_image'), '白名单里有、宿主没给的名字不算她手上有')
+  })
+})
+
+// ---------------------------------------------------------------------------
+// ⑤ 宿主当场拒收的名字：剔掉、重试一次，不许整条刀失效（1.3.3，2026-12-12，用户 m01235）
+//
+// 真机报告《工具收窄失败》：白名单里夹着一个宿主不认识的名字（可选功能关着时没注册的、
+// 手抄时拼错的），宿主抛 `names unknown inherited tools …`，整批拒绝，一条刀都下不成，
+// 她那一局退回全量工具表。用户看到的只是「工具变少了」，日志里只有宿主的内部报错形状。
+// 三条：① 只给 visible 的老宿主也要剔；② 连 view 都不给的那一支也要剔；
+// ③ 剔完要把「真下成了哪一份」报出去，并且给一句人话，不是宿主原文。
+// ---------------------------------------------------------------------------
+
+test('宿主当场拒收一个名字：剔掉它、用剩下的重试一次，照样收窄（2026-12-12，用户 m01235）', async () => {
+  await withRoot(async (root, herDir) => {
+    const bus = busCtx()
+    const seen = []
+    const logs = []
+    // 只给 visible、不给 restrictableNames 的老宿主：bucket() 走 named=false 那一支，
+    // 以前是 `allow.slice()` 整份上（白名单里填的东西一件不落交给 restrict）。
+    const names = HER_TOOLS.filter((n) => n !== 'read_image')
+    registerToolRestrict(bus, {
+      herDir,
+      extra: ['web_serch'],
+      dream: true,
+      log: (m) => logs.push(m),
+      onResult: (r) => seen.push(r),
+    })
+    // 白名单里的 web_serch 是拼错的名字：我们这边认它（用户明示填的），
+    // restrict 那边不认——宿主整批拒收。
+    const host = hostAgent(herDir, () => names, { viewMode: 'visible-only' })
+    bus.emit('agent/created', { agent: host.agent })
+    await until(() => seen.some((r) => r.ok && r.applied > 0), 2000)
+
+    const ok = seen.find((r) => r.ok && r.applied > 0)
+    assert.ok(ok, `要下成一把刀，不能整条失效：${JSON.stringify(seen.map((r) => [r.ok, r.why, r.applied]))}`)
+    assert.ok(host.calls.length >= 2, '第一拍被拒、剔名后重试一次 —— 真下过两次')
+    assert.ok(host.calls[0].includes('web_serch'), '第一拍带着那个名字')
+    assert.ok(host.sent.length >= 1, '剔名之后真下成了')
+    // 剔名后交给宿主的那一份：不该再有 web_serch；第一拍带的其余名字一件不少。
+    const sent = host.sent.at(-1)
+    assert.ok(!sent.includes('web_serch'), `不认得的名字不该再交下去：${JSON.stringify(sent)}`)
+    // 这个假宿主的 known 里没有 read_image，所以第一拍被拒的是 read_image + web_serch 两个；
+    // 重试这一份必须是「第一拍剔掉宿主点名的那些名字，别的原样」。
+    assert.deepEqual([...sent].sort(), host.calls[0].filter((n) => n !== 'web_serch' && n !== 'read_image').sort(), `重试这一份 = 第一拍剔掉被点名的那几个，别的原样｜sent=${sent.join(',')}`)
+    assert.ok(sent.includes('her_note') && sent.includes('her_recall'), sent.join(','))
+    assert.ok(!ok.effective.includes('web_serch'), '报出去的 effective 是剔名后真下的那一份')
+    assert.ok(ok.effective.includes('her_note'), ok.effective.join(','))
+    // 日志要留一行（不是 debug）：她手上少了一件，事后得查得出为什么。
+    assert.ok(logs.some((m) => m.includes('web_serch') && m.includes('剔掉')), logs.join('\n'))
+  })
+})
+
+test('连 view 都不给的老宿主：白名单里夹着不认得的名字，也照剔照收（2026-12-12，用户 m01235）', async () => {
+  await withRoot(async (root, herDir) => {
+    const bus = busCtx()
+    const seen = []
+    const logs = []
+    registerToolRestrict(bus, {
+      herDir,
+      extra: ['bridge_ping'],
+      dream: true,
+      log: (m) => logs.push(m),
+      onResult: (r) => seen.push(r),
+    })
+    // viewMode 'none'：宿主连 view 都不给，bucket() 里退回全量 allow。
+    const host = hostAgent(herDir, () => [...HER_TOOLS], { viewMode: 'none' })
+    bus.emit('agent/created', { agent: host.agent })
+    await until(() => seen.some((r) => r.ok && r.applied > 0), 2000)
+
+    const ok = seen.find((r) => r.ok && r.applied > 0)
+    assert.ok(ok, `要下成一把刀：${JSON.stringify(seen.map((r) => [r.ok, r.why, r.applied, r.failed]))}`)
+    assert.ok(host.sent.length >= 1, host.calls.map((c) => c.length).join(','))
+    assert.ok(!host.sent.at(-1).includes('bridge_ping'), JSON.stringify(host.sent.at(-1)))
+    assert.ok(ok.effective.includes('her_recall'), ok.effective.join(','))
+    assert.ok(logs.some((m) => m.includes('bridge_ping')), '剔掉谁要留一行，别静悄悄')
+  })
+})
+
+test('宿主报错点名好几个：一次全剔，不留半个（2026-12-12，用户 m01235）', async () => {
+  await withRoot(async (root, herDir) => {
+    const bus = busCtx()
+    const seen = []
+    registerToolRestrict(bus, {
+      herDir,
+      extra: ['web_serch', 'her_arcive'],
+      dream: true,
+      log: () => {},
+      onResult: (r) => seen.push(r),
+    })
+    const host = hostAgent(herDir, () => [...HER_TOOLS], { visible: false, restrictKnown: () => HER_TOOLS.filter((n) => !['her_soul', 'her_archive'].includes(n)) })
+    bus.emit('agent/created', { agent: host.agent })
+    await until(() => seen.some((r) => r.ok && r.applied > 0), 2000)
+
+    const ok = seen.find((r) => r.ok && r.applied > 0)
+    assert.ok(ok, JSON.stringify(seen.map((r) => [r.ok, r.why, r.failed])))
+    const sent = host.sent.at(-1)
+    for (const bad of ['web_serch', 'her_arcive', 'her_soul', 'her_archive']) {
+      assert.ok(!sent.includes(bad), `${bad} 不认得，不该出现在刀里：${JSON.stringify(sent)}`)
+    }
   })
 })
