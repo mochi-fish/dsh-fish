@@ -49,7 +49,7 @@
 </p>
 
 > [!NOTE]
-> **当前版本 1.3.3**（2026-12-12）。这一版最要紧的是工具面不再被一个名字拖垮：收窄白名单里混进了关着才不注册的可选工具，某些宿主版本又不点名册，整批工具被拒；现在只给真的注册了的，宿主点名就剔掉重试一次。另外：旧话被摆出来时带日期和房间、同一句 24 小时内不重复递；换了 DSH 数据目录也能导入旧会话；记忆后端收成一张卡。完整说明见 **[1.3.3 更新说明](docs/releases/RELEASE-NOTES-1.3.3.md)**。
+> **当前版本 1.3.3**（2026-12-12）。这一版最要紧的是工具面不再被一个名字拖垮：收窄白名单里混进了关着才不注册的可选工具，某些宿主版本又不点名册，整批工具被拒；现在只给真的注册了的，宿主点名就剔掉重试一次。另外：旧话被摆出来时带日期和房间、同一句 24 小时内不重复递；换了 DSH 数据目录也能导入旧会话；记忆后端收成一张卡。完整说明见 **[1.3.3 更新说明](https://github.com/mochi-fish/dsh-fish/blob/main/docs/releases/RELEASE-NOTES-1.3.3.md)**。
 
 <details>
 <summary>📜 <b>展开近期版本演进记录（0.9.9 – 1.2.2）与历史 CHANGELOG</b></summary>
@@ -396,7 +396,7 @@
 lib/        插件本体，162 个模块。入口是 index.js，她看到的那段提示词在 persona.js，
             她唯一的写入口是 capture.js，四条禁令在 rules.js，默认值只在 settings.js，
             契约类型在 types.d.ts；浏览器那半边在 client.js（分片源码在 lib/client/）
-test/       310 个测试文件，node --test 直接跑，全量 4413 条
+test/       310 个测试文件，node --test 直接跑，全量 4417 条
 media/      README 与设置页用到的图
 scripts/    安装迁移与前端拼接脚本（fix-legacy-link.mjs、build-client.mjs）
 tools/      命令行自检（check-install.mjs，零依赖，插件没加载也能跑）
