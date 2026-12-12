@@ -471,12 +471,10 @@ test('revise refuted：回执说这句撤下来了（修 D）', async () => {
   })
 })
 
-// ---- 2026-11-22 外部 issue：缺 type 时不再说「未知事件类型」 ----
-// 根因：我们的 defineTool 是恒等函数（见 lib/tool.js），parameters 里的 required
-// 在宿主那边不生效，缺字段的调用会一路走到 schema.js 的 validateEvent 才被拒。
-// 那句「未知事件类型：」把「漏了必填字段」说成了「值不认识」——调用方不会想到
-// 自己漏了 type，重试时照旧不带。现在在 execute 入口先拦，把收到的键名摆出来。
-test('growth_commit 缺 type：回执说清没收到 type 和收到的键，且一个字都不写', async () => {
+// ---- 2026-12-12（用户 m03442）：缺 type 不再整条丢，按最轻的一档 utterance 记 ----
+// 旧行为：漏了 type 就退回让她重发，那句没了，她也不一定再试。
+// 现在：缺省补成 utterance（「一句自己的判断」），不会把「我猜的」升成「我认下」。
+test('growth_commit 缺 type：按 utterance 记下来，不再整条丢', async () => {
   await withRoot(async (root) => {
     const ctx = fakeCtx()
     registerCapture(ctx, { root })
@@ -484,18 +482,41 @@ test('growth_commit 缺 type：回执说清没收到 type 和收到的键，且�
 
     // 报告人的现场：参数里有 text / topic / confidence，就是没有 type
     const out = await tool.execute({ confidence: 0.85, text: '一句没有 type 的话。', topic: '一件小事' })
-    assert.equal(out.ok, false)
-    assert.match(out.note, /没收到 type/)
-    assert.match(out.note, /收到的键：confidence \/ text \/ topic/)
-    assert.match(out.note, /utterance/)
-    assert.doesNotMatch(out.note, /未知事件类型/)
-
-    // 一个键都没有时也要说清楚，别只留一个空括号
-    const empty = await tool.execute({})
-    assert.match(empty.note, /收到的键：空/)
-
+    assert.equal(out.ok, true, `缺 type 不该再退回：${out.note ?? ''}`)
     const { events } = await readEvents(root)
-    assert.equal(events.filter((e) => e.type !== 'meta').length, 0, '缺 type 时一次都不写')
+    const saved = events.find((e) => e.id === out.id)
+    assert.equal(saved.type, 'utterance', '缺省按最轻的一档记')
+    assert.equal(saved.text, '一句没有 type 的话。')
+
+    // 连 text 都没有：仍然一个字都不写（缺的是正文，不是分类）
+    const empty = await tool.execute({})
+    assert.equal(empty.ok, false)
+    assert.equal((await readEvents(root)).events.filter((e) => e.type !== 'meta').length, 1)
+  })
+})
+
+// ---- 2026-12-12（用户 m03442）：添过的小名，记新事时也能用来指认 ----
+test('about 用小名指认：挂到同一个人的 id 上', async () => {
+  await withRoot(async (root) => {
+    await appendEvent(
+      { id: 'ev_add_wz', type: 'person_add', pid: 'p_zhou01', name: '周舟', nature: 'real', text: '常一起打游戏' },
+      { day: 1, stage: 1, source: 'system' },
+      root,
+    )
+    await appendEvent(
+      { id: 'ev_alias_wz', type: 'person_alias', pid: 'p_zhou01', text: '小舟' },
+      { day: 1, stage: 1, source: 'system' },
+      root,
+    )
+    const ctx = fakeCtx()
+    registerCapture(ctx, { root })
+    const tool = ctx.regs.get('growth_commit')
+
+    const out = await tool.execute({ type: 'utterance', text: '他说话总是先停一下。', about: '小舟' })
+    assert.equal(out.ok, true, `小名该认得：${out.note ?? ''}`)
+    const { events } = await readEvents(root)
+    const saved = events.find((e) => e.id === out.id)
+    assert.equal(saved.about, 'p_zhou01', '小名要落到同一个人的 id 上')
   })
 })
 
