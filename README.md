@@ -106,7 +106,7 @@
 
 ## 🚀 快速安装与升级
 
-适用 DSH 的 desktop/web profile。声明范围已纳入 `0.3.0-alpha.1`；该构建已通过隔离 Web、假模型工具回合、设置页和重启验证，桌面壳与真实模型尚未验证。宿主升级、登录失效与逐项证据见 [宿主适配与接线](https://github.com/mochi-fish/dsh-fish/blob/main/docs/宿主适配与接线.md)。
+适用 DSH 的 desktop/web profile。声明范围覆盖整个 0.3.0 系列（含预发布与正式版），不再为单个 alpha 改区间；目前只在 `0.3.0-alpha.1` 上做过隔离 Web、假模型工具回合、设置页和重启验证，桌面壳与真实模型尚未验证。0.3.0-rc / 正式版发布后再做完整验证并标记 compatible。宿主升级、登录失效与逐项证据见 [宿主适配与接线](https://github.com/mochi-fish/dsh-fish/blob/main/docs/宿主适配与接线.md)。
 
 `dsh-fish` 没有独立启动器，它是 **DSH profile 的插件**，随 DSH 一并启动。运行时 **0 第三方依赖**。
 

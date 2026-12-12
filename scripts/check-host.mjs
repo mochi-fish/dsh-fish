@@ -70,7 +70,8 @@ const fishManifest = JSON.parse(await readFile(new URL('../package.json', import
 assert.equal(evaluatePluginCompatibility(fishManifest), undefined)
 const semver = createRequire(join(harness, 'packages/boot/app-boot/package.json'))('semver')
 for (const version of ['0.2.0-rc.1', '0.2.0-rc.10', '0.2.1-rc.3', '0.2.3-alpha.4',
-  '0.3.0-alpha.1', '0.3.0-alpha.1+fixture', '0.3.0-alpha.2', '0.3.0-alpha.10', '0.3.0', '0.4.0-alpha.1']) {
+  '0.3.0-alpha.1', '0.3.0-alpha.1+fixture', '0.3.0-alpha.2', '0.3.0-alpha.10', '0.3.0-beta.1',
+  '0.3.0-rc.1', '0.3.0', '0.3.1-alpha.1', '0.4.0-alpha.1']) {
   const admitted = evaluatePluginCompatibility(fishManifest, {}, version) === undefined
   assert.equal(checkHost({ version }).ok, admitted, version)
   console.log(`RANGE: ${version}; npm=${semver.satisfies(version, SUPPORTED_RANGE)}; host=${admitted}`)

@@ -58,7 +58,7 @@
 
 ## 🚀 Quick Start
 
-Use a DSH desktop or web profile. The declared range now admits `0.3.0-alpha.1`, tested with an isolated Web profile, mock-model tool execution, the settings page, and process restart. The desktop shell and real models remain untested. Host upgrades, expired sign-ins, and detailed evidence are documented in [Host Wiring (Chinese)](https://github.com/mochi-fish/dsh-fish/blob/main/docs/宿主适配与接线.md).
+Use a DSH desktop or web profile. The declared range covers the whole 0.3.0 series (prereleases and the final release), so individual alphas no longer require a range change. Only `0.3.0-alpha.1` has been tested with an isolated Web profile, mock-model tool execution, the settings page, and process restart; the desktop shell and real models remain untested. Full verification and a `compatible` marker are planned for `0.3.0-rc` / the final release. Host upgrades, expired sign-ins, and detailed evidence are documented in [Host Wiring (Chinese)](https://github.com/mochi-fish/dsh-fish/blob/main/docs/宿主适配与接线.md).
 
 `dsh-fish` runs inside a **DSH** profile with **zero third-party runtime dependencies** (optional local `ffmpeg` enables 9-frame video snapshots; degrades gracefully to text & subtitles otherwise).
 
