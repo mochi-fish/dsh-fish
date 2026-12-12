@@ -65,7 +65,7 @@ test('parseRange：>=X <Y 两头都认', () => {
 })
 
 test('checkHost：范围内的判 supported', () => {
-  for (const v of ['0.2.0-rc.1', '0.2.1-rc.2', '0.2.1-rc.3', '0.2.1-rc.5', '0.2.2-alpha.2']) {
+  for (const v of ['0.2.0-rc.1', '0.2.1-rc.2', '0.2.1-rc.3', '0.2.1-rc.5', '0.2.2-alpha.2', '0.3.0-alpha.1']) {
     const r = checkHost({ version: v })
     assert.equal(r.status, 'supported', v)
     assert.equal(r.ok, true, v)
@@ -77,6 +77,39 @@ test('checkHost：比下线旧 / 超上线都判出来', () => {
   assert.equal(checkHost({ version: '0.2.1-alpha.5' }).status, 'supported')
   assert.equal(checkHost({ version: '0.3.0' }).status, 'newer')
   assert.equal(checkHost({ version: '1.0.0' }).status, 'newer')
+  for (const version of ['0.3.0-alpha.2', '0.3.0-alpha.10', '0.3.0-beta.1', '0.3.0-rc.1', '0.4.0-alpha.1']) {
+    assert.equal(checkHost({ version }).status, 'newer', version)
+  }
+})
+
+test('host comparison uses numeric prereleases, ignores build metadata and rejects malformed versions', () => {
+  assert.equal(checkHost({ version: '0.2.0-rc.10' }).status, 'supported')
+  assert.equal(checkHost({ version: '0.3.0-alpha.1+fixture.2' }).status, 'supported')
+  for (const version of ['0.3.0-alpha.01', '0.3.0-alpha.1junk!', '0.3.0-', '00.3.0', '0.3.0-alpha..1']) {
+    assert.equal(checkHost({ version }).status, 'unknown', version)
+  }
+  assert.equal(checkHost({ version: '0.2.0-rc.10', range: '>=0.2.0-rc.2 <0.2.0-rc.11' }).status, 'supported')
+})
+
+test('running application anchor wins over an older neighboring CLI and supports BOM', () => {
+  const dir = tempTree({
+    'runtime/package.json': '\uFEFF' + JSON.stringify({ name: '@deepseek-ai/dsh-desktop-runtime', version: '0.3.0-alpha.1' }),
+    'node_modules/@deepseek-ai/dsh/package.json': { version: '0.2.1-rc.3' },
+  })
+  const installAnchor = join(dir, 'runtime', 'package.json')
+  assert.deepEqual(readHostVersion({ installAnchor, start: join(dir, 'lib') }), {
+    version: '0.3.0-alpha.1', pkg: '@deepseek-ai/dsh-desktop-runtime', file: installAnchor,
+  })
+})
+
+test('unrelated, malformed and missing application anchors keep legacy fallback or unknown', () => {
+  for (const manifest of [{ name: 'custom-app', version: '0.3.0-alpha.1' },
+    { name: '@deepseek-ai/dsh', version: '0.3.0-invalid!' }, '{bad']) {
+    const dir = tempTree({ 'runtime/package.json': manifest })
+    assert.equal(readHostVersion({ installAnchor: join(dir, 'runtime', 'package.json'), start: dir }), null)
+  }
+  const dir = tempTree({ 'node_modules/@deepseek-ai/dsh/package.json': { version: '0.2.1-rc.3' } })
+  assert.equal(readHostVersion({ installAnchor: join(dir, 'missing.json'), start: dir })?.version, '0.2.1-rc.3')
 })
 
 test('checkHost：读不到或看不懂算 unknown，不算不兼容', () => {

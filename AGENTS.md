@@ -2,7 +2,7 @@
 
 给要动这份代码的人（或 AI）。机器查得了的规矩都在测试和 CI 里：`node --test`（CI 在 Node 20 / 22 / 24 和 Windows 上跑，另有零依赖、`npm pack` 白名单、文档基线数字、`scripts/build-client.mjs --check`、`scripts/build-map-html.mjs --check`、`tsc --noEmit`）。红了照失败信息改；**不许为了变绿删断言、改快照断言**。
 
-当前全量基线 4394 条（310 个测试文件）；数字对不上时先跑 `node .github/doc-check.mjs`。
+当前全量基线 4401 条（310 个测试文件）；数字对不上时先跑 `node .github/doc-check.mjs`。
 
 下面只留测试查不出来的判断。违背任何一条，测试全绿也算改坏了。
 

@@ -172,6 +172,70 @@ test('capacity pressure needs a window and is capped at 100', () => {
   assert.equal(pressureScore(35_000, null), null)
 })
 
+test('pressure analysis, same-round comparison and trends read async history before releasing each lease', async t => {
+  const root = await mkdtemp(join(tmpdir(), 'fish-pressure-async-'))
+  t.after(() => rm(root, { recursive: true, force: true }))
+  await writeFile(join(root, 'home.json'), JSON.stringify({ sessionId: 'current', pressureRoomIds: ['current', 'old'] }))
+  const events = [
+    { type: 'request/context', data: { provider: 'fixture', model: 'small', contextWindow: 1000 } },
+    { type: 'assistant/message', data: { turn: 1, usage: { inputTokens: 80, outputTokens: 10 } } },
+    { type: 'turn/end', data: { turn: 1, reason: { kind: 'completed' } } },
+  ].map((event, seq) => ({ ...event, seq, time: 100 + seq }))
+  const leases = []
+  const query = {
+    listSessions: async () => ['current', 'old'].map(id => ({ header: { id, cwd: join(root, 'home') } })),
+    observeSession: async id => {
+      const state = { id, read: false, released: false }
+      leases.push(state)
+      return { header: {}, cursor: events.length - 1, get events() { throw new Error('deprecated history') },
+        data: { seq: 100, async readEvents(start, end) {
+          assert.deepEqual([start, end], [0, events.length])
+          await new Promise(resolve => setImmediate(resolve))
+          assert.equal(state.released, false)
+          state.read = true
+          return events.slice(start, end)
+        } },
+        [Symbol.dispose]() { assert.equal(state.read, true); state.released = true },
+      }
+    },
+  }
+  const observer = registerSessionPressure({ get: name => name === 'sessionQuery' ? query : undefined }, root)
+  t.after(observer.dispose)
+  await observer.view(true)
+  await observer.waitForIdle()
+  const view = await observer.view(true)
+  assert.equal(view.availability, 'analyzed')
+  assert.equal(view.usage.analyzedCount, 1)
+  assert.equal(view.usage.comparison.current.inputs.request.all.input, 80)
+  assert.equal(view.usage.comparison.history[0].snapshot.rounds, 1)
+  assert.equal((await observer.trend('current')).points[0].snapshot.inputs.request.all.input, 80)
+  assert.ok(leases.length >= 5)
+  assert.ok(leases.every(lease => lease.read && lease.released))
+})
+
+test('pressure refuses async read failures, releases the lease and writes no successful analysis cache', async t => {
+  const root = await mkdtemp(join(tmpdir(), 'fish-pressure-read-failure-'))
+  t.after(() => rm(root, { recursive: true, force: true }))
+  await writeFile(join(root, 'home.json'), JSON.stringify({ sessionId: 'current' }))
+  let releases = 0
+  const query = {
+    listSessions: async () => [{ header: { id: 'current', cwd: join(root, 'home') } }],
+    observeSession: async () => ({ header: {}, cursor: 0,
+      events: [{ seq: 0, type: 'turn/end', data: { turn: 1, reason: { kind: 'completed' } } }],
+      data: { async readEvents() { throw new Error('fixture read failure') } },
+      [Symbol.dispose]() { releases++ },
+    }),
+  }
+  const observer = registerSessionPressure({ get: name => name === 'sessionQuery' ? query : undefined }, root)
+  t.after(observer.dispose)
+  await observer.view()
+  await observer.waitForIdle()
+  assert.equal((await observer.view()).usage.analyzedCount, 0)
+  assert.deepEqual(await observer.trend('current'), { id: 'current', status: 'unavailable', points: [] })
+  await assert.rejects(readFile(join(root, 'session-pressure-cache', 'current.json')), { code: 'ENOENT' })
+  assert.ok(releases >= 2)
+})
+
 test('analytics preserve actual usage, cache coverage, retries, and cross-turn tool visibility', () => {
   const ev = (seq, type, data, surfaceOp) => ({ seq, type, data, surfaceOp })
   const records = [

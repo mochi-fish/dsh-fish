@@ -106,12 +106,12 @@ node -p "require('C:/Users/你/.dsh/profiles/desktop/node_modules/@ssamurias/dsh
 `package.json` 里写了两处，跟市场上的插件用同一套写法：
 
 ```json
-"engines": { "dsh": ">=0.2.0-rc.1 <0.3.0-0" },
+"engines": { "dsh": ">=0.2.0-rc.1 <0.3.0-alpha.2" },
 "dsh": {
   "compatibility": {
-    "dsh": ">=0.2.0-rc.1 <0.3.0-0",
+    "dsh": ">=0.2.0-rc.1 <0.3.0-alpha.2",
     "dshReleases": { "0.2.1-rc.2": "compatible", "0.2.1-rc.3": "compatible", "...": "unknown" },
-    "profiles": ["desktop", "web", "headless"]
+    "profiles": ["desktop", "web"]
   }
 }
 ```
@@ -120,13 +120,13 @@ node -p "require('C:/Users/你/.dsh/profiles/desktop/node_modules/@ssamurias/dsh
 - `dsh.compatibility.dshReleases` 是逐版本的态度：只在**真跑过**的版本上写 `compatible`，其余写 `unknown`——写 `unknown` 不是「不支持」，是「没测过」。
 - 当前写 `compatible` 的是 `0.2.1-rc.2`、`0.2.1-rc.3`（房客与开发机在 0.8.x 上跑过的两个），具体清单以 `package.json` 为准。
 
-运行时还会自己对一次账（`lib/hostver.js`）：从插件所在位置向上找宿主的 `package.json`，读到版本就比范围。
+运行时还会自己对一次账（`lib/hostver.js`）：优先从宿主提供的 `profileContext.installAnchor` 读当前应用版本，没有有效 anchor 才从旧安装树和 asar 查找。`0.3.0-alpha.1` 已有隔离 Web、假模型回合、设置页与重启证据，仍未覆盖桌面壳及真实模型，所以逐版状态保留 `unknown`；具体证据统一见 [宿主适配与接线](宿主适配与接线.md)。
 
 - 在范围里：什么也不说。
 - 比自己要求的下限还旧、或超出上限：`logger.warn` 一行，设置页「数据」页多一张卡说明**只提醒、不拦人**——插件照常跑。
 - 读不到（桌面版把宿主装进 `app.asar`，从插件位置找不到）：记 `unknown`，不把「读不到」当成「不兼容」，否则每个桌面用户都会看到一张假警告。
 
-**为什么下限是 0.2.0-rc.1 而不是更低**：插件用到的宿主接口（`tools.register/view/restrict`、`sessionController.create/prompt/rename/resolveAgent`、`workspaceRegistry`/`archiveSession`/`setTitle`）在 0.1.x 的包里其实已经有了（查过 `dsh-tools@0.1.0-rc.8`、`dsh-api-session-controller@0.1.2-alpha.2`、`dsh-workspace@0.1.0-rc.8`），但**没有在那些宿主上真跑过**。声明的意义是承诺测过的范围，不是猜一个更大的数。
+**为什么下限是 0.2.0-rc.1 而不是更低**：插件用到的宿主接口（`tools.register/view/restrict`、`sessionController.create/prompt/rename/resolveAgent`、`workspaceRegistry`/`archiveSession`/`setTitle`）在 0.1.x 的包里其实已经有了（查过 `dsh-tools@0.1.0-rc.8`、`dsh-api-session-controller@0.1.2-alpha.2`、`dsh-workspace@0.1.0-rc.8`），但没有在那些宿主上真跑过。声明范围用于装载准入，具体构建的运行覆盖以逐版记录为准。
 
 **这一条管不到的事**：`inject` 里的四个服务（`sessionController`、`tools`、`webServer`、`connection`）仍然是硬依赖——缺任何一个，插件在 import 阶段就被跳过、连日志都不写。这类情况只能从外面查：`node tools/check-install.mjs`。
 

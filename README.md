@@ -106,7 +106,7 @@
 
 ## 🚀 快速安装与升级
 
-适用 DSH 的 desktop/web profile。宿主升级、登录失效与接口维护见 [宿主适配与接线](https://github.com/mochi-fish/dsh-fish/blob/main/docs/宿主适配与接线.md)。
+适用 DSH 的 desktop/web profile。声明范围已纳入 `0.3.0-alpha.1`；该构建已通过隔离 Web、假模型工具回合、设置页和重启验证，桌面壳与真实模型尚未验证。宿主升级、登录失效与逐项证据见 [宿主适配与接线](https://github.com/mochi-fish/dsh-fish/blob/main/docs/宿主适配与接线.md)。
 
 `dsh-fish` 没有独立启动器，它是 **DSH profile 的插件**，随 DSH 一并启动。运行时 **0 第三方依赖**。
 
@@ -389,7 +389,7 @@
 lib/        插件本体，162 个模块。入口是 index.js，她看到的那段提示词在 persona.js，
             她唯一的写入口是 capture.js，四条禁令在 rules.js，默认值只在 settings.js，
             契约类型在 types.d.ts；浏览器那半边在 client.js（分片源码在 lib/client/）
-test/       310 个测试文件，node --test 直接跑，全量 4394 条
+test/       310 个测试文件，node --test 直接跑，全量 4401 条
 media/      README 与设置页用到的图
 scripts/    安装迁移与前端拼接脚本（fix-legacy-link.mjs、build-client.mjs）
 tools/      命令行自检（check-install.mjs，零依赖，插件没加载也能跑）

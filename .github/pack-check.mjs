@@ -62,7 +62,7 @@ const REQUIRED = [
 // （docs/ 从 1.0.2 起进包，理由见上；README 仍然用 GitHub 绝对地址，npm 页面上也能点。）
 // 前端分片（lib/client/*.js）只是 lib/client.js 的源码，包里已经有拼好的那份；
 // 两份一起发等于把前端带两遍。两个拼接脚本离开分片也跑不了，跟着一起不进包。
-const FORBIDDEN = ['test/', '.github/', 'SECURITY.md', 'CONTRIBUTING.md', 'RELEASE.md', 'scripts/check-host.mjs',
+const FORBIDDEN = ['test/', '.github/', 'SECURITY.md', 'CONTRIBUTING.md', 'RELEASE.md', 'scripts/check-host.mjs', 'scripts/check-host-runtime.mjs',
   'lib/client/', 'scripts/build-client.mjs', 'scripts/sync-pressure-formulas.mjs',
   'lib/memorymap-page.html', 'scripts/build-map-html.mjs'];
 

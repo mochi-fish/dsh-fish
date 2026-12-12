@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { resolveHostAgent } from '../lib/host-compat/sessions.js'
 import { deliverWake, ensureSessionLive } from '../lib/deliver.js'
 import { resolveSessionAgent } from '../lib/observe-trip.js'
+import { readObservationEvents } from '../lib/host-compat/observations.js'
 
 const context = services => ({ get: name => services[name] })
 
@@ -48,4 +49,30 @@ test('wake delivery uses the public adapter and keeps fish source metadata', asy
   assert.equal(messages.length, 1)
   assert.equal(messages[0].source.kind, 'fish-wake')
   assert.equal(messages[0].source.rpcId, 'wake-test')
+})
+
+test('observation reader pins the cursor rather than the growing data length', async () => {
+  const events = [{ seq: 0 }, { seq: 1 }, { seq: 2 }]
+  const observation = { cursor: 1, data: { seq: 30, async readEvents(start, end) {
+    assert.deepEqual([start, end], [0, 2])
+    observation.cursor = 20
+    await Promise.resolve()
+    return events.slice(start, end)
+  } }, get events() { throw new Error('deprecated events must not be read') } }
+  assert.deepEqual(await readObservationEvents(observation), events.slice(0, 2))
+  assert.deepEqual(await readObservationEvents({ cursor: -1, data: { readEvents: async (from, to) => {
+    assert.deepEqual([from, to], [0, 0])
+    return []
+  } } }), [])
+  assert.deepEqual(await readObservationEvents({ cursor: 0, events }), [events[0]])
+})
+
+test('observation read failures and malformed readers never become a stale or empty success', async () => {
+  const failure = new Error('read failed')
+  await assert.rejects(readObservationEvents({ cursor: 0, events: [], data: { readEvents: async () => { throw failure } } }), error => error === failure)
+  for (const observation of [{}, { cursor: 0, events: [], data: { readEvents: true } },
+    { cursor: -2, data: { readEvents() { throw new Error('must not read') } } },
+    { cursor: 0, data: { readEvents: async () => ({ items: [] }) } }]) {
+    await assert.rejects(readObservationEvents(observation), TypeError)
+  }
 })

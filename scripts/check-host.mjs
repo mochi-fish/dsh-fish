@@ -57,6 +57,25 @@ const { resolveHostAgent } = await fishImport('host-compat/sessions.js')
 const { deliverWake } = await fishImport('deliver.js')
 const { withUseDuringRegistration } = await fishImport('use.js')
 const { disposerOf } = await fishImport('host-compat/lifecycle.js')
+const { readObservationEvents } = await fishImport('host-compat/observations.js')
+const { checkHost, SUPPORTED_RANGE } = await fishImport('hostver.js')
+const { evaluatePluginCompatibility, getDshRuntimeVersion } = await hostImport('packages/boot/app-boot/src/plugin-compatibility.ts')
+const { ArraySessionData, SessionDataService } = await hostImport('packages/core/session-data/src/index.ts')
+class ProbeData extends SessionDataService {
+  createData() { throw new Error('probe does not persist') }
+  open() { throw new Error('probe does not open storage') }
+}
+
+const fishManifest = JSON.parse(await readFile(new URL('../package.json', import.meta.url), 'utf8'))
+assert.equal(evaluatePluginCompatibility(fishManifest), undefined)
+const semver = createRequire(join(harness, 'packages/boot/app-boot/package.json'))('semver')
+for (const version of ['0.2.0-rc.1', '0.2.0-rc.10', '0.2.1-rc.3', '0.2.3-alpha.4',
+  '0.3.0-alpha.1', '0.3.0-alpha.1+fixture', '0.3.0-alpha.2', '0.3.0-alpha.10', '0.3.0', '0.4.0-alpha.1']) {
+  const admitted = evaluatePluginCompatibility(fishManifest, {}, version) === undefined
+  assert.equal(checkHost({ version }).ok, admitted, version)
+  console.log(`RANGE: ${version}; npm=${semver.satisfies(version, SUPPORTED_RANGE)}; host=${admitted}`)
+}
+console.log(`PASS: manifest admission and runtime diagnostics agree with Host ${getDshRuntimeVersion()}`)
 
 const root = await mkdtemp(join(tmpdir(), 'fish-host-compat-'))
 const ctx = new Context()
@@ -68,14 +87,14 @@ try {
     { name: 'cordis:credentials', config: { path: join(root, '.credentials.yaml'), watch: false } },
     { name: 'cordis:webserver', config: { host: '127.0.0.1', port: 0 } },
     { name: 'cordis:connection' }, { name: 'cordis:token', config: { cookieMaxAgeDays: 30 } },
-    { name: 'cordis:typert' }, { name: 'cordis:projections' }, { name: 'cordis:systemPrompt' },
+    { name: 'cordis:typert' }, { name: 'cordis:sessionData' }, { name: 'cordis:projections' }, { name: 'cordis:systemPrompt' },
     { name: 'cordis:tools' }, { name: 'cordis:nativeTools' },
   ]
   await writeFile(config, rows.map(row => '- ' + JSON.stringify(row)).join('\n') + '\n')
   ctx.baseUrl = pathToFileURL(root).href + '/'
   await ctx.plugin(Loader)
   Object.assign(ctx.loader.builtins, { include: Include, credentials: Credentials, webserver: WebServer,
-    connection: Connection, token: Token, typert: Typert, projections: Projections, systemPrompt: SystemPrompt, tools: Tools, nativeTools: NativeTools })
+    connection: Connection, token: Token, typert: Typert, sessionData: ProbeData, projections: Projections, systemPrompt: SystemPrompt, tools: Tools, nativeTools: NativeTools })
   await ctx.loader.create({ name: 'cordis:include', config: { path: pathToFileURL(config).href } })
   await ctx.loader.await()
   const origin = `http://127.0.0.1:${ctx.webServer.port}`
@@ -95,10 +114,13 @@ try {
   assert.equal((await fetch(origin + '/dsh-fish/host-compat', { headers: { cookie, origin: 'http://untrusted.invalid' } })).status, 403)
   assert.equal((await fetch(origin + '/dsh-fish-webui/api/ping', { headers })).status, 200)
   const reloadedAuth = await BrowserAuth.create(ctx[Context.root], ctx.credentials, 30)
-  assert.equal(reloadedAuth.isAuthenticated({ headers: { host: new URL(origin).host, cookie } }, false), true)
+  const acceptsCookie = instance => typeof instance.authenticateBrowser === 'function'
+    ? instance.authenticateBrowser({ headers: { host: new URL(origin).host, cookie } }, false) !== undefined
+    : instance.isAuthenticated({ headers: { host: new URL(origin).host, cookie } }, false)
+  assert.equal(acceptsCookie(reloadedAuth), true)
   const nextProcessAuth = await BrowserAuth.create({}, ctx.credentials, 30)
   assert.ok(nextProcessAuth.authenticatedUrl(origin) !== auth.authenticatedUrl(origin), 'new process owners rotate launch credentials')
-  assert.equal(nextProcessAuth.isAuthenticated({ headers: { host: new URL(origin).host, cookie } }, false), true)
+  assert.equal(acceptsCookie(nextProcessAuth), true)
   console.log('PASS: Loader + WebServer + Token + Fish routes; 200/401/403 and stored signing credential')
 
   const registrations = [
@@ -123,6 +145,26 @@ try {
   for (const dispose of off) await dispose()
   assert.equal(ctx.tools.getAll().length, 0)
   console.log(`PASS: ${registered.length} Fish tools registered and removed through real Host tools service`)
+
+  const { buildSessionHeader, checkSessionLog } = await hostImport('packages/core/session/src/index.ts')
+  const { Session } = await hostImport('packages/core/session-store/src/index.ts')
+  const dataCtx = new Context()
+  try {
+    await dataCtx.plugin(ProbeData)
+    const seed = [
+      { seq: 0, time: 0, type: 'turn/start', data: { turn: 1 } },
+      { seq: 1, time: 1, type: 'turn/end', data: { turn: 1, reason: { kind: 'completed' } } },
+    ]
+    const data = new ArraySessionData(checkSessionLog('fish-seed-probe', buildSessionHeader('fish-seed-probe'), seed, undefined, 'snapshot'), dataCtx.sessionData)
+    assert.ok(data.getStates())
+    const session = Session.fromData(data, { mode: 'create' })
+    const cursor = session.seq - 1
+    const events = await readObservationEvents({ data, cursor })
+    assert.deepEqual(events.slice(0, 2).map(event => event.type), ['turn/start', 'turn/end'])
+    assert.equal(events.at(-1).type, 'session/end-seed')
+    assert.equal(events.length, cursor + 1)
+    console.log('PASS: service-bound SessionData states, Session.fromData seed boundary and async observation cut')
+  } finally { await dataCtx.fiber.dispose() }
 
   // Real Typert registry and API-domain resolution with a deterministic Agent;
   // model execution and persistence are deliberately outside this smoke.

@@ -27,6 +27,7 @@
     "!scripts/build-map-html.mjs",
     "!scripts/sync-pressure-formulas.mjs",
     "!scripts/check-host.mjs",
+    "!scripts/check-host-runtime.mjs",
     "tools"
   ],
   "scripts": {
@@ -44,7 +45,7 @@
       "inject": []
     },
     "compatibility": {
-      "dsh": ">=0.2.0-rc.1 <0.3.0-0",
+      "dsh": ">=0.2.0-rc.1 <0.3.0-alpha.2",
       "dshReleases": {
         "0.2.0-rc.1": "unknown",
         "0.2.0-rc.2": "unknown",
@@ -55,7 +56,8 @@
         "0.2.1-rc.5": "unknown",
         "0.2.2-alpha.2": "unknown",
         "0.2.2-rc.1": "unknown",
-        "0.2.3-alpha.4": "unknown"
+        "0.2.3-alpha.4": "unknown",
+        "0.3.0-alpha.1": "unknown"
       },
       "profiles": [
         "desktop",
@@ -82,7 +84,7 @@
   },
   "engines": {
     "node": ">=20",
-    "dsh": ">=0.2.0-rc.1 <0.3.0-0"
+    "dsh": ">=0.2.0-rc.1 <0.3.0-alpha.2"
   },
   "dependencies": {},
   "peerDependencies": {},
