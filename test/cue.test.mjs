@@ -4,7 +4,7 @@ import { mkdtemp, rm } from 'node:fs/promises'
 import { readFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { cueLineFrom, cueBullet, cuePick, rememberHuman, clearHuman, cueFor, flashFor, flushFlash, materialFlash, CUE_TTL_MS, cleanCueInput, ANAPHORA_CUE_RE } from '../lib/cue.js'
+import { cueLineFrom, cueBullet, cuePick, rememberHuman, clearHuman, cueFor, flashFor, flushFlash, materialFlash, CUE_TTL_MS, cleanCueInput, ANAPHORA_CUE_RE, openTurn, closeTurn } from '../lib/cue.js'
 import { writeNotes } from '../lib/note.js'
 import { noteScene } from '../lib/shared.js'
 import { resetMatchState } from '../lib/match.js'
@@ -272,6 +272,36 @@ test('上一轮没有结账时，新消息不复用旧提示，也不把旧命�
   } finally {
     clearHuman(sid)
     await rm(root, { recursive: true, force: true })
+  }
+})
+
+test('第一步求值时还没有他这句话：工具返回后的第二步不再补（2026-12-13 Step 2 迟到注入）', () => {
+  const sid = 'late-step2'
+  const model = { beliefs: [belief()] }
+  try {
+    openTurn(sid)
+    // 宿主组装第一步 runtime-context 时，他这句话还没被记下来：第一步是空的。
+    assert.equal(flashFor(sid, { model }), '')
+    // 工具返回前/后，这句话才被记下来。
+    rememberHuman(sid, '叫老大')
+    // 第二步（工具返回后的收尾步）不能再补一段「## 这一句碰到的旧东西」——
+    // 那一段会读起来像新的一轮，撞在 growth_commit 的「不必回复」后面。
+    assert.equal(flashFor(sid, { model }), '')
+  } finally {
+    clearHuman(sid)
+    closeTurn(sid)
+  }
+})
+
+test('同一轮里只摆一次：第二步再求值不再重复', () => {
+  const sid = 'once-per-turn'
+  const model = { beliefs: [belief()] }
+  try {
+    rememberHuman(sid, '叫老大')
+    assert.match(flashFor(sid, { model }), /我想叫他老大。/)
+    assert.equal(flashFor(sid, { model }), '')
+  } finally {
+    clearHuman(sid)
   }
 })
 
