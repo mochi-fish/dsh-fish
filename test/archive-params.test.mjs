@@ -10,8 +10,9 @@ import { mutateJson, writeAtomic } from '../lib/store.js'
 // 题库回答「排序好不好」，这里回答「参数有没有照约定工作」。
 // （2026-12-09，用户 m08077）
 
-async function tmpRoot() {
+async function tmpRoot(t) {
   const root = fs.mkdtempSync(join(os.tmpdir(), 'fish-params-'))
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }))
   await mutateJson(join(root, 'config.json'), async () => {
     const body = { archive: { enabled: true, includeGroup: false } }
     await writeAtomic(join(root, 'config.json'), JSON.stringify(body))
@@ -20,8 +21,8 @@ async function tmpRoot() {
   return root
 }
 
-test('expand:false 不读前后轮，渲染里也没有上下文', async () => {
-  const root = await tmpRoot()
+test('expand:false 不读前后轮，渲染里也没有上下文', async (t) => {
+  const root = await tmpRoot(t)
   const base = Date.parse('2026-12-07T10:00:00+08:00')
   await appendFrame(root, { sessionId: 's-off', ts: base, text: '前一句。' })
   await appendFrame(root, { sessionId: 's-off', ts: base + 60000, text: '中间提过海风。' })
@@ -33,8 +34,8 @@ test('expand:false 不读前后轮，渲染里也没有上下文', async () => {
   assert.doesNotMatch(renderArchive(found), /前一轮|后一轮/)
 })
 
-test('同一轮被切块时标「同一轮」，不冒充前后轮', async () => {
-  const root = await tmpRoot()
+test('同一轮被切块时标「同一轮」，不冒充前后轮', async (t) => {
+  const root = await tmpRoot(t)
   const ts = Date.parse('2026-12-07T10:00:00+08:00')
   const long = '海风'.repeat(10025)
   const frames = await appendFrame(root, { sessionId: 's-chunk', ts, text: long })
@@ -46,8 +47,8 @@ test('同一轮被切块时标「同一轮」，不冒充前后轮', async () =>
   assert.ok(found.rows.every((r) => r.expanded.includes('前一轮') === false))
 })
 
-test('第一帧没有前一轮，只补后一轮', async () => {
-  const root = await tmpRoot()
+test('第一帧没有前一轮，只补后一轮', async (t) => {
+  const root = await tmpRoot(t)
   const ts = Date.parse('2026-12-07T10:00:00+08:00')
   await appendFrame(root, { sessionId: 's-edge', ts, text: '只有这一句提到海风。' })
 
@@ -56,8 +57,8 @@ test('第一帧没有前一轮，只补后一轮', async () => {
   assert.equal(found.rows[0].expanded, '')
 })
 
-test('offset 翻过末尾：total 还在，说的是这一页没有，不是档案没有', async () => {
-  const root = await tmpRoot()
+test('offset 翻过末尾：total 还在，说的是这一页没有，不是档案没有', async (t) => {
+  const root = await tmpRoot(t)
   const ts = Date.parse('2026-12-07T10:00:00+08:00')
   await appendFrame(root, { sessionId: 's-past', ts, text: '翻页甲。' })
   await appendFrame(root, { sessionId: 's-past', ts: ts + 1000, text: '翻页乙。' })
@@ -70,8 +71,8 @@ test('offset 翻过末尾：total 还在，说的是这一页没有，不是档�
   assert.doesNotMatch(text, /档案里确实没有/)
 })
 
-test('maxLimit 是硬顶，limit 再大也只给这么多', async () => {
-  const root = await tmpRoot()
+test('maxLimit 是硬顶，limit 再大也只给这么多', async (t) => {
+  const root = await tmpRoot(t)
   const ts = Date.parse('2026-12-07T10:00:00+08:00')
   for (let i = 1; i <= 5; i++) {
     await appendFrame(root, { sessionId: 's-cap', ts: ts + i * 1000, text: `海风第${i}次。` })
@@ -82,8 +83,8 @@ test('maxLimit 是硬顶，limit 再大也只给这么多', async () => {
   assert.equal(found.total, 5)
 })
 
-test('自动房名重复时补序号，检索结果也念带序号的名字', async () => {
-  const root = await tmpRoot()
+test('自动房名重复时补序号，检索结果也念带序号的名字', async (t) => {
+  const root = await tmpRoot(t)
   const day = Date.parse('2026-11-02T00:00:00+08:00')
   await appendFrame(root, { sessionId: 's-a', scene: 'desk', ts: day + 9 * 3600000, text: '甲房提过海风。' })
   await appendFrame(root, { sessionId: 's-b', scene: 'desk', ts: day + 10 * 3600000, text: '乙房也提过海风。' })
@@ -98,8 +99,8 @@ test('自动房名重复时补序号，检索结果也念带序号的名字', as
   assert.match(renderArchive(found), /书房 · 11 月 2 日 · 2 还有 1 条/)
 })
 
-test('两间房改成同一个自定义名时，按名字找房会报歧义', async () => {
-  const root = await tmpRoot()
+test('两间房改成同一个自定义名时，按名字找房会报歧义', async (t) => {
+  const root = await tmpRoot(t)
   const day = Date.parse('2026-11-02T00:00:00+08:00')
   await appendFrame(root, { sessionId: 's-x', scene: 'desk', ts: day, text: '第一间。' })
   await appendFrame(root, { sessionId: 's-y', scene: 'private', ts: day + 1000, text: '第二间。' })
@@ -111,8 +112,8 @@ test('两间房改成同一个自定义名时，按名字找房会报歧义', as
   assert.match(hit.why, /对上了 2 间房/)
 })
 
-test('翻页按同样的分数顺序接着给，offset 不是随机重排', async () => {
-  const root = await tmpRoot()
+test('翻页按同样的分数顺序接着给，offset 不是随机重排', async (t) => {
+  const root = await tmpRoot(t)
   const ts = Date.parse('2026-12-07T10:00:00+08:00')
   for (const [i, text] of ['翻页甲。', '翻页乙。', '翻页丙。'].entries()) {
     await appendFrame(root, { sessionId: 's-order', ts: ts + i * 1000, text })

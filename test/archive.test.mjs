@@ -6,8 +6,9 @@ import { join } from 'node:path'
 import { appendFrame, archiveDoctor, archiveExportManifest, archivePaths, archiveReadScope, archiveUsage, archiveWriterPath, clearArchive, disposeArchive, ensureArchiveWriter, entityTable, framePath, loadIndex, migrateArchive, noteArchiveSkip, readBatches, readSkips, rebuildIndex, registerArchive, releaseArchiveWriter, relatedChain, renderArchive, roomTitleMap, searchFrames, setBatchStatus } from '../lib/archive.js'
 import { mutateJson, readJson, writeAtomic } from '../lib/store.js'
 
-async function tmpRoot() {
+async function tmpRoot(t) {
   const root = fs.mkdtempSync(join(os.tmpdir(), 'fish-archive-'))
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }))
   await mutateJson(join(root, 'config.json'), async () => {
     const body = { archive: { enabled: true, includeGroup: false } }
     await writeAtomic(join(root, 'config.json'), JSON.stringify(body))
@@ -16,15 +17,16 @@ async function tmpRoot() {
   return root
 }
 
-test('档案默认关时不写', async () => {
+test('档案默认关时不写', async (t) => {
   const root = fs.mkdtempSync(join(os.tmpdir(), 'fish-archive-off-'))
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }))
   const frames = await appendFrame(root, { sessionId: 's1', ts: Date.now(), text: '今天下雨。' })
   assert.deepEqual(frames, [])
   assert.equal(fs.existsSync(archivePaths(root).state), false)
 })
 
-test('帧和索引记宿主 turn/end 的 seq，和档案自己的 seq 分开', async () => {
-  const root = await tmpRoot()
+test('帧和索引记宿主 turn/end 的 seq，和档案自己的 seq 分开', async (t) => {
+  const root = await tmpRoot(t)
   const ts = Date.parse('2026-12-08T10:00:00+08:00')
   const [one] = await appendFrame(root, { sessionId: 's1', ts, text: '第一轮。', hostSeq: 1201 })
   assert.equal(one.seq, 1)
@@ -37,8 +39,8 @@ test('帧和索引记宿主 turn/end 的 seq，和档案自己的 seq 分开', a
   assert.equal(idx.entries[1].originSeq, 0)
 })
 
-test('identity=her 找含她回合的帧，owner 仍按帧级身份收', async () => {
-  const root = await tmpRoot()
+test('identity=her 找含她回合的帧，owner 仍按帧级身份收', async (t) => {
+  const root = await tmpRoot(t)
   const ts = Date.parse('2026-12-08T11:00:00+08:00')
   await appendFrame(root, {
     sessionId: 's1',
@@ -56,8 +58,8 @@ test('identity=her 找含她回合的帧，owner 仍按帧级身份收', async (
   assert.equal(owner.rows.length, 1)
 })
 
-test('写 frame、建索引、按词翻到', async () => {
-  const root = await tmpRoot()
+test('写 frame、建索引、按词翻到', async (t) => {
+  const root = await tmpRoot(t)
   const ts = Date.parse('2026-12-07T10:00:00+08:00')
   const frames = await appendFrame(root, { sessionId: 's1', ts, text: '他说周三去看海。' })
   assert.equal(frames.length, 1)
@@ -71,8 +73,8 @@ test('写 frame、建索引、按词翻到', async () => {
   assert.match(renderArchive(found), /对话原文，不是当前判断/)
 })
 
-test('默认只摆 3 条，明确想多看时最多 10 条', async () => {
-  const root = await tmpRoot()
+test('默认只摆 3 条，明确想多看时最多 10 条', async (t) => {
+  const root = await tmpRoot(t)
   const ts = Date.parse('2026-12-07T10:00:00+08:00')
   for (let i = 1; i <= 12; i++) {
     await appendFrame(root, { sessionId: 's-limit', ts: ts + i * 1000, text: `海风第${i}次。` })
@@ -89,8 +91,8 @@ test('默认只摆 3 条，明确想多看时最多 10 条', async () => {
   assert.match(renderArchive(def), /真想多看时把 limit 给到 10/)
 })
 
-test('expand 取同会话前后一轮，不跨会话', async () => {
-  const root = await tmpRoot()
+test('expand 取同会话前后一轮，不跨会话', async (t) => {
+  const root = await tmpRoot(t)
   const base = Date.parse('2026-12-07T10:00:00+08:00')
   await appendFrame(root, { sessionId: 's-expand', ts: base, text: '前一句。' })
   await appendFrame(root, { sessionId: 's-expand', ts: base + 60000, text: '中间说过看海。' })
@@ -104,8 +106,8 @@ test('expand 取同会话前后一轮，不跨会话', async () => {
   assert.match(text, /后一句/)
 })
 
-test('同会话连续写 seq 递增，state.frames 累加', async () => {
-  const root = await tmpRoot()
+test('同会话连续写 seq 递增，state.frames 累加', async (t) => {
+  const root = await tmpRoot(t)
   const base = Date.parse('2026-12-07T12:00:00+08:00')
   const a = await appendFrame(root, { sessionId: 's-seq', ts: base, text: '第一轮。' })
   const b = await appendFrame(root, { sessionId: 's-seq', ts: base + 60000, text: '第二轮。' })
@@ -116,8 +118,8 @@ test('同会话连续写 seq 递增，state.frames 累加', async () => {
   assert.equal(state.seq['s-seq'], 3)
 })
 
-test('批次状态多次写不会互相覆盖', async () => {
-  const root = await tmpRoot()
+test('批次状态多次写不会互相覆盖', async (t) => {
+  const root = await tmpRoot(t)
   await setBatchStatus(root, 'b1', { status: 'running' })
   await setBatchStatus(root, 'b2', { status: 'done' })
   const batches = await readBatches(root)
@@ -125,8 +127,8 @@ test('批次状态多次写不会互相覆盖', async () => {
   assert.equal(batches.b2.status, 'done')
 })
 
-test('凭据写入前先抹掉', async () => {
-  const root = await tmpRoot()
+test('凭据写入前先抹掉', async (t) => {
+  const root = await tmpRoot(t)
   const ts = Date.parse('2026-12-07T11:00:00+08:00')
   const frames = await appendFrame(root, { sessionId: 's2', ts, text: 'SESSDATA=abc 这是不能留的' })
   assert.equal(frames.length, 1)
@@ -135,8 +137,8 @@ test('凭据写入前先抹掉', async () => {
   assert.match(raw, /〔凭据〕/)
 })
 
-test('群房默认不记，打开 includeGroup 才记', async () => {
-  const root = await tmpRoot()
+test('群房默认不记，打开 includeGroup 才记', async (t) => {
+  const root = await tmpRoot(t)
   await mutateJson(join(root, 'channels.json'), async () => {
     const body = { list: [{ key: 'qq-group:1', scene: 'group', sessionId: 'g1', title: '群' }] }
     await writeAtomic(join(root, 'channels.json'), JSON.stringify(body))
@@ -153,8 +155,8 @@ test('群房默认不记，打开 includeGroup 才记', async () => {
   assert.equal(frames.length, 1)
 })
 
-test('长文切块不丢，且同会话序号递增', async () => {
-  const root = await tmpRoot()
+test('长文切块不丢，且同会话序号递增', async (t) => {
+  const root = await tmpRoot(t)
   const ts = Date.now()
   const long = '今天'.repeat(10025)
   const frames = await appendFrame(root, { sessionId: 's3', ts, text: long })
@@ -165,8 +167,8 @@ test('长文切块不丢，且同会话序号递增', async () => {
   assert.equal(idx.frameCount, 2)
 })
 
-test('重建索引把 state.frames 拉回真实帧数', async () => {
-  const root = await tmpRoot()
+test('重建索引把 state.frames 拉回真实帧数', async (t) => {
+  const root = await tmpRoot(t)
   const ts = Date.now()
   await appendFrame(root, { sessionId: 's4', ts, text: '今天风很大。' })
   // 模拟用户手动恢复 archive/ 后 state 丢失/对不上。
@@ -179,8 +181,8 @@ test('重建索引把 state.frames 拉回真实帧数', async () => {
   assert.equal(fixed.frames, 1)
 })
 
-test('用量统计只读文件，不重建索引', async () => {
-  const root = await tmpRoot()
+test('用量统计只读文件，不重建索引', async (t) => {
+  const root = await tmpRoot(t)
   const ts = Date.now()
   await appendFrame(root, { sessionId: 's5', ts, text: '今天吃了面。' })
   const usage = await archiveUsage(root)
@@ -203,8 +205,8 @@ test('相关判断只在有指针时多一行', async () => {
   assert.match(text, /相关判断：ev_abc｜他喜欢海。/)
 })
 
-test('群房只读本房，主人按 includeGroup 决定跨不跨群房', async () => {
-  const root = await tmpRoot()
+test('群房只读本房，主人按 includeGroup 决定跨不跨群房', async (t) => {
+  const root = await tmpRoot(t)
   await mutateJson(join(root, 'home.json'), async () => {
     const body = { sessionId: 'home' }
     await writeAtomic(join(root, 'home.json'), JSON.stringify(body))
@@ -227,8 +229,8 @@ test('群房只读本房，主人按 includeGroup 决定跨不跨群房', async 
   assert.equal(open.fixed, 'g1')
 })
 
-test('按日期窗口筛 frame', async () => {
-  const root = await tmpRoot()
+test('按日期窗口筛 frame', async (t) => {
+  const root = await tmpRoot(t)
   const a = Date.parse('2026-12-01T10:00:00+08:00')
   const b = Date.parse('2026-12-07T10:00:00+08:00')
   await appendFrame(root, { sessionId: 's1', ts: a, text: '月初那句。' })
@@ -238,8 +240,8 @@ test('按日期窗口筛 frame', async () => {
   assert.match(only.rows[0].text, /今天这句/)
 })
 
-test('只给日期、不给词时也按日期翻，不退回最近', async () => {
-  const root = await tmpRoot()
+test('只给日期、不给词时也按日期翻，不退回最近', async (t) => {
+  const root = await tmpRoot(t)
   const old = Date.parse('2026-11-08T21:00:00+08:00')
   await appendFrame(root, { sessionId: 's1', ts: old, text: '十一月初八那晚的话。' })
   await appendFrame(root, { sessionId: 's1', ts: old + 3 * 86400000, text: '三天后的话。' })
@@ -250,8 +252,8 @@ test('只给日期、不给词时也按日期翻，不退回最近', async () =>
   assert.match(renderArchive(only), /没给词，按时间从近到远摆/)
 })
 
-test('days 和 from 一起给时取更晚的起点，不让 days 盖掉 from', async () => {
-  const root = await tmpRoot()
+test('days 和 from 一起给时取更晚的起点，不让 days 盖掉 from', async (t) => {
+  const root = await tmpRoot(t)
   const now = Date.parse('2026-12-07T10:00:00+08:00')
   await appendFrame(root, { sessionId: 's-both', ts: now - 10 * 86400000, text: '十天前的话。' })
   await appendFrame(root, { sessionId: 's-both', ts: now - 3 * 86400000, text: '三天前的话。' })
@@ -272,8 +274,8 @@ test('空档案说人话，不摆 1970 占位', () => {
   assert.doesNotMatch(text, /1970/)
 })
 
-test('offset 能接着翻，total 仍是全量', async () => {
-  const root = await tmpRoot()
+test('offset 能接着翻，total 仍是全量', async (t) => {
+  const root = await tmpRoot(t)
   const ts = Date.parse('2026-12-07T10:00:00+08:00')
   for (const [i, text] of ['翻页甲。', '翻页乙。', '翻页丙。'].entries()) {
     await appendFrame(root, { sessionId: 's-page', ts: ts + i * 1000, text })
@@ -316,8 +318,8 @@ test('覆盖率太低时整批不摆，改说没有很像的', async () => {
   assert.equal(text.includes('无关的话'), false)
 })
 
-test('房间标题从 home/channels 映射，不读会话文件', async () => {
-  const root = await tmpRoot()
+test('房间标题从 home/channels 映射，不读会话文件', async (t) => {
+  const root = await tmpRoot(t)
   await writeAtomic(join(root, 'home.json'), JSON.stringify({ sessionId: 'home', title: '跟大肥鱼说话' }))
   await writeAtomic(join(root, 'channels.json'), JSON.stringify({ list: [{ key: 'qq-group:1', scene: 'group', sessionId: 'g1', title: '摸鱼群' }] }))
   const map = await roomTitleMap(root)
@@ -365,8 +367,8 @@ test('版本链只按 refs/refuted 接，不按文本猜', () => {
   assert.equal(rel.next.text, '他喜欢海。')
 })
 
-test('工具行带动作和指针，不存全文；半批可识别', async () => {
-  const root = await tmpRoot()
+test('工具行带动作和指针，不存全文；半批可识别', async (t) => {
+  const root = await tmpRoot(t)
   await writeAtomic(join(root, 'home.json'), JSON.stringify({ sessionId: 'home', title: '跟大肥鱼说话' }))
   await setBatchStatus(root, 'ib_1', { status: 'cancelled', total: 3, done: 1, failed: 0 })
   await appendFrame(root, {
@@ -390,8 +392,8 @@ test('工具行带动作和指针，不存全文；半批可识别', async () =>
   assert.equal(usage.quality.batchesPartial, 1)
 })
 
-test('窗口检索只取命中段，不把整轮长文都摆出来', async () => {
-  const root = await tmpRoot()
+test('窗口检索只取命中段，不把整轮长文都摆出来', async (t) => {
+  const root = await tmpRoot(t)
   const ts = Date.parse('2026-12-07T10:00:00+08:00')
   await appendFrame(root, {
     sessionId: 's-window',
@@ -405,16 +407,16 @@ test('窗口检索只取命中段，不把整轮长文都摆出来', async () =>
   assert.match(renderArchive(found), /退潮以后/)
 })
 
-test('只有虚词不算证据，直接说没翻到', async () => {
-  const root = await tmpRoot()
+test('只有虚词不算证据，直接说没翻到', async (t) => {
+  const root = await tmpRoot(t)
   await appendFrame(root, { sessionId: 's-gate', ts: Date.now(), text: '今天没什么特别的事。' })
   const found = await searchFrames(root, { query: '什么' })
   assert.equal(found.rows.length, 0)
   assert.match(renderArchive(found), /没翻到/)
 })
 
-test('承诺问句会同时翻“你答应”和“我答应”', async () => {
-  const root = await tmpRoot()
+test('承诺问句会同时翻“你答应”和“我答应”', async (t) => {
+  const root = await tmpRoot(t)
   const ts = Date.parse('2026-12-07T10:00:00+08:00')
   await appendFrame(root, { sessionId: 's-promise', ts, text: '我答应过你，下周去看海。' })
   const found = await searchFrames(root, { query: '你答应过我什么', now: ts + 86400000 })
@@ -422,8 +424,8 @@ test('承诺问句会同时翻“你答应”和“我答应”', async () => {
   assert.match(found.rows[0].excerpt, /答应过你/)
 })
 
-test('日期注记只加在展示上，不改 frame 原文', async () => {
-  const root = await tmpRoot()
+test('日期注记只加在展示上，不改 frame 原文', async (t) => {
+  const root = await tmpRoot(t)
   const ts = Date.parse('2026-12-04T10:00:00+08:00')
   await appendFrame(root, { sessionId: 's-date', ts, text: '那天去看海。' })
   const found = await searchFrames(root, { query: '看海', now: Date.parse('2026-12-07T10:00:00+08:00') })
@@ -432,8 +434,8 @@ test('日期注记只加在展示上，不改 frame 原文', async () => {
   assert.equal(found.rows[0].text.includes('（3 天前）'), false)
 })
 
-test('逐句记下谁说的、在哪儿，并能按说话人/场景过滤', async () => {
-  const root = await tmpRoot()
+test('逐句记下谁说的、在哪儿，并能按说话人/场景过滤', async (t) => {
+  const root = await tmpRoot(t)
   const ts = Date.parse('2026-12-07T10:00:00+08:00')
   await writeAtomic(join(root, 'config.json'), JSON.stringify({ archive: { enabled: true, includeGroup: true, provider: 'native' } }))
   await writeAtomic(join(root, 'home.json'), JSON.stringify({ wsId: 'ws', sessionId: 's-desk' }))
@@ -469,8 +471,8 @@ function localStamp(ts) {
   return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`
 }
 
-test('零命中时说清“档案最新到哪”还是“确实没有”', async () => {
-  const root = await tmpRoot()
+test('零命中时说清“档案最新到哪”还是“确实没有”', async (t) => {
+  const root = await tmpRoot(t)
   const ts = Date.parse('2026-12-07T10:00:00+08:00')
   await appendFrame(root, { sessionId: 's-last', ts, text: '周三去看海。' })
   const future = await searchFrames(root, { query: '游泳', until: ts + 3 * 86400000, now: ts + 3 * 86400000 })
@@ -479,8 +481,8 @@ test('零命中时说清“档案最新到哪”还是“确实没有”', async
   assert.match(renderArchive(present), /档案里确实没有/)
 })
 
-test('命中分级：原文/词组/线索', async () => {
-  const root = await tmpRoot()
+test('命中分级：原文/词组/线索', async (t) => {
+  const root = await tmpRoot(t)
   const ts = Date.parse('2026-12-07T10:00:00+08:00')
   await appendFrame(root, { sessionId: 's-grade', ts, text: '周三去看海。' })
   const exact = await searchFrames(root, { query: '看海', now: ts })
@@ -491,8 +493,8 @@ test('命中分级：原文/词组/线索', async () => {
   assert.match(renderArchive(weak), /【线索 50%，只当线索】/)
 })
 
-test('实体表按 who 的 id 收别名，并给换个叫法的帧加权', async () => {
-  const root = await tmpRoot()
+test('实体表按 who 的 id 收别名，并给换个叫法的帧加权', async (t) => {
+  const root = await tmpRoot(t)
   const ts = Date.parse('2026-12-07T10:00:00+08:00')
   await appendFrame(root, { sessionId: 's-alias', ts, text: '老张说周四去看海。' })
   await appendFrame(root, { sessionId: 's-alias', ts: ts + 60000, text: '今天只下雨。' })
@@ -508,8 +510,8 @@ test('实体表按 who 的 id 收别名，并给换个叫法的帧加权', async
   assert.ok(found.maxCoverage >= 0.2, '别名命中也要算覆盖率，不然 her_archive 会把它静默掉')
 })
 
-test('重建索引会补 state.seq，不会拿旧 id 撞新帧', async () => {
-  const root = await tmpRoot()
+test('重建索引会补 state.seq，不会拿旧 id 撞新帧', async (t) => {
+  const root = await tmpRoot(t)
   const ts = Date.parse('2026-12-07T10:00:00+08:00')
   const first = await appendFrame(root, { sessionId: 's-repair', ts, text: '第一轮。' })
   // 模拟 state.json 丢了/被手改成空：索引重建只修 frames，不修 seq 的话，
@@ -523,8 +525,8 @@ test('重建索引会补 state.seq，不会拿旧 id 撞新帧', async () => {
   assert.notEqual(second[0].id, first[0].id)
 })
 
-test('索引只存元数据，不存正文/turns；新帧走 pending', async () => {
-  const root = await tmpRoot()
+test('索引只存元数据，不存正文/turns；新帧走 pending', async (t) => {
+  const root = await tmpRoot(t)
   const ts = Date.parse('2026-12-07T10:00:00+08:00')
   await appendFrame(root, {
     sessionId: 's-meta',
@@ -540,8 +542,8 @@ test('索引只存元数据，不存正文/turns；新帧走 pending', async () 
   assert.equal(found.rows.length, 1)
 })
 
-test('同一 id 的重复帧在索引里只留一条', async () => {
-  const root = await tmpRoot()
+test('同一 id 的重复帧在索引里只留一条', async (t) => {
+  const root = await tmpRoot(t)
   const ts = Date.parse('2026-12-07T10:00:00+08:00')
   await appendFrame(root, { sessionId: 's-dup', ts, text: '只此一句。' })
   const file = framePath(root, 's-dup', ts)
@@ -552,8 +554,8 @@ test('同一 id 的重复帧在索引里只留一条', async () => {
   assert.equal(idx.entries.filter((e) => e.id === frame.id).length, 1)
 })
 
-test('text 与 turns 都有时只渲染一份，不重复读同一句', async () => {
-  const root = await tmpRoot()
+test('text 与 turns 都有时只渲染一份，不重复读同一句', async (t) => {
+  const root = await tmpRoot(t)
   const ts = Date.parse('2026-12-07T10:00:00+08:00')
   await appendFrame(root, {
     sessionId: 's-dup-text',
@@ -566,8 +568,8 @@ test('text 与 turns 都有时只渲染一份，不重复读同一句', async ()
   assert.equal((text.match(/你好。/g) || []).length, 1)
 })
 
-test('query 可以不传，按时间倒序当时间线看', async () => {
-  const root = await tmpRoot()
+test('query 可以不传，按时间倒序当时间线看', async (t) => {
+  const root = await tmpRoot(t)
   const ts = Date.parse('2026-12-07T10:00:00+08:00')
   await appendFrame(root, { sessionId: 's-browse', ts, text: '早上。' })
   await appendFrame(root, { sessionId: 's-browse', ts: ts + 60000, text: '中午。' })
@@ -576,8 +578,8 @@ test('query 可以不传，按时间倒序当时间线看', async () => {
   assert.equal(found.rows[1].text, '早上。')
 })
 
-test('零命中的“最新到哪”只看当前会话，不拿别的房间顶', async () => {
-  const root = await tmpRoot()
+test('零命中的“最新到哪”只看当前会话，不拿别的房间顶', async (t) => {
+  const root = await tmpRoot(t)
   const old = Date.parse('2026-12-01T10:00:00+08:00')
   const fresh = Date.parse('2026-12-07T10:00:00+08:00')
   await appendFrame(root, { sessionId: 's-old', ts: old, text: '旧房间的话。' })
@@ -586,8 +588,8 @@ test('零命中的“最新到哪”只看当前会话，不拿别的房间顶',
   assert.match(renderArchive(found), new RegExp('档案最新到 ' + localStamp(old)))
 })
 
-test('doctor 能看见坏行/重复 id，repair 只重建派生索引不删原文', async () => {
-  const root = await tmpRoot()
+test('doctor 能看见坏行/重复 id，repair 只重建派生索引不删原文', async (t) => {
+  const root = await tmpRoot(t)
   const ts = Date.parse('2026-12-07T10:00:00+08:00')
   await appendFrame(root, { sessionId: 's-doc', ts, text: '第一句。' })
   const file = framePath(root, 's-doc', ts)
@@ -603,8 +605,8 @@ test('doctor 能看见坏行/重复 id，repair 只重建派生索引不删原�
   assert.ok(fs.existsSync(file))
 })
 
-test('migrate 备份旧索引并重建到当前版本', async () => {
-  const root = await tmpRoot()
+test('migrate 备份旧索引并重建到当前版本', async (t) => {
+  const root = await tmpRoot(t)
   const ts = Date.parse('2026-12-07T10:00:00+08:00')
   await appendFrame(root, { sessionId: 's-mig', ts, text: '要迁移的一句。' })
   await rebuildIndex(root)
@@ -619,8 +621,8 @@ test('migrate 备份旧索引并重建到当前版本', async () => {
   assert.equal(JSON.parse(fs.readFileSync(file, 'utf8')).v, 5)
 })
 
-test('导出清单逐文件带 sha256，能核对导出包', async () => {
-  const root = await tmpRoot()
+test('导出清单逐文件带 sha256，能核对导出包', async (t) => {
+  const root = await tmpRoot(t)
   const ts = Date.parse('2026-12-07T10:00:00+08:00')
   await appendFrame(root, { sessionId: 's-man', ts, text: '清单里的一句。' })
   const m = await archiveExportManifest(root)
@@ -630,8 +632,8 @@ test('导出清单逐文件带 sha256，能核对导出包', async () => {
   assert.ok(m.items[0].path.includes('s-man.jsonl'))
 })
 
-test('writer 锁：另一个进程的锁死了能接管，不会永远只读', async () => {
-  const root = await tmpRoot()
+test('writer 锁：另一个进程的锁死了能接管，不会永远只读', async (t) => {
+  const root = await tmpRoot(t)
   const lock = join(root, 'archive', 'writer.lock')
   fs.mkdirSync(join(root, 'archive'), { recursive: true })
   fs.writeFileSync(lock, JSON.stringify({ pid: 99999999, host: os.hostname(), role: 'ghost', startedAt: 1 }), 'utf8')
@@ -641,8 +643,8 @@ test('writer 锁：另一个进程的锁死了能接管，不会永远只读', a
   assert.equal(fs.existsSync(lock), false)
 })
 
-test('索引条目上万后检索不因参数展开抛栈溢出', async () => {
-  const root = await tmpRoot()
+test('索引条目上万后检索不因参数展开抛栈溢出', async (t) => {
+  const root = await tmpRoot(t)
   const ts = Date.parse('2026-12-07T10:00:00+08:00')
   await appendFrame(root, { sessionId: 's-big', ts, text: '撑大索引的一句。' })
   await searchFrames(root, { limit: 1 })
@@ -659,8 +661,8 @@ test('索引条目上万后检索不因参数展开抛栈溢出', async () => {
   assert.ok(found.latestAt > 0)
 })
 
-test('帧文件在重建前丢失时记账，不把丢失洗成零', async () => {
-  const root = await tmpRoot()
+test('帧文件在重建前丢失时记账，不把丢失洗成零', async (t) => {
+  const root = await tmpRoot(t)
   const ts = Date.parse('2026-12-07T10:00:00+08:00')
   await appendFrame(root, { sessionId: 's-lost', ts, text: '这一帧的文件会被删掉。' })
   fs.rmSync(framePath(root, 's-lost', ts), { force: true })
@@ -673,8 +675,8 @@ test('帧文件在重建前丢失时记账，不把丢失洗成零', async () =>
   assert.ok(doctor.issues.some((x) => x.code === 'frames-lost' && x.count === 1))
 })
 
-test('一轮里连发四句时，她的回复不能被截掉', async () => {
-  const root = await tmpRoot()
+test('一轮里连发四句时，她的回复不能被截掉', async (t) => {
+  const root = await tmpRoot(t)
   const ts = Date.parse('2026-12-07T10:00:00+08:00')
   const turns = [
     { role: 'owner', text: '第一句' },
@@ -691,8 +693,8 @@ test('一轮里连发四句时，她的回复不能被截掉', async () => {
   assert.match(got.at(-1).text, /她回的那一句/)
 })
 
-test('档案里主人的原话按 role 显示，不照抄帧里的「你」', async () => {
-  const root = await tmpRoot()
+test('档案里主人的原话按 role 显示，不照抄帧里的「你」', async (t) => {
+  const root = await tmpRoot(t)
   const ts = Date.parse('2026-12-07T10:00:00+08:00')
   await appendFrame(root, { sessionId: 's-who', scene: 'desk', ts, text: '主人说的这句不能显示成你。', turns: [{ role: 'owner', text: '主人说的这句不能显示成你。' }] })
   const found = await searchFrames(root, { query: '主人说的这句' })
@@ -716,8 +718,8 @@ test('档案里主人的原话按 role 显示，不照抄帧里的「你」', as
   }
 })
 
-test('关掉群聊存档后，不在 channels 里的群帧也搜不到', async () => {
-  const root = await tmpRoot()
+test('关掉群聊存档后，不在 channels 里的群帧也搜不到', async (t) => {
+  const root = await tmpRoot(t)
   const ts = Date.parse('2026-12-07T10:00:00+08:00')
   // 群房已经从 channels.json 里消失/改名，只剩帧自己记着 scene=group。
   await appendFrame(root, { sessionId: 'gone-group', scene: 'group', ts, text: '群里说过的秘密。' })
@@ -728,8 +730,8 @@ test('关掉群聊存档后，不在 channels 里的群帧也搜不到', async (
   assert.equal(closed.rows.length, 0)
 })
 
-test('刚写完的 pending 不再让 doctor 恒定报问题', async () => {
-  const root = await tmpRoot()
+test('刚写完的 pending 不再让 doctor 恒定报问题', async (t) => {
+  const root = await tmpRoot(t)
   await appendFrame(root, { sessionId: 's-doc', ts: Date.now(), text: '写一条。' })
   await loadIndex(root, { force: true })
   const doctor = await archiveDoctor(root)
@@ -737,8 +739,8 @@ test('刚写完的 pending 不再让 doctor 恒定报问题', async () => {
   assert.equal(doctor.ok, true)
 })
 
-test('seq 先于帧落盘：帧写失败也不复用编号', async () => {
-  const root = await tmpRoot()
+test('seq 先于帧落盘：帧写失败也不复用编号', async (t) => {
+  const root = await tmpRoot(t)
   const base = Date.parse('2026-12-07T09:00:00+08:00')
   await appendFrame(root, { sessionId: 's-crash', ts: base, text: '第一轮。' })
   const seqFile = archivePaths(root).seq
@@ -758,8 +760,8 @@ test('seq 先于帧落盘：帧写失败也不复用编号', async () => {
   assert.equal(next[0].seq, before + 2)
 })
 
-test('doctor 的重复 id 能重编号修复，两条原文都还在', async () => {
-  const root = await tmpRoot()
+test('doctor 的重复 id 能重编号修复，两条原文都还在', async (t) => {
+  const root = await tmpRoot(t)
   const ts = Date.parse('2026-12-07T08:00:00+08:00')
   const file = framePath(root, 's-dup', ts)
   fs.mkdirSync(join(file, '..'), { recursive: true })
@@ -779,8 +781,8 @@ test('doctor 的重复 id 能重编号修复，两条原文都还在', async () 
   assert.equal(b.rows.length, 1)
 })
 
-test('帧和索引带上来源、句数、抹除标记', async () => {
-  const root = await tmpRoot()
+test('帧和索引带上来源、句数、抹除标记', async (t) => {
+  const root = await tmpRoot(t)
   const ts = Date.parse('2026-12-07T07:00:00+08:00')
   const [frame] = await appendFrame(root, {
     sessionId: 's-meta',
@@ -807,8 +809,8 @@ test('帧和索引带上来源、句数、抹除标记', async () => {
   assert.equal(meta.redacted, true)
 })
 
-test('没落档的轮写 skips，只记原因不记原文；关着不写', async () => {
-  const root = await tmpRoot()
+test('没落档的轮写 skips，只记原因不记原文；关着不写', async (t) => {
+  const root = await tmpRoot(t)
   // 用「现在」往前一小时，别写死日子：7 天窗口一旦跨过那个钟点，这条就假红。
   const ts = Date.now() - 60 * 60 * 1000
   await noteArchiveSkip(root, { sessionId: 's-skip', ts, reason: 'locked' })
@@ -830,8 +832,8 @@ test('零命中时明说封存的旧会话要先导入', () => {
   assert.match(text, /导入/)
 })
 
-test('her_archive 按宿主约定收 (args, exec)：词真的进了检索', async () => {
-  const root = await tmpRoot()
+test('her_archive 按宿主约定收 (args, exec)：词真的进了检索', async (t) => {
+  const root = await tmpRoot(t)
   const ts = Date.parse('2026-12-08T09:00:00+08:00')
   await appendFrame(root, { sessionId: 's1', ts, text: '安灵雨今天来过。' })
   await appendFrame(root, { sessionId: 's1', ts: ts + 60000, text: '今天天气不错。' })
@@ -852,8 +854,8 @@ test('her_archive 按宿主约定收 (args, exec)：词真的进了检索', asyn
   }
 })
 
-test('清空档案库删原文与派生状态，保留配置、锁，且可重复调用', async () => {
-  const root = await tmpRoot()
+test('清空档案库删原文与派生状态，保留配置、锁，且可重复调用', async (t) => {
+  const root = await tmpRoot(t)
   const ts = Date.parse('2026-12-09T10:00:00+08:00')
   await appendFrame(root, { sessionId: 's1', ts, text: '清空前的一轮。' })
   await appendFrame(root, { sessionId: 's1', ts: ts + 1000, text: '清空前的第二轮。' })
