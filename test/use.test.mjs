@@ -114,9 +114,11 @@ test('记账：被挡住的那次不写盘', async () => {
   })
 })
 
-test('记账永远不抛：root 不存在也只是没记上', async () => {
+test('记账永远不抛：root 不存在也只是没记上', async (t) => {
   // 记账失败绝不能让她这次动作失败，所以这里只要不抛就算过。
-  await recordUse(join(tmpdir(), 'fish-use-does-not-exist', 'nope'), { tool: 'her_note', out: { ok: true, note: '记下了' } })
+  const root = join(tmpdir(), 'fish-use-does-not-exist')
+  t.after(() => rm(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 }))
+  await recordUse(join(root, 'nope'), { tool: 'her_note', out: { ok: true, note: '记下了' } })
 })
 
 test('withUse：跑完照旧返回，顺手记一行', async () => {

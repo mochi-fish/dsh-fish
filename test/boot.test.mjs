@@ -17,6 +17,14 @@ import { logFile, logLine } from '../lib/log.js'
 import { markShown, recentlyShown, resetShown } from '../lib/shown.js'
 import { blockedCached, resetMatchState, shownToday } from '../lib/match.js'
 
+// 用例里 apply() 起的定时器和 log 写盘要在删临时目录前一起收掉；否则收尾后
+// 一拍定时器还会把 logs/ 重新写出来，在 TEMP 里留下 fish-boot-* 空壳。
+const live = []
+function track(h) {
+  live.push(h)
+  return h
+}
+
 async function withRoot(fn) {
   const root = await mkdtemp(join(tmpdir(), 'fish-boot-'))
   // 2026-10-29：不隔离的话 apply() 里的 noteRoot 会往**真实**的家谱
@@ -29,6 +37,10 @@ async function withRoot(fn) {
   try {
     return await fn(root)
   } finally {
+    for (const h of live.splice(0)) {
+      try { h?.dispose?.() } catch {}
+    }
+    await new Promise((ok) => setTimeout(ok, 20))
     if (oldHomes === undefined) delete process.env.DSH_FISH_HOMES
     else process.env.DSH_FISH_HOMES = oldHomes
     // Windows 上插件里的定时器/写盘可能在用例结束的瞬间还没收尾，直接 rm 会
@@ -122,7 +134,7 @@ test('插件停用时收得干净：宿主只认 ctx.effect，定时器要停，
       ctx.effect = (fn) => { cleanups.push(fn()) }
       let disposeHandlers = 0
       ctx.on = (name) => { if (name === 'dispose') disposeHandlers += 1 }
-      const h = apply(ctx, { root })
+      const h = track(apply(ctx, { root }))
       for (let i = 0; i < 300 && live.size < 2; i++) await new Promise((r) => setTimeout(r, 20))
       assert.ok(live.size >= 1, '启动后应该有定时器在跑')
       assert.equal(cleanups.length, 1)
@@ -150,7 +162,7 @@ test('重启后第一轮前就恢复提示去重、材料冷却和当天次数',
     resetShown()
     resetMatchState()
     const { ctx, routes } = fakeCtx()
-    const h = apply(ctx, { root })
+    const h = track(apply(ctx, { root }))
     try {
       assert.ok(await waitFor(() => routes.length > 0))
       assert.equal(recentlyShown('纸船漂到桥下'), true)
@@ -167,7 +179,7 @@ test('重启后第一轮前就恢复提示去重、材料冷却和当天次数',
 test('首次启动会播种，且只播一次', async () => {
   await withRoot(async (root) => {
     const { ctx, routes } = fakeCtx()
-    const h = apply(ctx, { root })
+    const h = track(apply(ctx, { root }))
     assert.ok(await waitFor(() => routes.length > 0), '启动没走完')
 
     let { events } = await readEvents(root)
@@ -177,7 +189,7 @@ test('首次启动会播种，且只播一次', async () => {
     assert.equal(seeds[0].source, 'system')
 
     // 再来一次（模拟重启）
-    const h2 = apply(fakeCtx().ctx, { root })
+    const h2 = track(apply(fakeCtx().ctx, { root }))
     await new Promise((r) => setTimeout(r, 120))
     ;({ events } = await readEvents(root))
     assert.equal(events.filter((e) => e.type === 'seed').length, 1, '重启不能重复播种')
@@ -189,7 +201,7 @@ test('首次启动会播种，且只播一次', async () => {
 test('注册了 growth_commit 与观测台路由', async () => {
   await withRoot(async (root) => {
     const { ctx, tools, routes } = fakeCtx()
-    const h = apply(ctx, { root })
+    const h = track(apply(ctx, { root }))
     await new Promise((r) => setTimeout(r, 120))
 
     assert.ok(await waitFor(() => tools.has('growth_commit')))
@@ -204,7 +216,7 @@ test('注册了 growth_commit 与观测台路由', async () => {
 test('信任栅栏 fail-closed：connection 拒绝时 403', async () => {
   await withRoot(async (root) => {
     const { ctx, routes } = fakeCtx({ allow: false })
-    const h = apply(ctx, { root })
+    const h = track(apply(ctx, { root }))
     await new Promise((r) => setTimeout(r, 120))
 
     const route = await waitFor(() => routes.find((r) => r.path === '/dsh-fish/state'))
@@ -219,7 +231,7 @@ test('信任栅栏 fail-closed：connection 拒绝时 403', async () => {
 test('观测台 /state 不泄露 needs 数值', async () => {
   await withRoot(async (root) => {
     const { ctx, routes } = fakeCtx()
-    const h = apply(ctx, { root })
+    const h = track(apply(ctx, { root }))
     await new Promise((r) => setTimeout(r, 120))
 
     const route = await waitFor(() => routes.find((r) => r.path === '/dsh-fish/state'))
@@ -239,7 +251,7 @@ test('观测台 /state 不泄露 needs 数值', async () => {
 test('/state 与 /memory 把「对不上」和「记得很牢」报出来（2026-10-24 P0）', async () => {
   await withRoot(async (root) => {
     const { ctx, routes } = fakeCtx()
-    const h = apply(ctx, { root })
+    const h = track(apply(ctx, { root }))
     await new Promise((r) => setTimeout(r, 120))
 
     // 两句极性相反、剥掉否定后是同一件事 → 她心里对不上
@@ -273,7 +285,7 @@ test('/state 与 /memory 把「对不上」和「记得很牢」报出来（2026
 test('config POST 白名单挡住指向她本人的键', async () => {
   await withRoot(async (root) => {
     const { ctx, routes } = fakeCtx()
-    const h = apply(ctx, { root })
+    const h = track(apply(ctx, { root }))
     await new Promise((r) => setTimeout(r, 120))
 
     const route = await waitFor(() => routes.find((r) => r.path === '/dsh-fish/config'))
@@ -307,7 +319,7 @@ test('config POST 白名单挡住指向她本人的键', async () => {
 test('请求体里的中文即使被 TCP 切断也要完整还原（跨 chunk 的多字节）', async () => {
   await withRoot(async (root) => {
     const { ctx, routes } = fakeCtx()
-    const h = apply(ctx, { root })
+    const h = track(apply(ctx, { root }))
     await new Promise((r) => setTimeout(r, 120))
 
     const route = await waitFor(() => routes.find((r) => r.path === '/dsh-fish/config'))
@@ -343,7 +355,7 @@ test('请求体里的中文即使被 TCP 切断也要完整还原（跨 chunk �
 test('/dsh-fish 不再吐单页观测台，而是给一句"搬走了"', async () => {
   await withRoot(async (root) => {
     const { ctx, routes } = fakeCtx()
-    const h = apply(ctx, { root })
+    const h = track(apply(ctx, { root }))
     await new Promise((r) => setTimeout(r, 120))
 
     const route = await waitFor(() => routes.find((r) => r.path === '/dsh-fish'))
@@ -361,7 +373,7 @@ test('日记默认不可见：只给日期，不给正文', async () => {
   await withRoot(async (root) => {
     await writeConfig(normalizeConfig({}), root)
     const { ctx, routes } = fakeCtx()
-    const h = apply(ctx, { root })
+    const h = track(apply(ctx, { root }))
     await new Promise((r) => setTimeout(r, 120))
 
     // 手工放一篇日记
@@ -385,7 +397,7 @@ test('日记可见时一天一页：默认只给最新一天，?day= 取指定�
   await withRoot(async (root) => {
     await writeConfig(normalizeConfig({ diary: { enabled: true, visible: true } }), root)
     const { ctx, routes } = fakeCtx()
-    const h = apply(ctx, { root })
+    const h = track(apply(ctx, { root }))
     await new Promise((r) => setTimeout(r, 120))
 
     const { writeDaily } = await import('../lib/store.js')
@@ -422,7 +434,7 @@ test('日记可见时一天一页：默认只给最新一天，?day= 取指定�
 test('dispose 之后不再有后台活动（定时器真的停了）', async () => {
   await withRoot(async (root) => {
     const { ctx, routes } = fakeCtx()
-    const h = apply(ctx, { root })
+    const h = track(apply(ctx, { root }))
     // 等启动走完。固定等 120ms 在慢机上不够：还没写 seed 就收尾，seed 算成收尾之后的活动
     assert.ok(await waitFor(() => routes.length > 0), '启动没走完')
     h.dispose?.()
@@ -755,7 +767,7 @@ test('整条链路：她说一句 → 判断数 +1 → 阶段门仍卡着（不�
   await withRoot(async (root) => {
     await writeConfig(normalizeConfig({ growthDays: 30 }), root)
     const { ctx, tools } = fakeCtx()
-    const h = apply(ctx, { root })
+    const h = track(apply(ctx, { root }))
     await new Promise((r) => setTimeout(r, 120))
 
     const tool = await waitFor(() => tools.get('growth_commit'))
@@ -803,7 +815,7 @@ test('工具面白名单：拼错的名字不许保存，合法名字按全角�
     const { ctx, routes } = fakeCtx()
     // 真机上这份快照在 agent/created 时从她的全局视角取到；测试里直接塞
     rememberKnownTools(['web_search', 'read_image', 'skill'])
-    const h = apply(ctx, { root })
+    const h = track(apply(ctx, { root }))
     await new Promise((r) => setTimeout(r, 120))
 
     const route = await waitFor(() => routes.find((r) => r.path === '/dsh-fish/config'))

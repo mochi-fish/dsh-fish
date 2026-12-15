@@ -24,8 +24,10 @@ import { writeOwner } from '../lib/store.js'
 const BVID = 'BV1ph4y1g75E'
 const PNG_MAGIC = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])
 
-async function tmpRoot() {
-  return mkdtemp(join(tmpdir(), 'dsh-fish-video-'))
+async function tmpRoot(t) {
+  const root = await mkdtemp(join(tmpdir(), 'dsh-fish-video-'))
+  t.after(() => rm(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 }))
+  return root
 }
 
 /** 一个假客户端：view/playurl 两条都按 B 站形状返回，可由用例覆盖 */
@@ -86,16 +88,16 @@ test('normalizeAt：夹回片内、丢掉乱写、排好序', () => {
   assert.deepEqual(normalizeAt([100, 100, 100], 0), [100, 100, 100], '没时长就不夹，重复保留')
 })
 
-test('grabFrames：点了名却一个合法时刻都没有，就别悄悄退回随机', async () => {
+test('grabFrames：点了名却一个合法时刻都没有，就别悄悄退回随机', async (t) => {
   // 悄悄退回随机最坏：她以为看的是自己点的那一秒，其实看的是别处
-  const root = await tmpRoot()
+  const root = await tmpRoot(t)
   const r = await grabFrames({ bvid: BVID, root, client: fakeClient(), at: ['不是秒数'], ffmpeg: NO_SUCH_BIN })
   assert.equal(r.ok, false)
   assert.match(r.why, /时间点看不懂/)
 })
 
-test('grabFrames：不是 BV 号就直说，不去联网', async () => {
-  const root = await tmpRoot()
+test('grabFrames：不是 BV 号就直说，不去联网', async (t) => {
+  const root = await tmpRoot(t)
   let touched = false
   const client = fakeClient({ async view() { touched = true; return { ok: false } } })
   const r = await grabFrames({ bvid: 'nope', root, client })
@@ -104,8 +106,8 @@ test('grabFrames：不是 BV 号就直说，不去联网', async () => {
   assert.equal(touched, false)
 })
 
-test('grabFrames：本机没有 ffmpeg 时，理由与「跑起来失败」分开', async () => {
-  const root = await tmpRoot()
+test('grabFrames：本机没有 ffmpeg 时，理由与「跑起来失败」分开', async (t) => {
+  const root = await tmpRoot(t)
   const r = await grabFrames({
     bvid: BVID, root, client: fakeClient(),
     ffmpeg: { ok: false, bin: '', why: 'PATH 上没有 ffmpeg' },
@@ -115,11 +117,11 @@ test('grabFrames：本机没有 ffmpeg 时，理由与「跑起来失败」分�
   assert.match(r.why, /PATH 上没有 ffmpeg/)
 })
 
-test('grabFrames：本机没有 ffmpeg 时，也要先说清上游到底怎么了', async () => {
+test('grabFrames：本机没有 ffmpeg 时，也要先说清上游到底怎么了', async (t) => {
   // 2026-10-30 CI 上 4 个 job 同时红就是这条：ffmpeg 探测以前在最前面，
   // runner 没装 ffmpeg → 412、要登录这些真实原因全被「本机没有可用的 ffmpeg」盖掉。
   // 装在用户机器上同样害人：视频被删了，她却说「装个 ffmpeg 吧」。
-  const root = await tmpRoot()
+  const root = await tmpRoot(t)
   const r = await grabFrames({
     bvid: BVID, root,
     ffmpeg: { ok: false, bin: '', why: 'PATH 上没有 ffmpeg' },
@@ -129,8 +131,8 @@ test('grabFrames：本机没有 ffmpeg 时，也要先说清上游到底怎么�
   assert.equal(r.why, '接口 412：请求被拦截')
 })
 
-test('grabFrames：取不到视频信息时，把上游那句话原样透出来', async () => {
-  const root = await tmpRoot()
+test('grabFrames：取不到视频信息时，把上游那句话原样透出来', async (t) => {
+  const root = await tmpRoot(t)
   const r = await grabFrames({
     bvid: BVID, root,
     client: fakeClient({ async view() { throw new Error('接口 412：请求被拦截') } }),
@@ -139,8 +141,8 @@ test('grabFrames：取不到视频信息时，把上游那句话原样透出来'
   assert.equal(r.why, '接口 412：请求被拦截')
 })
 
-test('grabFrames：拿不到播放地址时不当成抽帧失败', async () => {
-  const root = await tmpRoot()
+test('grabFrames：拿不到播放地址时不当成抽帧失败', async (t) => {
+  const root = await tmpRoot(t)
   const r = await grabFrames({
     bvid: BVID, root,
     client: fakeClient({ async playurl() { return { ok: false, message: '要登录' } } }),
@@ -149,8 +151,8 @@ test('grabFrames：拿不到播放地址时不当成抽帧失败', async () => {
   assert.equal(r.why, '要登录')
 })
 
-test('grabFrames：ffmpeg 跑不起来时，理由带真实原因而不是「被风控」', async () => {
-  const root = await tmpRoot()
+test('grabFrames：ffmpeg 跑不起来时，理由带真实原因而不是「被风控」', async (t) => {
+  const root = await tmpRoot(t)
   const r = await grabFrames({ bvid: BVID, root, client: fakeClient(), ffmpeg: NO_SUCH_BIN, frames: 4 })
 
   assert.equal(r.ok, false)
@@ -254,7 +256,7 @@ test('grabFrames：帧与拼图都从 stdout 拿，mp4 在本地也能跑通（�
     return
   }
 
-  const root = await tmpRoot()
+  const root = await tmpRoot(t)
   const src = join(root, 'clip.mp4')
   // 造一段 3 秒的测试片：不联网，也不需要外部素材
   const { spawnSync } = await import('node:child_process')
@@ -302,7 +304,7 @@ test('grabFrames：给了 at 就只取那几个时刻（真跑本地片）', asy
     t.skip(`本机没有 ffmpeg（${ff.why}），跳过`)
     return
   }
-  const root = await tmpRoot()
+  const root = await tmpRoot(t)
   const src = join(root, 'clip.mp4')
   const { spawnSync } = await import('node:child_process')
   const mk = spawnSync(ff.bin, [
@@ -332,7 +334,7 @@ test('grabFrames：拼图失败时不把 ffmpeg 的报错当成图落盘', async
     t.skip(`本机没有 ffmpeg（${ff.why}），跳过`)
     return
   }
-  const root = await tmpRoot()
+  const root = await tmpRoot(t)
 
   // 给一个「能读、但不是视频」的输入：ffmpeg 会失败并把原因写 stderr
   const notVideo = join(root, 'not-a-video.mp4')
@@ -373,8 +375,8 @@ test('watchBlocked：太短的先拦，且黑名单优先（issue #62）', () =>
   assert.equal(watchBlocked({ title: '鬼畜短片', duration: 20 }, cfg, 60), '这条我不想看。', '两样都占时先说黑名单')
 })
 
-test('ffmpeg 日志不会无限长大：满 1 MB 翻成 .1，只留两份（用户 m03620）', async () => {
-  const root = await tmpRoot()
+test('ffmpeg 日志不会无限长大：满 1 MB 翻成 .1，只留两份（用户 m03620）', async (t) => {
+  const root = await tmpRoot(t)
   try {
     const dir = await mediaDir(root)
     const old = 'x'.repeat(FFMPEG_LOG_MAX + 10)
@@ -546,8 +548,8 @@ test('cannotOpen：只有「这条地址打不开」才换镜像，别的失败�
   }
 })
 
-test('grabFrames：主地址 403 就换下一条镜像、同一时刻再试，认准后不再换；请求头照旧不带 cookie（issue #228）', async () => {
-  const root = await tmpRoot()
+test('grabFrames：主地址 403 就换下一条镜像、同一时刻再试，认准后不再换；请求头照旧不带 cookie（issue #228）', async (t) => {
+  const root = await tmpRoot(t)
   try {
     // owner.json 里存着登录 cookie：换到哪条镜像都不能跟着去
     await writeOwner({ cookie: 'SESSDATA=FAKESESS10001; bili_jct=FAKEJCT10001' }, root)
@@ -577,8 +579,8 @@ test('grabFrames：主地址 403 就换下一条镜像、同一时刻再试，�
   }
 })
 
-test('grabFrames：几条地址都打不开时，逐条说清怎么了，只报主机名（issue #228）', async () => {
-  const root = await tmpRoot()
+test('grabFrames：几条地址都打不开时，逐条说清怎么了，只报主机名（issue #228）', async (t) => {
+  const root = await tmpRoot(t)
   try {
     const f = fakeFfmpeg({ [H_AKAM]: '403', [H_COS]: '403', [H_HW]: 'timeout' })
     const r = await grabFrames({ bvid: BVID, root, client: mirrorClient([M_AKAM, M_COS, M_HW]), ffmpeg: f.ff, now: f.now, frames: 2 })
@@ -599,9 +601,9 @@ test('grabFrames：几条地址都打不开时，逐条说清怎么了，只报�
   }
 })
 
-test('grabFrames：镜像全超时也不多等，一遍的总等待仍是「帧数 × 2 × 25 秒」（issue #228）', async () => {
+test('grabFrames：镜像全超时也不多等，一遍的总等待仍是「帧数 × 2 × 25 秒」（issue #228）', async (t) => {
   const budget = 2 * 2 * 25_000 // 两帧，以前每帧最多两次、每次最多 25 秒
-  const root = await tmpRoot()
+  const root = await tmpRoot(t)
   try {
     const f = fakeFfmpeg({ [H_AKAM]: 'timeout', [H_COS]: 'timeout', [H_HW]: 'timeout' })
     const r = await grabFrames({ bvid: BVID, root, client: mirrorClient([M_AKAM, M_COS, M_HW]), ffmpeg: f.ff, now: f.now, at: [1, 3] })
@@ -627,8 +629,8 @@ test('grabFrames：镜像全超时也不多等，一遍的总等待仍是「帧�
   }
 })
 
-test('grabFrames：认准一条之后不再换；「打开了但不是视频」也不换（issue #228）', async () => {
-  const root = await tmpRoot()
+test('grabFrames：认准一条之后不再换；「打开了但不是视频」也不换（issue #228）', async (t) => {
+  const root = await tmpRoot(t)
   try {
     // 主地址第一帧就成了，第二帧超时两次：照旧只挪时刻重试，不去碰镜像；第三帧照常
     const f = fakeFfmpeg({ [H_COS]: (n) => (n === 1 || n === 2 ? 'timeout' : 'ok') })
@@ -648,8 +650,8 @@ test('grabFrames：认准一条之后不再换；「打开了但不是视频」�
   }
 })
 
-test('grabFrames：证书对不上先换镜像（校验照开），条条都对不上才退回不校验（issue #228）', async () => {
-  const root = await tmpRoot()
+test('grabFrames：证书对不上先换镜像（校验照开），条条都对不上才退回不校验（issue #228）', async (t) => {
+  const root = await tmpRoot(t)
   try {
     // 只有主地址证书不对：换到下一条，校验一直开着，不退回不校验
     const f = fakeFfmpeg({ [H_AKAM]: 'tls' })

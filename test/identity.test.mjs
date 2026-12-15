@@ -83,25 +83,29 @@ const INDEX = fs.readFileSync(new URL('../lib/index.js', import.meta.url), 'utf8
 const CLIENT = fs.readFileSync(new URL('../lib/client.js', import.meta.url), 'utf8')
 const SAY = fs.readFileSync(new URL('../lib/say.js', import.meta.url), 'utf8')
 
-const tmp = () => fs.mkdtempSync(join(os.tmpdir(), 'fish-identity-'))
+const tmp = (t) => {
+  const root = fs.mkdtempSync(join(os.tmpdir(), 'fish-identity-'))
+  t.after(() => fs.rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 }))
+  return root
+}
 
-test('落盘副本叫「她的身份.md」，不再叫 AGENTS.md', () => {
-  const root = tmp()
+test('落盘副本叫「她的身份.md」，不再叫 AGENTS.md', (t) => {
+  const root = tmp(t)
   assert.ok(selfDocPath(root).endsWith('她的身份.md'))
   assert.ok(!selfDocPath(root).endsWith('AGENTS.md'), 'AGENTS.md 会被宿主当指令注入，不能用这个名')
   assert.ok(legacySelfDocPath(root).endsWith('AGENTS.md'))
 })
 
-test('identityText：文件不存在返回空串，不抛', () => {
+test('identityText：文件不存在返回空串，不抛', (t) => {
   resetIdentityCache()
-  const root = tmp()
+  const root = tmp(t)
   assert.equal(identityText(root), '')
 })
 
-test('identityText：换 root 或文件删除后不返回上一份身份', () => {
+test('identityText：换 root 或文件删除后不返回上一份身份', (t) => {
   resetIdentityCache()
-  const a = tmp()
-  const b = tmp()
+  const a = tmp(t)
+  const b = tmp(t)
   try {
     fs.mkdirSync(join(a, 'home'))
     const file = selfDocPath(a)
@@ -118,9 +122,9 @@ test('identityText：换 root 或文件删除后不返回上一份身份', () =>
   }
 })
 
-test('identityText：读到文件内容，改文件后（mtime 变）能拿到新内容', async () => {
+test('identityText：读到文件内容，改文件后（mtime 变）能拿到新内容', async (t) => {
   resetIdentityCache()
-  const root = tmp()
+  const root = tmp(t)
   const file = selfDocPath(root)
   fs.mkdirSync(join(root, 'home'), { recursive: true })
   fs.writeFileSync(file, '第一版身份', 'utf8')
@@ -133,10 +137,10 @@ test('identityText：读到文件内容，改文件后（mtime 变）能拿到�
   assert.equal(identityText(root), '第二版身份')
 })
 
-test('attachIdentity：挂九样——身份 + 叫醒说明 + 手边有什么 + 本子目录 + 规矩走 section，处境 + 旧话 + 交接页 + 时钟走 context', () => {
+test('attachIdentity：挂九样——身份 + 叫醒说明 + 手边有什么 + 本子目录 + 规矩走 section，处境 + 旧话 + 交接页 + 时钟走 context', (t) => {
   resetIdentityCache()
   clearWakeSection()
-  const root = tmp()
+  const root = tmp(t)
   fs.mkdirSync(join(root, 'home'), { recursive: true })
   fs.writeFileSync(selfDocPath(root), '我是她', 'utf8')
 
@@ -295,10 +299,10 @@ test('attachIdentity：挂九样——身份 + 叫醒说明 + 手边有什么 + 
 // 每醒一次就可能换」的那种段，挂在 section 上时一变就带着整份身份段重新 append。
 // 宿主的 context 通道才是对的；老宿主没有 context 时**不许退回 section**——
 // 回退等于把每轮多付一份的毛病留着。
-test('attachIdentity：宿主没有 systemPrompt.context 时 cue 与处境都不挂，也不退回 section', () => {
+test('attachIdentity：宿主没有 systemPrompt.context 时 cue 与处境都不挂，也不退回 section', (t) => {
   resetIdentityCache()
   clearWakeSection()
-  const root = tmp()
+  const root = tmp(t)
   fs.mkdirSync(join(root, 'home'), { recursive: true })
   fs.writeFileSync(selfDocPath(root), '我是她', 'utf8')
 
@@ -317,11 +321,11 @@ test('attachIdentity：宿主没有 systemPrompt.context 时 cue 与处境都不
 // 2026-11-20（issue #159）：规矩原来落在身份文档内部的中后段（8000 多字里的一段），
 // 本子上还开着的便条则只有目录段报一句"有便条"、原文根本不进提示词。issue 里那条
 // 「说不知道之前先查一次」正是写在便条上的——她认下了，下一轮开口时那句话不在眼前。
-test('规矩块从身份段里摘出来、挂到最末（9550），提示词里只出现一次（issue #159）', () => {
+test('规矩块从身份段里摘出来、挂到最末（9550），提示词里只出现一次（issue #159）', (t) => {
   resetIdentityCache()
   resetTurnIdentity()
   clearWakeSection()
-  const root = tmp()
+  const root = tmp(t)
   fs.mkdirSync(join(root, 'home'), { recursive: true })
   fs.writeFileSync(selfDocPath(root), [
     '## 现在',
@@ -350,8 +354,8 @@ test('规矩块从身份段里摘出来、挂到最末（9550），提示词里�
   assert.equal(tail.match(/## 你自己定的规矩/g).length, 1)
 })
 
-test('本子上还开着的便条：摆最近两张原文，划掉/放下的不摆（issue #159）', () => {
-  const root = tmp()
+test('本子上还开着的便条：摆最近两张原文，划掉/放下的不摆（issue #159）', (t) => {
+  const root = tmp(t)
   fs.mkdirSync(join(root, 'home'), { recursive: true })
   fs.writeFileSync(notesPath(root), JSON.stringify([
     { id: 'n1', text: '买猫粮', created: '2026-11-01T10:00:00Z', status: 'open' },
@@ -371,8 +375,8 @@ test('本子上还开着的便条：摆最近两张原文，划掉/放下的不�
   assert.doesNotMatch(text, /约好周末一起看片子/, '放下的不摆')
 })
 
-test('便条带「上次记到」：有进展就摆一行，没有就不加（2026-11-29，用户 m01632）', () => {
-  const root = tmp()
+test('便条带「上次记到」：有进展就摆一行，没有就不加（2026-11-29，用户 m01632）', (t) => {
+  const root = tmp(t)
   fs.mkdirSync(join(root, 'home'), { recursive: true })
   fs.writeFileSync(notesPath(root), JSON.stringify([
     {
@@ -390,10 +394,10 @@ test('便条带「上次记到」：有进展就摆一行，没有就不加（20
   assert.equal((text.match(/上次记到/g) ?? []).length, 1, '没有进展的那张不加')
 })
 
-test('出门那条会话：规矩留在冻结快照里，9550 那段空着（不许出现第二份）', () => {
+test('出门那条会话：规矩留在冻结快照里，9550 那段空着（不许出现第二份）', (t) => {
   resetIdentityCache()
   clearWakeSection()
-  const root = tmp()
+  const root = tmp(t)
   fs.mkdirSync(join(root, 'home'), { recursive: true })
   const frozen = '## 现在\n我是她\n\n## 你自己定的规矩\n- 别乱花钱。'
   const calls = []
@@ -413,10 +417,10 @@ test('splitRulesBlock：没有规矩块就原样返回，不吞正文', () => {
 // 2026-11-19（外部反馈）：光「他开口了」不算数——他插进还没结束的叫醒轮次时，
 // 宿主不会为这一句再组装 prompt，那一页根本没进她的上下文。所以身份段真把页面
 // 读出来时要单独记一笔，结账（turns.js）按这一笔决定要不要清 home.json 里的 carry。
-test('交接页段：真读出页面才记「她看到了」，没认领或没页面都不记', () => {
+test('交接页段：真读出页面才记「她看到了」，没认领或没页面都不记', (t) => {
   resetIdentityCache()
   resetHandoff()
-  const root = tmp()
+  const root = tmp(t)
   fs.mkdirSync(join(root, 'home'), { recursive: true })
   fs.writeFileSync(selfDocPath(root), '我是她', 'utf8')
   fs.writeFileSync(
@@ -443,9 +447,9 @@ test('交接页段：真读出页面才记「她看到了」，没认领或没�
   assert.equal(handoffShown('s-h'), false, '结完连这一笔一起撤')
 })
 
-test('attachIdentity：手边有什么这一段不能漏字面量 {T}（issue #137，2026-11-14）', () => {
+test('attachIdentity：手边有什么这一段不能漏字面量 {T}（issue #137，2026-11-14）', (t) => {
   resetIdentityCache()
-  const root = tmp()
+  const root = tmp(t)
   fs.mkdirSync(join(root, 'home'), { recursive: true })
   fs.writeFileSync(selfDocPath(root), '我是她', 'utf8')
 
@@ -473,10 +477,10 @@ test('attachIdentity：手边有什么这一段不能漏字面量 {T}（issue #1
   fs.utimesSync(cfg, back, back)
 })
 
-test('catalogText：改了称呼，目录段当场按新称呼念（issue #213）', () => {
+test('catalogText：改了称呼，目录段当场按新称呼念（issue #213）', (t) => {
   // 缓存键以前只有 root：改称呼只写 config.json，便条和约定都没动，
   // mtime+size 一模一样，于是目录段一直念旧称呼。
-  const root = tmp()
+  const root = tmp(t)
   fs.mkdirSync(join(root, 'home'), { recursive: true })
   const cfg = paths(root).config
   fs.writeFileSync(cfg, JSON.stringify({ owner: { pronoun: '他' } }), 'utf8')
@@ -489,11 +493,11 @@ test('catalogText：改了称呼，目录段当场按新称呼念（issue #213�
   assert.match(catalogText(root), /和她/, '换称呼后目录段要跟着换')
 })
 
-test('attachIdentity：没有 systemPrompt 时返回 ok:false，不抛', () => {
-  const r = attachIdentity({ ctx: {} }, tmp())
+test('attachIdentity：没有 systemPrompt 时返回 ok:false，不抛', (t) => {
+  const r = attachIdentity({ ctx: {} }, tmp(t))
   assert.equal(r.ok, false)
   assert.match(r.why, /systemPrompt/)
-  const r2 = attachIdentity(undefined, tmp())
+  const r2 = attachIdentity(undefined, tmp(t))
   assert.equal(r2.ok, false)
 })
 
@@ -501,11 +505,11 @@ test('attachIdentity：没有 systemPrompt 时返回 ok:false，不抛', () => {
 // 身份文档被 refreshSelfDoc 重写了，宿主第 2 步重新组装出**不一样**的 system prompt
 // 再下发一次——她把这个形状读成「又被叫醒了一次」，于是补一句话收尾。
 // 修法：身份段一轮只读一次盘，中途写盘只影响下一轮。
-test('issue #110：同一轮里重写身份文档，system prompt 那一段不变', () => {
+test('issue #110：同一轮里重写身份文档，system prompt 那一段不变', (t) => {
   resetIdentityCache()
   resetTurnIdentity()
   clearWakeSection()
-  const root = tmp()
+  const root = tmp(t)
   fs.mkdirSync(join(root, 'home'), { recursive: true })
   const file = selfDocPath(root)
   fs.writeFileSync(file, '第一版身份', 'utf8')
@@ -531,10 +535,10 @@ test('issue #110：同一轮里重写身份文档，system prompt 那一段不�
   assert.equal(sec.text(), '第二版身份')
 })
 
-test('issue #110 / #251：首步先组装后落来信，轮内写盘不重发，下一轮重新读', () => {
+test('issue #110 / #251：首步先组装后落来信，轮内写盘不重发，下一轮重新读', (t) => {
   resetIdentityCache()
   resetTurnIdentity()
-  const root = tmp()
+  const root = tmp(t)
   fs.mkdirSync(join(root, 'home'), { recursive: true })
   const file = selfDocPath(root)
   fs.writeFileSync(file, '第一版身份', 'utf8')
@@ -585,9 +589,9 @@ test('issue #110 / #251：首步先组装后落来信，轮内写盘不重发，
   assert.equal(sec.text(), '第三版身份')
 })
 
-test('registerIdentity：只给她那个 agent 挂（按 cwd 判），别人不受影响', () => {
+test('registerIdentity：只给她那个 agent 挂（按 cwd 判），别人不受影响', (t) => {
   resetIdentityCache()
-  const root = tmp()
+  const root = tmp(t)
   const herDir = join(root, 'home')
   fs.mkdirSync(herDir, { recursive: true })
   fs.writeFileSync(selfDocPath(root), '我是她', 'utf8')
@@ -623,10 +627,10 @@ test('registerIdentity：只给她那个 agent 挂（按 cwd 判），别人不�
 
 // 2026-11-22（外部反馈，DSH Go 手机端）：他把会话开在「大肥鱼的家」这个工作区里，
 // 旧的 cwd 判据把他整条会话当成了她——工具面收窄，连她的身份提示词也挂上了。
-test('registerIdentity：他开在她工作区里的会话（有 id、不在台账）不挂身份', () => {
+test('registerIdentity：他开在她工作区里的会话（有 id、不在台账）不挂身份', (t) => {
   resetIdentityCache()
   resetHerSessions()
-  const root = tmp()
+  const root = tmp(t)
   const herDir = join(root, 'home')
   fs.mkdirSync(herDir, { recursive: true })
   fs.writeFileSync(selfDocPath(root), '我是她', 'utf8')
@@ -662,8 +666,8 @@ test('registerIdentity：他开在她工作区里的会话（有 id、不在台�
   resetHerSessions()
 })
 
-test('registerIdentity：ctx.on 不可用时返回空函数，不抛', () => {
-  const off = registerIdentity({}, { root: tmp(), herDir: tmp(), log: () => {} })
+test('registerIdentity：ctx.on 不可用时返回空函数，不抛', (t) => {
+  const off = registerIdentity({}, { root: tmp(t), herDir: tmp(t), log: () => {} })
   assert.equal(typeof off, 'function')
   off()
 })
@@ -1082,9 +1086,9 @@ test('attachAssembleFix：挂在 agent.ctx 上（不是全局），拿到 next()
   assert.ok(logs.some((line) => line.includes('提示词重装') && line.includes('identity=no')), logs.join(' | '))
 })
 
-test('registerIdentity：system/message 带宿主人格段时，日志区分「复用」和「重装但没挂上」', async () => {
+test('registerIdentity：system/message 带宿主人格段时，日志区分「复用」和「重装但没挂上」', async (t) => {
   resetIdentityCache()
-  const root = tmp()
+  const root = tmp(t)
   const herDir = join(root, 'home')
   fs.mkdirSync(herDir, { recursive: true })
   fs.writeFileSync(selfDocPath(root), '我是她', 'utf8')
@@ -1147,10 +1151,10 @@ test('attachAssembleFix：老宿主没有 ctx.on 时返回 undefined，不抛', 
   assert.equal(attachAssembleFix({ ctx: { on: () => { throw new Error('unsupported') } } }), undefined)
 })
 
-test('attachIdentity 顺手挂上组装钩子与正文清洗钩子，且拆卸时一起拆', () => {
+test('attachIdentity 顺手挂上组装钩子与正文清洗钩子，且拆卸时一起拆', (t) => {
   resetIdentityCache()
   clearWakeSection()
-  const root = tmp()
+  const root = tmp(t)
   fs.mkdirSync(join(root, 'home'), { recursive: true })
   fs.writeFileSync(selfDocPath(root), '我是她', 'utf8')
 
@@ -1342,7 +1346,7 @@ test('reorderForHer：没有这四段就不多出一段空段', () => {
 // 处境段原来是一个进程级变量，一个进程里她可能同时住着好几条会话，
 // A 房间的一次叫醒会被塞进 B 房间正在跑的那一轮。下面三条守新口径。
 
-test('处境按会话分开存：A 房间的一次叫醒，不许进 B 房间那一轮', () => {
+test('处境按会话分开存：A 房间的一次叫醒，不许进 B 房间那一轮', (t) => {
   clearWakeSection()
   setWakeSection('这一轮是你自己的，不用回应任何人。', 'session-a')
   assert.equal(getWakeSection('session-a'), '这一轮是你自己的，不用回应任何人。')
@@ -1354,7 +1358,7 @@ test('处境按会话分开存：A 房间的一次叫醒，不许进 B 房间那
     session: { header: { id } },
     ctx: { systemPrompt: { section: (o) => seen.push({ id, o }), context: (o) => seen.push({ id, o }) } },
   })
-  const root = tmp()
+  const root = tmp(t)
   fs.mkdirSync(join(root, 'home'), { recursive: true })
   fs.writeFileSync(selfDocPath(root), '我是她', 'utf8')
   attachIdentity(mk('session-a'), root)
@@ -1384,8 +1388,8 @@ test('处境最多活十分钟：turn/end 一直不来也不会挂到进程退�
   assert.equal(getWakeSection('session-t'), '', '到点无条件清掉')
 })
 
-test('quietForeignMemory：默认关，config 里打开才算（2026-11-14，用户 m02622）', () => {
-  const root = tmp()
+test('quietForeignMemory：默认关，config 里打开才算（2026-11-14，用户 m02622）', (t) => {
+  const root = tmp(t)
   fs.mkdirSync(root, { recursive: true })
   assert.equal(quietForeignMemory(root), false, '没有配置就是关：随公开包发出去，不能替别人改环境')
   const cfg = paths(root).config
@@ -1438,8 +1442,8 @@ test('reorderForHer：没开 quietForeign 时原样留着（别人家的鱼不�
   assert.equal((out.contexts ?? []).some((c) => c?.name === 'dsh:auto-memory-pre'), true)
 })
 
-test('promptPrefs：会变的段挪到最后默认开，config 里可以关（2026-11-14，用户 m02835）', () => {
-  const root = tmp()
+test('promptPrefs：会变的段挪到最后默认开，config 里可以关（2026-11-14，用户 m02835）', (t) => {
+  const root = tmp(t)
   fs.mkdirSync(root, { recursive: true })
   assert.equal(promptPrefs(root).orderVolatileSections, true, '默认开：只换位置，不改字')
   const cfg = paths(root).config
@@ -1529,10 +1533,10 @@ test('叫醒说明排在信念之后：它自己永远不变，处境才跟着�
 
 // issue #234（2026-12-11，作者 mxc881031）：她一轮里写一张便条、或改身份文档，
 // 同轮第 2 步的 section 不能跟着变——宿主会以为整份系统提示词变了，再 append 一遍。
-test('issue #234：同一轮里改本子或身份，section 文本不变；下一轮才变', () => {
+test('issue #234：同一轮里改本子或身份，section 文本不变；下一轮才变', (t) => {
   resetIdentityCache()
   resetTurnIdentity()
-  const root = tmp()
+  const root = tmp(t)
   fs.mkdirSync(join(root, 'home'), { recursive: true })
   fs.writeFileSync(selfDocPath(root), '第一版', 'utf8')
 
@@ -1579,9 +1583,9 @@ test('issue #234：runtime-context 快照不算新的一轮', () => {
 })
 
 // 2026-12-12（用户 m06982）：文件头那行是给人看的，她读到的正文里不该有。
-test('m06982：身份文件带「自动生成」头，注入前剥掉（容忍 BOM 与 CRLF）', () => {
+test('m06982：身份文件带「自动生成」头，注入前剥掉（容忍 BOM 与 CRLF）', (t) => {
   resetIdentityCache()
-  const root = tmp()
+  const root = tmp(t)
   try {
     fs.mkdirSync(join(root, 'home'), { recursive: true })
     const file = selfDocPath(root)

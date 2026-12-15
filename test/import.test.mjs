@@ -13,7 +13,7 @@
 
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { mkdtemp, rm, readFile } from 'node:fs/promises'
+import { mkdtemp, mkdir, rm, readFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
@@ -25,11 +25,13 @@ import { CATALOG } from '../lib/events.js'
 import { resetAll } from '../lib/reset.js'
 
 async function withRoot(fn) {
-  const root = await mkdtemp(join(tmpdir(), 'fish-import-'))
+  const box = await mkdtemp(join(tmpdir(), 'fish-import-'))
+  const root = join(box, 'home')
+  await mkdir(root, { recursive: true })
   try {
     return await fn(root)
   } finally {
-    await rm(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 })
+    await rm(box, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 })
   }
 }
 

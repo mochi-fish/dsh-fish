@@ -17,9 +17,9 @@
  *      output.schema 也是、render / execute 是函数）。
  */
 
-import { test } from 'node:test'
+import { test, after } from 'node:test'
 import assert from 'node:assert/strict'
-import { readFileSync, readdirSync, mkdirSync, writeFileSync } from 'node:fs'
+import { readFileSync, readdirSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { tmpdir } from 'node:os'
@@ -39,6 +39,7 @@ import { runChecks } from '../lib/selfcheck.js'
 
 const LIB = fileURLToPath(new URL('../lib/', import.meta.url))
 const ROOT = join(tmpdir(), 'dsh-fish-tools-test')
+after(() => rmSync(ROOT, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 }))
 
 function fakeCtx() {
   const defs = []
@@ -176,7 +177,7 @@ test('自检按 registry 里真的在不在判断，而不是配置名单', asyn
 //
 // 2026-10-28 的 read_image 也是同一类错误（拿名单当「真装上」）；这次是拿了
 // 「本机清单」当「公开版清单」。判据必须与注册处同一份：`devModeSync`。
-test('0.9.0 起 her_dream 也恒注册：缺了就要报红', async () => {
+test('0.9.0 起 her_dream 也恒注册：缺了就要报红', async (t) => {
   const cfg = { growthDays: 30, window: { start: '20:00', end: '23:00' }, tools: {} }
   // 公开版真机：注册表里没有 her_dream，别的都在。
   const pub = { get: (n) => (n === 'her_dream' ? undefined : { name: n }) }
@@ -191,6 +192,10 @@ test('0.9.0 起 her_dream 也恒注册：缺了就要报红', async () => {
   // ② 开发副本（有 .dev）：这次 her_dream 真应该在，缺了就得报出来——
   //    别为了让公开版变绿，把开发副本的漏注册也一起瞒过去。
   const devRoot = join(tmpdir(), `dsh-fish-sc-dev-${process.pid}`)
+  t.after(() => {
+    rmSync(pubRoot, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 })
+    rmSync(devRoot, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 })
+  })
   mkdirSync(devRoot, { recursive: true })
   writeFileSync(join(devRoot, '.dev'), 'dev')
   const devRes = await runChecks({ root: devRoot, config: cfg, host: {}, tools: pub, net: false })

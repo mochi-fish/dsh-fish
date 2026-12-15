@@ -14,10 +14,10 @@
  */
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { mkdtempSync, writeFileSync, readFileSync, existsSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, writeFileSync, readFileSync, existsSync } from 'node:fs'
 import { rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { Readable } from 'node:stream'
 
 import { registerObserve } from '../lib/observe.js'
@@ -26,7 +26,9 @@ import { encryptBuffer, writePass } from '../lib/cloudcrypto.js'
 
 /** 造一个最小但合法的数据文件夹。 */
 function makeRoot() {
-  const root = mkdtempSync(join(tmpdir(), 'fish-enc-route-'))
+  const box = mkdtempSync(join(tmpdir(), 'fish-enc-route-'))
+  const root = join(box, 'home')
+  mkdirSync(root, { recursive: true })
   writeFileSync(join(root, 'events.jsonl'), JSON.stringify({
     v: 1, type: 'utterance', seq: 1, ts: '2026-11-14T00:00:00.000Z', data: { text: '原来是这一句' },
   }) + '\n')
@@ -90,7 +92,7 @@ test('加密包传进来：解开、还原、回执照实说（端到端，真�
     assert.equal(r.json.restored, 3, 'events/config/owner 三个文件都该回去')
     assert.match(readFileSync(join(root, 'events.jsonl'), 'utf8'), /原来是这一句/)
   } finally {
-    await rm(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 })
+    await rm(dirname(root), { recursive: true, force: true, maxRetries: 10, retryDelay: 50 })
   }
 })
 
@@ -106,7 +108,7 @@ test('本机存过口令时，界面不用再传一遍也能解开', async () =>
     assert.equal(r.status, 200, JSON.stringify(r.json))
     assert.match(readFileSync(join(root, 'events.jsonl'), 'utf8'), /原来是这一句/)
   } finally {
-    await rm(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 })
+    await rm(dirname(root), { recursive: true, force: true, maxRetries: 10, retryDelay: 50 })
   }
 })
 
@@ -121,7 +123,7 @@ test('口令不对：挡住、说人话，而且现有的档一个都没动', as
     assert.match(String(r.json.error), /解不开|口令/)
     assert.equal(readFileSync(join(root, 'events.jsonl'), 'utf8'), before, '解不开就该什么都不做')
   } finally {
-    await rm(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 })
+    await rm(dirname(root), { recursive: true, force: true, maxRetries: 10, retryDelay: 50 })
   }
 })
 
@@ -135,7 +137,7 @@ test('传上来的是普通 json：不装作解不开，直接说该走哪条路
     assert.match(String(r.json.error), /没加密/)
     assert.match(String(r.json.error), /从备份恢复/, '要指回那颗不用口令的按钮')
   } finally {
-    await rm(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 })
+    await rm(dirname(root), { recursive: true, force: true, maxRetries: 10, retryDelay: 50 })
   }
 })
 
@@ -148,7 +150,7 @@ test('一堆不相干的字节：400 说清楚，不是 500 也不是空回', as
     assert.ok(r.json.error, '要有话说')
     assert.doesNotMatch(String(r.json.error), /undefined|null/)
   } finally {
-    await rm(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 })
+    await rm(dirname(root), { recursive: true, force: true, maxRetries: 10, retryDelay: 50 })
   }
 })
 
@@ -161,6 +163,6 @@ test('空的请求体：说没收到内容，不要崩', async () => {
     assert.match(String(r.json.error), /没收到/)
     assert.ok(existsSync(join(root, 'events.jsonl')))
   } finally {
-    await rm(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 })
+    await rm(dirname(root), { recursive: true, force: true, maxRetries: 10, retryDelay: 50 })
   }
 })

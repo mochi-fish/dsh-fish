@@ -123,7 +123,7 @@ test('卡片接走时也走同一条路：pronoun:<问的那次 id>', async () =
   assert.match(bad.why, /他 \/ 她 \/ TA/)
 }))
 
-test('工具注册与身份文档：名字在、说明书先讲处境', async () => {
+test('工具注册与身份文档：名字在、说明书先讲处境', async (t) => {
   let registered = null
   const ctx = {
     tools: {
@@ -133,7 +133,9 @@ test('工具注册与身份文档：名字在、说明书先讲处境', async ()
       },
     },
   }
-  registerPronounAsk(ctx, { root: mkdtempSync(join(tmpdir(), 'fish-pronoun-reg-')) })
+  const root = mkdtempSync(join(tmpdir(), 'fish-pronoun-reg-'))
+  t.after(() => rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 }))
+  registerPronounAsk(ctx, { root })
   assert.equal(registered?.name, 'ask_pronoun')
   assert.ok(HER_TOOLS.includes('ask_pronoun'), '她的工具清单里要有这一样，不然她伸手就落空')
   assert.match(PRONOUN_ASK_BRIEF, /什么时候想起它/)

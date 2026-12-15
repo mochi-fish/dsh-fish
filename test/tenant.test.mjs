@@ -36,9 +36,10 @@ import { collectBackup, restoreBackup } from '../lib/backup.js'
 
 const made = []
 async function tmpRoot() {
-  const dir = join(tmpdir(), `fish-tenant-${process.pid}-${Math.random().toString(16).slice(2, 8)}`)
+  const box = join(tmpdir(), `fish-tenant-${process.pid}-${Math.random().toString(16).slice(2, 8)}`)
+  const dir = join(box, 'home')
   await fs.mkdir(dir, { recursive: true })
-  made.push(dir)
+  made.push(box)
   return dir
 }
 after(async () => {

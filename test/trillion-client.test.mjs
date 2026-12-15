@@ -25,8 +25,9 @@ async function withServer(handler, fn) {
   }
 }
 
-test('trillionStateDirs / readTrillionEndpoint：TRILLION_HOME 的 state 目录优先', async () => {
+test('trillionStateDirs / readTrillionEndpoint：TRILLION_HOME 的 state 目录优先', async (t) => {
   const base = await fsp.mkdtemp(join(os.tmpdir(), 'trillion-client-'))
+  t.after(() => fsp.rm(base, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 }))
   const home = join(base, 'home')
   const state = join(home, 'state')
   const xdg = join(base, 'xdg', 'trillion-context')
@@ -46,8 +47,9 @@ test('trillionStateDirs / readTrillionEndpoint：TRILLION_HOME 的 state 目录�
   assert.equal(ep.discovered, true)
 })
 
-test('TRILLION_HOME 独占：空 home 也不回落到 XDG 的旧代理', async () => {
+test('TRILLION_HOME 独占：空 home 也不回落到 XDG 的旧代理', async (t) => {
   const base = await fsp.mkdtemp(join(os.tmpdir(), 'trillion-client-'))
+  t.after(() => fsp.rm(base, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 }))
   const home = join(base, 'home')
   const xdg = join(base, 'xdg', 'trillion-context')
   await fsp.mkdir(home, { recursive: true })
@@ -64,8 +66,9 @@ test('TRILLION_HOME 独占：空 home 也不回落到 XDG 的旧代理', async (
   assert.equal(ep.originFound, false)
 })
 
-test('TRILLION_HOME 直接指向 state 的旧用法仍兼容', async () => {
+test('TRILLION_HOME 直接指向 state 的旧用法仍兼容', async (t) => {
   const dir = await fsp.mkdtemp(join(os.tmpdir(), 'trillion-client-'))
+  t.after(() => fsp.rm(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 }))
   await fsp.writeFile(join(dir, 'history-token'), 'tok-legacy\n')
   await fsp.writeFile(join(dir, 'proxy-origin'), JSON.stringify({ origin: 'http://127.0.0.1:18888' }))
   const ep = readTrillionEndpoint({ env: { TRILLION_HOME: dir }, home: dir })
@@ -74,8 +77,9 @@ test('TRILLION_HOME 直接指向 state 的旧用法仍兼容', async () => {
   assert.equal(ep.discovered, true)
 })
 
-test('只有 proxy-origin、没有 history-token：能区分“历史入口没开”', async () => {
+test('只有 proxy-origin、没有 history-token：能区分“历史入口没开”', async (t) => {
   const dir = await fsp.mkdtemp(join(os.tmpdir(), 'trillion-client-'))
+  t.after(() => fsp.rm(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 }))
   await fsp.writeFile(join(dir, 'proxy-origin'), JSON.stringify({ origin: 'http://127.0.0.1:18787' }))
   const ep = readTrillionEndpoint({ env: { TRILLION_HOME: dir }, home: dir })
   assert.equal(ep.originFound, true)
@@ -83,7 +87,7 @@ test('只有 proxy-origin、没有 history-token：能区分“历史入口没�
   assert.equal(ep.discovered, false)
 })
 
-test('health 503 原样返回，不抛错', async () => {
+test('health 503 原样返回，不抛错', async (t) => {
   await withServer((req, res) => {
     res.writeHead(503, { 'content-type': 'application/json' })
     res.end(JSON.stringify({ ok: false, state: 'starting' }))
@@ -95,8 +99,9 @@ test('health 503 原样返回，不抛错', async () => {
   })
 })
 
-test('401 后重读 tokenFile 再试一次；403 翻译成 forbidden_audience', async () => {
+test('401 后重读 tokenFile 再试一次；403 翻译成 forbidden_audience', async (t) => {
   const dir = await fsp.mkdtemp(join(os.tmpdir(), 'trillion-client-'))
+  t.after(() => fsp.rm(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 }))
   const tokenFile = join(dir, 'history-token')
   await fsp.writeFile(tokenFile, 'old')
   let calls = 0
@@ -139,8 +144,9 @@ test('401 后重读 tokenFile 再试一次；403 翻译成 forbidden_audience', 
   })
 })
 
-test('instances：死 pid 跳过，同 lane 最新胜出', async () => {
+test('instances：死 pid 跳过，同 lane 最新胜出', async (t) => {
   const dir = await fsp.mkdtemp(join(os.tmpdir(), 'trillion-client-'))
+  t.after(() => fsp.rm(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 }))
   const instances = join(dir, 'instances')
   await fsp.mkdir(instances, { recursive: true })
   const write = (name, body) => fsp.writeFile(join(instances, name), JSON.stringify(body))
@@ -164,8 +170,9 @@ test('instances：死 pid 跳过，同 lane 最新胜出', async () => {
   assert.equal(ep.discovered, true)
 })
 
-test('instances 优先于 proxy-origin；proxy-origin 只作回落', async () => {
+test('instances 优先于 proxy-origin；proxy-origin 只作回落', async (t) => {
   const dir = await fsp.mkdtemp(join(os.tmpdir(), 'trillion-client-'))
+  t.after(() => fsp.rm(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 }))
   const instances = join(dir, 'instances')
   await fsp.mkdir(instances, { recursive: true })
   await fsp.writeFile(join(instances, 'a.json'), JSON.stringify({
@@ -178,8 +185,9 @@ test('instances 优先于 proxy-origin；proxy-origin 只作回落', async () =>
   assert.equal(ep.source, 'instance')
 })
 
-test('proxy-origin 的 pid 已死、lane 不对或端口已释放时不采用', async () => {
+test('proxy-origin 的 pid 已死、lane 不对或端口已释放时不采用', async (t) => {
   const dir = await fsp.mkdtemp(join(os.tmpdir(), 'trillion-client-'))
+  t.after(() => fsp.rm(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 }))
   await fsp.writeFile(join(dir, 'proxy-origin'), JSON.stringify({
     origin: 'http://127.0.0.1:6666', pid: 2147483647, lane: 'dsh',
   }))
@@ -201,8 +209,9 @@ test('proxy-origin 的 pid 已死、lane 不对或端口已释放时不采用', 
   assert.equal(ep.discovered, false)
 })
 
-test('instances：portReleasedAt 跳过；没有 dsh 时不用 claude 实例', async () => {
+test('instances：portReleasedAt 跳过；没有 dsh 时不用 claude 实例', async (t) => {
   const dir = await fsp.mkdtemp(join(os.tmpdir(), 'trillion-client-'))
+  t.after(() => fsp.rm(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 }))
   const instances = join(dir, 'instances')
   await fsp.mkdir(instances, { recursive: true })
   const write = (name, body) => fsp.writeFile(join(instances, name), JSON.stringify(body))
@@ -226,8 +235,9 @@ test('instances：portReleasedAt 跳过；没有 dsh 时不用 claude 实例', a
   assert.equal(ep.origin, TRILLION_DEFAULT_ORIGIN)
 })
 
-test('instances 有入口但没有 token：originFound 真、discovered 假', async () => {
+test('instances 有入口但没有 token：originFound 真、discovered 假', async (t) => {
   const dir = await fsp.mkdtemp(join(os.tmpdir(), 'trillion-client-'))
+  t.after(() => fsp.rm(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 }))
   const instances = join(dir, 'instances')
   await fsp.mkdir(instances, { recursive: true })
   await fsp.writeFile(join(instances, 'a.json'), JSON.stringify({

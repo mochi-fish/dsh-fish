@@ -27,8 +27,10 @@ import { retireHomeSessions } from '../lib/retire.js'
 import { claimSession, whenHers, setRetiredSessions, isRetiredSession } from '../lib/claim.js'
 
 async function withRoot(fn) {
-  const root = await mkdtemp(join(tmpdir(), 'fish-epoch-'))
-  try { return await fn(root) } finally { await rm(root, { recursive: true, force: true }) }
+  const box = await mkdtemp(join(tmpdir(), 'fish-epoch-'))
+  const root = join(box, 'home')
+  await mkdir(root, { recursive: true })
+  try { return await fn(root) } finally { await rm(box, { recursive: true, force: true }) }
 }
 
 test('resetAll 写下这一局的起点；新 root 里没有旧事件', () => withRoot(async (root) => {

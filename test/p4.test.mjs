@@ -30,11 +30,13 @@ import { readEvents, appendEvent, paths, writeConfig, readConfig } from '../lib/
 import { describeState, resetAll, backupDirFor } from '../lib/reset.js'
 
 async function withRoot(fn) {
-  const root = await mkdtemp(join(tmpdir(), 'fish-p4-'))
+  const box = await mkdtemp(join(tmpdir(), 'fish-p4-'))
+  const root = join(box, 'home')
+  await mkdir(root, { recursive: true })
   try {
     return await fn(root)
   } finally {
-    await rm(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 })
+    await rm(box, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 })
   }
 }
 

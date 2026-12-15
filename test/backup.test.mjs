@@ -971,7 +971,9 @@ function bundleWithBadText(extra = {}) {
 }
 
 test('恢复撞上碎字文件：先把坏文件点出来，一个文件都不动，等人拿主意（issue #65）', async () => {
-  const dest = await mkdtemp(join(tmpdir(), 'fish-restore-'))
+  const parent = await mkdtemp(join(tmpdir(), 'fish-restore-'))
+  const dest = join(parent, 'live')
+  await mkdir(dest, { recursive: true })
   try {
     await writeFile(join(dest, 'config.json'), '{"old":true}')
     const bundle = bundleWithBadText()
@@ -986,12 +988,14 @@ test('恢复撞上碎字文件：先把坏文件点出来，一个文件都不�
     assert.equal(await readFile(join(dest, 'config.json'), 'utf8'), '{"old":true}')
     await assert.rejects(readFile(join(dest, 'events.jsonl'), 'utf8'))
   } finally {
-    await rm(dest, { recursive: true, force: true })
+    await rm(parent, { recursive: true, force: true })
   }
 })
 
 test('人选了跳过：坏文件不写回去，其余照常恢复，回执点名跳过了谁（issue #65）', async () => {
-  const dest = await mkdtemp(join(tmpdir(), 'fish-restore-'))
+  const parent = await mkdtemp(join(tmpdir(), 'fish-restore-'))
+  const dest = join(parent, 'live')
+  await mkdir(dest, { recursive: true })
   try {
     const r = await restoreBackup(bundleWithBadText(), dest, { skipBad: true })
     assert.equal(r.ok, true, r.why)
@@ -1001,7 +1005,7 @@ test('人选了跳过：坏文件不写回去，其余照常恢复，回执点�
     assert.equal(await readFile(join(dest, 'events.jsonl'), 'utf8'), '{"id":"x"}\n')
     await assert.rejects(readFile(join(dest, 'home', '她的身份.md'), 'utf8'))
   } finally {
-    await rm(dest, { recursive: true, force: true })
+    await rm(parent, { recursive: true, force: true })
   }
 })
 
@@ -1064,7 +1068,9 @@ test('凭据文件结构读不出来：宁可不装进包，也不赌它干净�
 
 test('不是 UTF-8 的文本文件按原字节装进包、在 nonUtf8 里点名，装回来字节一模一样（issue #65）', async () => {
   const root = await makeRoot()
-  const dest = await mkdtemp(join(tmpdir(), 'fish-restore-'))
+  const parent = await mkdtemp(join(tmpdir(), 'fish-restore-'))
+  const dest = join(parent, 'live')
+  await mkdir(dest, { recursive: true })
   try {
     // GBK 的「你好」：按 utf8 硬读会变成两个替换符，原字节就回不来了
     const gbk = Buffer.from([0xc4, 0xe3, 0xba, 0xc3])
@@ -1087,6 +1093,6 @@ test('不是 UTF-8 的文本文件按原字节装进包、在 nonUtf8 里点名�
     assert.deepEqual([...(await readFile(join(dest, 'home', '旧笔记.md')))], [...gbk])
   } finally {
     await rm(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 })
-    await rm(dest, { recursive: true, force: true })
+    await rm(parent, { recursive: true, force: true })
   }
 })

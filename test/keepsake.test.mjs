@@ -218,10 +218,12 @@ test('bring_back：出门那条会话的 cwd 在别人家，也不能被「另�
   }
 })
 
-test('bring_back：参数是合法 JSON Schema，回执只回机器状态', () => {
+test('bring_back：参数是合法 JSON Schema，回执只回机器状态', (t) => {
   const regs = new Map()
   const ctx = { tools: { register: (spec) => { regs.set(spec.name, spec); return () => {} } } }
-  registerBringBack(ctx, { root: mkdtempSync(join(tmpdir(), 'fish-keep-reg-')) })
+  const root = mkdtempSync(join(tmpdir(), 'fish-keep-reg-'))
+  t.after(() => rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 }))
+  registerBringBack(ctx, { root })
   const tool = regs.get('bring_back')
   assert.ok(tool, '工具必须注册')
   assert.equal(tool.parameters.type, 'object')

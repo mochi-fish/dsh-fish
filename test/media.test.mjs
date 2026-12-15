@@ -121,8 +121,9 @@ test('sweepMedia：只删过期的，留着新的；空目录不炸', async () =
   }
 })
 
-test('sweepMedia：目录还不存在时返回全零，不抛错', async () => {
+test('sweepMedia：目录还不存在时返回全零，不抛错', async (t) => {
   const root = join(tmpdir(), `dsh-fish-missing-${Date.now()}`)
+  t.after(() => rm(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 }))
   const r = await sweepMedia(root)
   assert.deepEqual(r, { removed: 0, kept: 0 })
 })
