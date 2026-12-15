@@ -65,6 +65,7 @@ test('抽句：两种说法都认，宾语跟着动词走', () => {
   assert.equal(got[0].sentence, '扇子剑刀是我折的')
   assert.equal(claimsIn('我用画笔画了夕阳。')[0].object, '夕阳')
   assert.deepEqual(claimsIn('我替她写了信封。我和你做了风铃。').map(c => c.object), ['信封', '风铃'])
+  assert.deepEqual(claimsIn('我折了纸剑，好看吗？').map(c => c.object), ['纸剑'])
 })
 
 test('不判的写法：否定、假设、转述、意愿、空宾语、看见类', () => {
@@ -130,7 +131,7 @@ test('判定：只有看过 → borrowed；动过手 → backed；都没有 → 
   assert.equal(verdictFor({ object: '' }), 'unbacked')
 })
 
-test('写日记核对当时的落笔标记，翻阅、其他时段和其他场合都不算', () => {
+test('写日记核对当时的落笔标记，翻阅、其他时段和别的作品都不算', () => {
   const now = new Date(2026, 4, 8, 11).getTime()
   const entry = { type: 'meta', text: 'diary:2026-05-07', ts: new Date(2026, 4, 7, 20).getTime() }
   const wrote = (row, text = '我昨晚写了日记就休息了') => classifyClaims({ text, events: [row], now })[0].state
@@ -142,7 +143,9 @@ test('写日记核对当时的落笔标记，翻阅、其他时段和其他场�
   assert.equal(wrote({ ...entry, text: 'watched:日记' }), 'borrowed')
   // 别的作品即使叫《日记》，也不能证明昨晚写过日记。
   assert.equal(classifyClaims({ text: '我昨晚写了日记', works: [{ title: '日记插画' }], now })[0].state, 'unbacked')
-  assert.equal(wrote({ ...entry, text: entry.text + ' possess:1' }), 'unbacked')
+  // 出门、请神时写的日记同样带日记标记，只是后面跟 trip:/possess: 后缀。
+  assert.equal(wrote({ ...entry, text: entry.text + ' trip:session-x@1700000000000' }), 'backed')
+  assert.equal(wrote({ ...entry, text: entry.text + ' possess:1700000000000' }), 'backed')
   assert.equal(wrote(entry, '我昨晚折了日记纸'), 'unbacked')
 })
 
@@ -406,13 +409,14 @@ test('报表：按本地日期筛成长日，后来做的和 90 天以前的都�
     await add(8, at + DAY + 10, 'claim:8 unchecked 查过了')
     await add(9, at + 2 * DAY, 'did:produce:her_diary:ok:her_diary')
     await add(10, at + 3 * DAY, 'diary:2026-12-05')
+    await add(11, at + 4 * DAY, 'diary:2026-12-06 trip:x@1700000000000')
     await writeFile(join(root, 'works.json'), JSON.stringify({
       items: [{ id: 'w1', title: '瓷瓶', createdAt: at + 5, updatedAt: at + 5 }],
     }))
     const text = report(root, '--since', '2026-12-02')
     assert.match(text, /## 2026-12-02\n- borrowed.*瓷瓶.*动过手 0\/2，看过 2\/2/)
     assert.doesNotMatch(text, /面包剑/)
-    assert.match(text, /有产出记录.*天数：2.*2026-12-03、2026-12-05/)
+    assert.match(text, /有产出记录.*天数：3.*2026-12-03、2026-12-05、2026-12-06/)
   })
 })
 
