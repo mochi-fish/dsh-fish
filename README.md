@@ -49,11 +49,12 @@
 </p>
 
 > [!NOTE]
-> **当前版本 1.3.7**（2026-12-15）。启用了 trillion 原文档案时，换房后主动跨房查旧话会优先查上一间。核对“我做过”时，观看回执和失败的制作不再当作完成作品的证据。详见 **[1.3.7 更新说明](https://github.com/mochi-fish/dsh-fish/blob/main/docs/releases/RELEASE-NOTES-1.3.7.md)** 和 **[发布记录](https://github.com/mochi-fish/dsh-fish/blob/main/docs/releases/README.md)**。
+> **当前版本 1.3.8**（2026-12-16）。修正切换日常记忆后端时跳过新经历的问题。升级后发起的迁移可以接上暂停期间写下的记录。详见 **[1.3.8 更新说明](https://github.com/mochi-fish/dsh-fish/blob/main/docs/releases/RELEASE-NOTES-1.3.8.md)** 和 **[发布记录](https://github.com/mochi-fish/dsh-fish/blob/main/docs/releases/README.md)**。
 
 <details>
-<summary>📜 <b>展开近期版本演进记录（1.3.0 – 1.3.6）与历史 CHANGELOG</b></summary>
+<summary>📜 <b>展开近期版本演进记录（1.3.0 – 1.3.7）与历史 CHANGELOG</b></summary>
 
+- **1.3.7**（2026-12-15）换房后主动跨房查旧话时优先查上一间，核对“我做过”时分开观看和制作的证据。详见 [1.3.7 更新说明](https://github.com/mochi-fish/dsh-fish/blob/main/docs/releases/RELEASE-NOTES-1.3.7.md)。
 - **1.3.6**（2026-12-15）优化长会话性能，翻旧话时标出改口和推翻的判断，修正来访时间与写入失败回执。详见 [1.3.6 更新说明](https://github.com/mochi-fish/dsh-fish/blob/main/docs/releases/RELEASE-NOTES-1.3.6.md)。
 - **1.3.5**（2026-12-14）：旧话提醒拆成聊天提旧判断、提还悬着的事、读材料时附一句三路，可分开关；提醒只在开口时摆一次，不在工具返回后补一段。翻旧判断能看来龙去脉，判断和规矩标出还算不算数；梦里的事标明是梦，改过口的判断偶尔摆回桌上再想想；另修了换房计数、首页推荐、首醒工具与长判断预览。详见 **[1.3.5 更新说明](https://github.com/mochi-fish/dsh-fish/blob/main/docs/releases/RELEASE-NOTES-1.3.5.md)**。
 - **1.3.4**（2026-12-13）：适配 DSH 0.3.0，修好新宿主拿掉工具面窄口后的收窄失效；`/say` 可以等更久，桥能标出晚到与攒批，她知道现在几点并能按时区/时钟来；私聊回话不再混进内心草稿；另修了会话列表/用量的增量扫描、备份事务和更新中断恢复。详见 **[1.3.4 更新说明](https://github.com/mochi-fish/dsh-fish/blob/main/docs/releases/RELEASE-NOTES-1.3.4.md)**。
@@ -384,7 +385,7 @@
 lib/        插件本体，249 个模块。入口是 index.js，她看到的那段提示词在 persona.js，
             她唯一的写入口是 capture.js，四条禁令在 rules.js，默认值只在 settings.js，
             契约类型在 types.d.ts；浏览器那半边在 client.js（分片源码在 lib/client/）
-test/       315 个测试文件，node --test 直接跑，全量 4520 条
+test/       315 个测试文件，node --test 直接跑，全量 4521 条
 media/      README 与设置页用到的图
 scripts/    安装迁移与前端拼接脚本（fix-legacy-link.mjs、build-client.mjs）
 tools/      命令行自检（check-install.mjs，零依赖，插件没加载也能跑）

@@ -7,6 +7,12 @@
 - **修正说法的回执不再像被拒绝。** 用 `revise` 换个说法时，回执明确说「新的说法已经记下；旧说法退到背后，只给这句撑腰，不再单独算一条」，不再写容易误读的「不是改口」；判断与记忆方式不变。
 - **翻自己的原文档案不再算作动手证据。** `her_archive` 归为只读工具；旧记录里被误记为动作的复核结果也按只读处理，不再为「我做过」背书。
 
+## 1.3.8 — 2026-12-16
+
+- **切换日常记忆后端时保留暂停期间的新经历。** 迁出从已核验的原生快照之后继续，迁回时保留暂停前的本地位置。重试和从备份恢复都能接上新事件。历史迁移不会自动重算。[#242](https://github.com/mochi-fish/dsh-fish/issues/242)
+
+[1.3.8 更新说明](https://github.com/mochi-fish/dsh-fish/blob/main/docs/releases/RELEASE-NOTES-1.3.8.md)
+
 ## 1.3.7 — 2026-12-15
 
 - **换房后优先查上一间书房。** 启用 `her_archive` 并选用 trillion 时，跨房检索和统计会沿换房记录查上一间，即使它没有本地索引。只取直接上一间，群房的不同编号写法统一排除。[trillion-context #2](https://github.com/mochi-fish/trillion-context/issues/2)

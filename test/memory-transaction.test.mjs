@@ -54,18 +54,19 @@ test('failed target verification retains the native source; retry uses verified 
   } finally { await rm(root, { recursive: true, force: true }) }
 })
 
-test('activation failure retries after source removal without exporting an empty source', async () => {
+for (const recovery of ['retry', 'abandon']) test(`activation failure after source removal: ${recovery} preserves the snapshot and events added while paused`, async () => {
   const root = await mkdtemp(join(tmpdir(), 'fish-transfer-retry-'))
   try {
     const seed = await appendEvent({ type: 'seed', text: 'Beginning' }, { source: 'system' }, root)
     const source = nativeMemoryTransfer(root, seed.id)
+    await appendEvent({ type: 'utterance', text: 'Older, absent from the returning snapshot.' }, { source: 'system' }, root)
     const snapshot = { schema: 'dsh.memory-snapshot', version: 1, ownerId: seed.id, assets: [], extensions: {}, entries: [
       { id: 'mem-returned', entry: { content: 'A brass telescope', title: 'Telescope', status: 'active', context: { channelId: 'owner:desk' } } },
       { id: 'mem-held', entry: { content: 'A brass telescope disputed', status: 'pending_review' } },
       { id: 'mem-secret', entry: { content: 'A brass telescope secret', disclosure: 'never_say' } },
     ] }
     let exists = true, fail = true
-    const target = { ...source, activate: async id => { if (fail) throw new Error('activation unavailable'); await source.activate(id) } }
+    const target = { ...source, activate: async (...args) => { if (fail) throw new Error('activation unavailable'); await source.activate(...args) } }
     const external = { freeze: async () => {}, exportSnapshot: async () => { assert.ok(exists); return snapshot }, backup: source.backup,
       removeSource: async () => { exists = false } }
     const options = { root, from: 'external', to: 'native', source: external, target, pause: async () => {}, commit: async () => {} }
@@ -73,8 +74,16 @@ test('activation failure retries after source removal without exporting an empty
     assert.equal(exists, false)
     await assert.rejects(abandonMemoryTransfer(root), /restore is required/)
     assert.equal((await memoryTransferStatus(root)).phase, 'source-removed')
-    fail = false
-    await transferMemory(options)
+    const late = await appendEvent({ type: 'utterance', text: 'New during the interruption.' }, { source: 'system' }, root)
+    await appendEvent({ type: 'utterance', text: 'Not for the desk.', scene: 'group', speakerId: 'guest' }, { source: 'system' }, root)
+    if (recovery === 'abandon') {
+      await abandonMemoryTransfer(root, { restore: source.restore })
+    } else {
+      fail = false
+      await transferMemory(options)
+    }
+    const { entries } = await source.exportSnapshot()
+    assert.deepEqual(entries.map(row => row.entry.integrationOrigin?.eventId ?? row.id), ['mem-returned', 'mem-held', 'mem-secret', late.id])
     const result = await recallNativePortable(root, seed.id, 'telescope', { channelId: 'owner:desk' })
     assert.match(result.text, /mem-returned/); assert.doesNotMatch(result.text, /mem-held|mem-secret/)
     const desk = { channelId: 'owner:desk' }

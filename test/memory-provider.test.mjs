@@ -66,8 +66,9 @@ test('fish discovers a capability provider, delegates one confirmed connection a
     const seed = await appendEvent({ type: 'seed', text: 'A beginning.' }, { source: 'system' }, root)
     await writeFile(join(root, 'home.json'), JSON.stringify({ sessionId: 'fish-desk' }))
     rememberHerSession('fish-desk', paths(root).herDir)
-    let descriptor, connected = false, projections = 0
-    let snapshot, projected
+    const projections = []
+    let descriptor, during, connected = false
+    let snapshot
     const hash = value => crypto.createHash('sha256').update(JSON.stringify(value)).digest('hex')
     const manifest = { protocol: 'dsh.memory-integration', version: 1, provider: 'example.memory',
       capabilities: MEMORY_CAPABILITIES }
@@ -77,9 +78,13 @@ test('fish discovers a capability provider, delegates one confirmed connection a
         read: async () => ({}), write: async () => ({}), update: async () => ({}), ingest: async () => ({}), consolidate: async () => ({}),
         transfer: { exportSnapshot: () => snapshot, backup: async () => 'provider-backup', freeze: async () => { connected = false },
           stage: async value => { snapshot = value; return { hash: hash(value), count: value.entries.length } },
-          activate: async () => { connected = true; await descriptor.setEnabled(true) }, removeSource: async () => { snapshot = null } },
+          activate: async () => {
+            during = await appendEvent({ type: 'utterance', text: 'Recorded during the handover.', sessionId: 'fish-desk' }, { source: 'system' }, root)
+            connected = true
+            await descriptor.setEnabled(true)
+          }, removeSource: async () => { snapshot = null } },
         async setConnection({ enabled, confirmed }) { if (enabled && !confirmed) throw new Error('confirmation required'); await descriptor.setEnabled(enabled); connected = enabled },
-        async project(row) { projected = row; projections++; return { id: 'mem-example', status: 'active' } },
+        async project(row) { projections.push(row); return { id: 'mem-example', status: 'active' } },
         async recall() { return { files: [{ name: 'mem-example', entry: { title: 'Brass telescope', content: 'Stored in the cabinet.' } }] } },
         dispose() { connected = false } }
     } }
@@ -89,14 +94,15 @@ test('fish discovers a capability provider, delegates one confirmed connection a
     assert.equal(memoryProviderStatus(root).connected, false)
     assert.equal(descriptor.ownerId, seed.id)
     await assert.rejects(setMemoryProvider(root, { backend: 'example.memory' }), /confirmation/)
+    await appendEvent({ type: 'utterance', text: 'Already in the snapshot.', sessionId: 'fish-desk' }, { source: 'system' }, root)
     await setMemoryProvider(root, { backend: 'example.memory', confirmed: true })
     assert.equal((await loadConfig(root)).config.memory.backend, 'example.memory')
     const event = await appendEvent({ type: 'utterance', text: 'The brass telescope is in the cabinet.', sessionId: 'fish-desk' }, { source: 'system' }, root)
     const recalled = await recallMemory(root, { query: 'telescope' }, { agent: { session: { header: { id: 'fish-desk' } } } })
     assert.equal(recalled.found, true)
     assert.match(recalled.text, /mem-example/)
-    assert.ok(projections >= 1)
-    assert.deepEqual(projected, { sessionId: 'fish-desk', context: { channelId: 'owner:desk' }, eventId: event.id,
+    assert.deepEqual(projections.map(row => row.eventId), [during.id, event.id])
+    assert.deepEqual(projections.at(-1), { sessionId: 'fish-desk', context: { channelId: 'owner:desk' }, eventId: event.id,
       refs: [], kind: 'utterance', occurredAt: event.ts, text: event.text, title: `utterance ${event.text}`,
       source: 'inferred', speakerId: null })
     assert.equal((await readEvents(root)).events.find(row => row.id === event.id).id, event.id)
