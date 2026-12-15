@@ -1,3 +1,19 @@
+## 1.3.6 — 2026-12-15
+
+- **长时间养着不再越跑越卡。** `derive` 的大句相似度在派生窗口里按 FIFO 复用语料 bigram、按排序后的整型 gram 数组比较；兴趣聚簇按窗口 memo，不再每分钟整份重聚；`soulCard` 不再用精确到毫秒的时间戳绕缓存；`derivecache` 数据目录已不在时不再为缓存重建目录；只查当前这一阵的判断不再因毫秒时间戳反复全量重算。
+- **反复提起的判断只按真正相关的小句核对。** `derive.js` 的 mentions 改为按 clause parts 建索引，只把同一小句里的重复判断算作命中；6d87200/061d3ed 补了相似度缓存、聚簇缓存与按小句建索引的回归测试。
+- **`her_recall` 旧话行内标状态。** 8e1cdfa：被改口或推翻的旧句在这一行直接标「已改口」/「已被推翻」，简略档与按编号直取也一样；只是再确认（confirmed）不标，改过多次按最后一次算，测试 mem / recall-id-meta 新增覆盖。
+- **审计信任修复（f045b1d）。** `turns` 的 `classifyMessage` 不再把 `inHerHome` 的裸 `kind:'user'` 当人（只认 bridgeDir 或带 rpcId/桥标记）；seen 记录带 `occurredAt`/`recordedAt`，`absence.lastSeenAt` 与 `proactive.idleHoursOf` 按事件发生时间算，长会话里处理晚了不再从处理时刻重新计时；scheduler 记录基线事件 id/时间/类型。
+- **写一半不再悄悄报成功。** `capture` 的 growth_commit 写入 seen/selfdoc 失败时回执带 `warnings` 并在日志留「还有一样没跟着写下来，下次打开会再补」；`say` 收集 warnings 注明各项失败。真正删除或覆盖档案前，`archive-restore` 的 dryRun 返回 willRemove/willWrite，reset 跨盘删除前先返回将删除文件清单（最多 200 条，超出标 truncated）并留日志；旧账本仍按原来的时间与字段读。
+- **没选过称呼的说话人标签改「对方」（#252，5085cc3）。** `archiveOwnerLabel(cfg)` 兜底由「主人」改为「对方」，本地档案、远端展开（renderRemoteArchive）和来信信封统一用中性标签，明确选过其他称呼时照旧；只改读取标签，原话、旧档案和成长记录不动。
+- **同一轮里身份文档不重发（#251，cc627aa）。** `lib/identity.js` 在 `type==='user/message'` 且 `assembleAtTurnStart.has(sid)` 时直接返回开轮快照，保持到 turn/end，避免 growth_commit 写入后下一步重发身份段。
+- **DSH 兼容范围放宽到 `>=0.2.0-rc.1 <0.4.0`（030ade6）。** `package.json` 的 engines.dsh 与 dsh.compatibility.dsh、`lib/hostver.js`、README 与排查/适配文档同步；覆盖 0.3.x（含 0.3.1）与 0.4.0 预发布，0.4.0 正式版仍拒绝，逐版 `dshReleases` 验证状态保持 `unknown`。
+- **CI 增加 npm Trusted Publishing（367f35e）。** 新增 `.github/workflows/publish.yml`：`v*` tag 触发，校验 tag 与 package.json 版本一致后走 OIDC + provenance 发布到 npm，不需要 npm token secret。
+- **测试临时目录收尾。** `6a24725`/`04fa6aa`/`41fdbbf`（#257，@Tkingxiao）清理 34 个测试文件各自的临时目录，保留断言与大索引，全新 TEMP 下全量 4514 条通过且残留 0。
+- **内置说明书扩到 99 条。** `lib/wiki.js` 从 94 条补到 99 条（9 章），新增旧话提醒、她知道现在几点、旧判断对账、约定与留话的后来、日常记忆换后端五个主题，并补 1.3.2–1.3.6 的规则、工具 `her_scene`/`her_person` 两件。
+
+测试基线 **4514 条（315 个测试文件）**；`node --test` 全绿，`doc-check`、`pack-check`、`build-client --check`、`build-map-html --check`、`tsc --noEmit` 全过。
+
 ## 1.3.5 — 2026-12-14
 
 - **规矩说明补上「场合怎么写」（issue #239）。** growth_commit 的 topic 说明讲清：只在某类场合算的条件写进句子前半句（「收尾的时候，…」）；讲场合、要判断、没法照着抄的，不必占「规矩」6 个名额，另起一个 topic 当普通判断。纯说明改动：不迁移已立规矩，6 条上限、revise 换法与渲染顺序不变。
