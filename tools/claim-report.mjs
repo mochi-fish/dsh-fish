@@ -24,7 +24,9 @@ import { join } from 'node:path'
 
 import { readEvents } from '../lib/store.js'
 import { readWorks } from '../lib/works.js'
-import { evidenceOf, scoreOf } from '../lib/didclaim.js'
+import { claimWindow, evidenceOf, scoreOf } from '../lib/didclaim.js'
+import { dateKey } from '../lib/settings.js'
+import { tsMs } from '../lib/schema.js'
 
 function argOf(name, fallback = '') {
   const i = process.argv.indexOf(name)
@@ -38,65 +40,68 @@ const { events } = await readEvents(root).catch((err) => {
   console.error(`读不了 ${root}：${err?.message ?? err}`)
   process.exit(2)
 })
-const works = await readWorks(root).catch(() => ({ items: [] }))
+const works = await readWorks(root, { readOnly: true })
+const byId = new Map(events.map((e) => [e.id, e]))
+const localDate = (at) => at ? dateKey(new Date(at)) : ''
 
-const all = Array.isArray(events) ? events : []
-const claims = all.filter((e) => e?.type === 'meta' && String(e.text ?? '').startsWith('claim:'))
-const byId = new Map(all.map((e) => [String(e?.id ?? ''), e]))
-const evidence = evidenceOf({ events: all, works })
-const didCorpus = evidence.did.join('\n')
-const readCorpus = evidence.read.join('\n')
-
-/** `claim:<日> <state> <verb> <object>` */
-function parse(text) {
-  const parts = String(text ?? '').split(' ')
-  return { day: parts[0]?.slice(6) ?? '', state: parts[1] ?? '', verb: parts[2] ?? '', object: parts.slice(3).join(' ') }
-}
+// 线上传进来的是成长第几天。日期键格式的旧记录保留原日期。
+const claims = events.flatMap((e, index) => {
+  if (e.type !== 'meta' || !String(e.text ?? '').startsWith('claim:')) return []
+  const [key, state, verb, ...rest] = e.text.split(' ')
+  const at = tsMs(e)
+  const day = /^claim:\d+$/.test(key) ? localDate(at) : key.slice(6)
+  return [{ day, state, verb, object: rest.join(' '), at, index, refs: e.refs }]
+})
 
 const pad = (s, n) => String(s).padEnd(n, ' ')
-const shown = since ? claims.filter((c) => parse(c.text).day >= since) : claims
+const shown = since ? claims.filter((c) => c.day >= since) : claims
 
 console.log(`数据目录：${root}`)
 console.log(`账上共 ${claims.length} 条 claim${since ? `（本报表只列 ${since} 起的 ${shown.length} 条）` : ''}`)
+console.log('下列分数只参考这句话记账前的记录。作品只用那时已有且此后未改的版本，旧版本可能缺失。')
 console.log('')
 
 let lastDay = ''
 for (const c of shown) {
-  const { day, state, verb, object } = parse(c.text)
+  const { day, state, verb, object, at, index } = c
   if (day !== lastDay) {
     console.log(`## ${day}`)
     lastDay = day
   }
-  // 依据：这句话在「动过手」和「看过读过」两摞里各落了多少字。
-  // unchecked 记的是一句结论（「查过了」），没有对象可比，那对数字对它恒为 0/0
-  // ——照印出来像是「什么都没对上」，可它本来就不在这一摞里。
-  const did = object ? scoreOf(object, didCorpus) : null
-  const read = object ? scoreOf(object, readCorpus) : null
+  let scores = ''
+  if (object && at) {
+    const evidence = evidenceOf({
+      events: claimWindow(events.slice(0, index), at),
+      works: works.items.filter((w) => w.updatedAt > 0 && w.updatedAt <= at),
+    })
+    const did = scoreOf(object, evidence.did.join('\n'))
+    const read = scoreOf(object, evidence.read.join('\n'))
+    scores = `　｜动过手 ${did.hits}/${did.total}，看过 ${read.hits}/${read.total}`
+  }
   const refs = (c.refs ?? [])
     .map((id) => byId.get(String(id)))
     .filter(Boolean)
     .map((e) => String(e.text ?? '').replace(/\s+/g, ' ').slice(0, 80))
   console.log(
     `- ${pad(state, 10)}${verb}${object ? ` ${object}` : ''}` +
-      (did && read ? `　｜动过手 ${did.hits}/${did.total}，看过 ${read.hits}/${read.total}` : '') +
-      (c.ts ? `　｜${String(c.ts).slice(0, 16).replace('T', ' ')}` : ''),
+      scores + (at ? `　｜${localDate(at)} ${new Date(at).toTimeString().slice(0, 5)}` : ''),
   )
   for (const r of refs) console.log(`    原话：${r}`)
 }
 if (!shown.length) console.log('（这段没有记下的条目）')
 
-const count = (s) => shown.filter((c) => parse(c.text).state === s).length
+const count = (s) => shown.filter((c) => c.state === s).length
 console.log('')
 console.log('## 计数')
 console.log(`- unchecked（说查过了，那一轮一次工具都没调）：${count('unchecked')}　← 不是误报样本，是对不上的现场`)
 console.log(`- borrowed（只有看过记录）：${count('borrowed')}　← 误报的主要来源`)
 console.log(`- unbacked（账上都没对上）：${count('unbacked')}　← 可能是漏证，也可能是真没做过`)
-console.log(`- disputed（她自己把话收回去）：${count('disputed')}　← 这是最干净的误报样本`)
+console.log(`- disputed（她自己把话收回去）：${count('disputed')}　← 还需核对原话才能判断是否误报`)
 // 阿留 m01089 要的那两串数（2026-12-05）：只给裸数，不配比例、不配时间差。
 // 为什么算不出比例：账上没有「她是在哪一句提点之后改口的」这条因果——disputed 只有日期，
 // 没有「因为看见了哪条账才收回去」。硬配一个时间差就是编。
-const uncheckedDays = new Set(shown.filter((c) => parse(c.text).state === 'unchecked').map((c) => parse(c.text).day))
-const flipped = shown.filter((c) => parse(c.text).state === 'disputed' && uncheckedDays.has(parse(c.text).day))
+const uncheckedDays = new Set(shown.filter((c) => c.state === 'unchecked').map((c) => c.day))
+const flipped = shown.filter((c) => c.state === 'disputed' && uncheckedDays.has(c.day))
 console.log('')
 console.log('## 两个裸数')
 console.log(`- 说了「查过了」可那一轮一次工具都没调：${count('unchecked')} 条`)
@@ -107,11 +112,11 @@ console.log('读法：borrowed 高而工作台里确有成品，说明取证还�
 console.log('unchecked 不参与这两条读法——它算的是「空口说查过了」，跟有没有成品无关。')
 console.log('漏报没法从这条账里直接算——她没说的那部分不在账上。一个粗量级：')
 const doneDays = new Set(
-  all
-    .filter((e) => /^did:produce:[^:]+:ok:/.test(String(e.text ?? '')))
-    .map((e) => String(e.ts ?? '').slice(0, 10))
-    .filter(Boolean),
+  events
+    .filter((e) => e.type === 'meta' && /^did:produce:[^:]+:ok:/.test(String(e.text ?? '')))
+    .map((e) => localDate(tsMs(e)))
+    .filter((d) => d && d >= since),
 )
-const claimDays = new Set(shown.map((c) => parse(c.text).day))
+const claimDays = new Set(shown.filter((c) => c.state === 'borrowed' || c.state === 'unbacked').map((c) => c.day))
 const silent = [...doneDays].filter((d) => !claimDays.has(d)).sort()
 console.log(`有产出记录、但那一天一条「我做过」都没记的天数：${silent.length}${silent.length ? `（${silent.slice(-5).join('、')}…）` : ''}`)

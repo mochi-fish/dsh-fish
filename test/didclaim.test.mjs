@@ -15,7 +15,9 @@
  */
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { mkdtemp, rm } from 'node:fs/promises'
+import { mkdtemp, readdir, rm, writeFile } from 'node:fs/promises'
+import { execFileSync } from 'node:child_process'
+import { fileURLToPath } from 'node:url'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
@@ -334,5 +336,54 @@ test('两本账各算各的额度：unchecked 不占「我做过 X」的两条',
     const r = await observeClaims({ root, text: '我捏了个泥人。搜过了。', day, now: NOW + 1000, tools: 0 })
     assert.equal(r.wrote, 0, 'did 额度已满')
     assert.equal(r.unchecked, 1, 'unchecked 不被它挤掉')
+  })
+})
+
+test('观察：工具回执和动手记录一起出现，读过、翻账和失败都不能替作品背书', () => {
+  const events = [
+    'use:bili_watch ok 红蝶折扇',
+    'did:consume:bili_watch:ok:红蝶折扇',
+    'use:her_recall ok 陶罐',
+    'use:her_make fail 木船',
+    'use:her_make ok 灯笼',
+  ].map((text) => ({ type: 'meta', text }))
+  const ev = evidenceOf({ events })
+  const verdict = (object) => verdictFor({ object }, ev)
+  assert.equal(verdict('红蝶折扇'), 'borrowed')
+  assert.equal(verdict('陶罐'), 'unbacked')
+  assert.equal(verdict('木船'), 'unbacked')
+  assert.equal(verdict('灯笼'), 'backed')
+})
+
+const report = (root, ...args) => execFileSync(process.execPath, [
+  fileURLToPath(new URL('../tools/claim-report.mjs', import.meta.url)), '--root', root, ...args,
+], { encoding: 'utf8' })
+
+test('报表：按本地日期筛成长日，后来做的和 90 天以前的都不作当时的证据', async () => {
+  await withRoot(async (root) => {
+    const add = (day, now, text) => appendEvent({ type: 'meta', text }, { day, source: 'system', now }, root)
+    const at = new Date(2026, 11, 2, 0, 10).getTime()
+    await add(1, at - 92 * DAY, 'did:produce:her_make:ok:瓷瓶')
+    await add(6, at - DAY, 'claim:6 unbacked 折 面包剑')
+    await add(7, at - 10, 'watched:瓷瓶教程')
+    await add(7, at, 'claim:7 borrowed 做 瓷瓶')
+    await add(7, at + 10, 'did:produce:her_make:ok:瓷瓶')
+    await add(8, at + DAY, 'did:produce:her_make:ok:扇子')
+    await add(8, at + DAY + 10, 'claim:8 unchecked 查过了')
+    await writeFile(join(root, 'works.json'), JSON.stringify({
+      items: [{ id: 'w1', title: '瓷瓶', createdAt: at + 5, updatedAt: at + 5 }],
+    }))
+    const text = report(root, '--since', '2026-12-02')
+    assert.match(text, /## 2026-12-02\n- borrowed.*瓷瓶.*动过手 0\/2，看过 2\/2/)
+    assert.doesNotMatch(text, /面包剑/)
+    assert.match(text, /有产出记录.*天数：1.*2026-12-03/)
+  })
+})
+
+test('只读报表：作品表损坏也留在原位', async () => {
+  await withRoot(async (root) => {
+    await writeFile(join(root, 'works.json'), '{')
+    report(root)
+    assert.deepEqual(await readdir(root), ['works.json'])
   })
 })

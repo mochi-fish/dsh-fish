@@ -120,3 +120,11 @@ test('回忆：认识的那几类照旧不报错', async () => {
     }
   })
 })
+
+test('回忆：线上写入的成长日有单位', async () => {
+  await withRoot(async (root) => {
+    await appendEvent({ type: 'meta', text: 'claim:42 unchecked 查过了' }, { day: 42, source: 'system' }, root)
+    const hit = await recallTool(root).execute({ kind: 'claim', query: '查过了' })
+    assert.match(hit.text, /第\s*42\s*天说过「查过了」/)
+  })
+})
