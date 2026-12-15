@@ -105,6 +105,7 @@ test('her_archive 在 provider=trillion 时走远端，按「你」降级并展�
             expandable: true,
           }],
           perConversation: [{ conversationId: 's1', undated: 0, state: 'ready' }],
+          truncated: true,
           hasMore: false,
           indexVersion: 'i1',
           indexState: 'ready',
@@ -140,6 +141,8 @@ test('her_archive 在 provider=trillion 时走远端，按「你」降级并展�
       const hit = await defs[0].execute({ query: '安灵雨', sessionId: 'session-s1', speaker: '你', includeUndated: true, limit: 3 }, exec)
       assert.equal(hit.ok, true, hit.text)
       assert.equal(hit.total, 1)
+      assert.match(hit.text, /只返回了部分结果/)
+      assert.doesNotMatch(hit.text, /8 间/)
       assert.match(hit.text, /安灵雨来过/)
       assert.match(hit.text, /她：嗯/)
       assert.match(hit.text, /对方：安灵雨来过/)
@@ -434,6 +437,43 @@ test('trillion 跨房候选：当前房排最前，群房默认排除，最多 8
     assert.equal(r.ids.length, 8)
     assert.equal(r.ids[0], 'home')
     assert.equal(r.ids.includes('g'), false)
+  } finally {
+    await fsp.rm(root, { recursive: true, force: true })
+  }
+})
+
+test('trillion 跨房会查刚换下来的书房，只跟当前房直接相连的一间', async () => {
+  const root = await fsp.mkdtemp(join(os.tmpdir(), 'trillion-previous-'))
+  try {
+    const home = {
+      sessionId: 'session-new',
+      pressureRoomLinks: { 'session-new': 'session-old', 'session-old': 'session-earlier', unrelated: 'other' },
+    }
+    await writeAtomic(join(root, 'home.json'), JSON.stringify(home))
+    const list = Array.from({ length: 8 }, (_, i) => ({
+      key: `ch-${i}`, scene: 'desk', sessionId: `s${i}`, lastAt: `2026-12-0${i + 1}T10:00:00Z`,
+    }))
+    await writeAtomic(join(root, 'channels.json'), JSON.stringify({ list }))
+    const picked = await remoteConversationIds(root, null, {})
+    assert.deepEqual(picked.ids, ['new', 'old', 's7', 's6', 's5', 's4', 's3', 's2'])
+    assert.equal(picked.capped, true)
+    assert.deepEqual((await remoteConversationIds(root, 's1', {})).ids, ['s1'])
+  } finally {
+    await fsp.rm(root, { recursive: true, force: true })
+  }
+})
+
+test('trillion 上一间被标过群房时，更新的书房条目也不能让它混入候选', async () => {
+  const root = await fsp.mkdtemp(join(os.tmpdir(), 'trillion-previous-group-'))
+  try {
+    await writeAtomic(join(root, 'home.json'), JSON.stringify({ sessionId: 'new', pressureRoomLinks: { new: 'session-old' } }))
+    const list = [
+      { key: 'desk', scene: 'desk', sessionId: 'old', lastAt: '2026-12-08T10:00:00Z' },
+      { key: 'group', scene: 'group', sessionId: 'session-old', lastAt: '2026-12-07T10:00:00Z' },
+    ]
+    await writeAtomic(join(root, 'channels.json'), JSON.stringify({ list }))
+    assert.deepEqual((await remoteConversationIds(root, null, {})).ids, ['new'])
+    assert.deepEqual((await remoteConversationIds(root, null, { archive: { includeGroup: true } })).ids, ['new', 'old'])
   } finally {
     await fsp.rm(root, { recursive: true, force: true })
   }
