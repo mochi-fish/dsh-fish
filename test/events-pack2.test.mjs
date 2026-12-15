@@ -168,6 +168,20 @@ test('扩充包 · 端到端：兴趣攒够两条相似的话后，interest_angl
   assert.match(r.prompt, /总回到/)
 })
 
+test('hold_question 又抽到时，不能把上次抽卡当成她留过问题的证据', () => {
+  const m = model({ day: 26, stage: 3, lastSeenAt: Date.now(), beliefCount: 1 })
+  const events = [
+    ...fireAllExcept(['hold_question']),
+    { type: 'meta', text: 'fired:hold_question', ts: at(23) },
+  ]
+  const r = pick(m, normalizeConfig({}), today(), events)
+  assert.equal(r?.template?.id, 'hold_question')
+  assert.equal(r.occurrences, 1)
+  assert.doesNotMatch(r.prompt, /憋了几天|上次你的说法|要么说清为什么没变/)
+  assert.match(r.prompt, /如果.*想问/)
+  assert.match(r.prompt, /没有.*空着/)
+})
+
 test('扩充包 · 端到端：问过没答案的问题，question_follow 能选中', () => {
   const cfg = normalizeConfig({})
   const m = model({ day: 17, stage: 3, beliefCount: 1 })
