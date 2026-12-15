@@ -249,13 +249,19 @@ test('她自己把话收回去：同一件补一条 disputed，只认说得出�
   await withRoot(async (root) => {
     await seedRead(root, '红蝶折扇')
     await observeClaims({ root, text: '扇子剑刀是我折的', day: '2026-12-01', now: NOW })
-    const r = await observeClaims({ root, text: '那个扇子剑刀我没折过。', day: '2026-12-02', now: NOW + DAY })
+    const said = await appendEvent(
+      { type: 'utterance', text: '你问我折过扇子剑刀吗？那个扇子剑刀我没折过。', flags: ['uncommitted'] },
+      { day: '2026-12-02', source: 'system', now: NOW + DAY },
+      root,
+    )
+    const r = await observeClaims({ root, text: said.text, refs: [said.id], day: '2026-12-02', now: NOW + DAY })
     assert.equal(r.disputed, 1)
     const lines = (await readEvents(root)).events.filter((e) => e.type === 'meta' && String(e.text).startsWith('claim:'))
     assert.ok(
       lines.some((e) => e.text === 'claim:2026-12-02 disputed 折 扇子剑刀'),
       '收回去的那条按同一件记下来，以后算误报样本',
     )
+    assert.match(report(root), /原话：那个扇子剑刀我没折过/)
     // 同一件收过一次就够了；「那个我没做过」这种说不出名字的不认。
     assert.equal((await observeClaims({ root, text: '扇子剑刀我没折过。', day: '2026-12-03', now: NOW + 2 * DAY })).disputed, 0)
     assert.equal((await observeClaims({ root, text: '那个我没做过。', day: '2026-12-03', now: NOW + 2 * DAY })).disputed, 0)
@@ -314,7 +320,7 @@ test('判据：否 / 问 / 过去 / 转述 / 假设 / 带坐标 / 主语是他�
 test('落盘：tools 0 才写一条 meta，带 refs，原话不动', async () => {
   await withRoot(async (root) => {
     const said = await appendEvent(
-      { type: 'utterance', text: '查过了，三个文件都没问题。', flags: ['uncommitted'] },
+      { type: 'utterance', text: '这一段是前情。'.repeat(20) + '查过了，三个文件都没问题。', flags: ['uncommitted'] },
       { day: '2026-12-01', source: 'system' },
       root,
     )
@@ -325,6 +331,12 @@ test('落盘：tools 0 才写一条 meta，带 refs，原话不动', async () =>
     assert.equal(line.length, 1)
     assert.equal(line[0].text, 'claim:2026-12-01 unchecked 查过了')
     assert.deepEqual(line[0].refs, [said.id])
+    // 老记录可能错指同轮另一段，不能把那一段的开头显示成原话。
+    await appendEvent({ type: 'meta', text: 'claim:1 unbacked 折 纸鹤', refs: [said.id] }, { day: 1, source: 'system' }, root)
+    const printed = report(root)
+    assert.match(printed, /原话：查过了，三个文件都没问题/)
+    assert.match(printed, /原话：（引用中未能定位原句）/)
+    assert.doesNotMatch(printed, /这一段是前情/)
     assert.equal(events.filter((e) => e.type === 'utterance').length, 1, '她的话一条不多一条不少')
   })
 })

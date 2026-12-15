@@ -2579,8 +2579,8 @@ test('真的超过一条事件的上限时才切开，每段都不超（issue #9
     const off = registerTurns(ctx, { root, log: () => {} })
     try {
       const para = (n) => `${n}、`.repeat(300) // 每段 600 字
-      const first = [para(1), para(2)].join('\n\n')
-      const second = [para(3), para(4)].join('\n\n')
+      const first = [para(1), '我折了一把纸剑。', para(2)].join('\n\n')
+      const second = [para(3), '我刻了一枚印章。', para(4)].join('\n\n')
       const said = [first, second].join('\n\n')
       assert.ok(said.length > TURN_TEXT_MAX)
       ctx.emit('session/event', session(), humanMsg('说长一点'))
@@ -2599,6 +2599,12 @@ test('真的超过一条事件的上限时才切开，每段都不超（issue #9
       assert.ok(rows.length > 1, '一条事件装不下，才切成几条')
       for (const r of rows) assert.ok(String(r.text).length <= TURN_TEXT_MAX, '每条都不超过上限')
       assert.equal(rows.map((r) => r.text).join('\n\n'), said, '切开之后拼回去还是原来那段')
+      const claims = events.filter((e) => e.type === 'meta' && e.text.startsWith('claim:'))
+      assert.equal(claims.length, 2)
+      for (const c of claims) {
+        const object = c.text.split(' ').at(-1)
+        assert.deepEqual(c.refs, rows.filter((r) => r.text.includes(object)).map((r) => r.id), object)
+      }
     } finally {
       off()
     }

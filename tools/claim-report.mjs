@@ -24,7 +24,7 @@ import { join } from 'node:path'
 
 import { readEvents } from '../lib/store.js'
 import { readWorks } from '../lib/works.js'
-import { claimWindow, evidenceOf, scoreOf } from '../lib/didclaim.js'
+import { claimSentence, claimWindow, evidenceOf, scoreOf } from '../lib/didclaim.js'
 import { dateKey } from '../lib/settings.js'
 import { tsMs } from '../lib/schema.js'
 
@@ -81,7 +81,13 @@ for (const c of shown) {
   const refs = (c.refs ?? [])
     .map((id) => byId.get(String(id)))
     .filter(Boolean)
-    .map((e) => String(e.text ?? '').replace(/\s+/g, ' ').slice(0, 80))
+    .map((e) => {
+      // 旧引用可能落在同轮另一段。找不到原句时不拿段首充当原话。
+      const sentence = claimSentence(String(e.text ?? ''), state, verb, object)
+      if (!sentence) return '（引用中未能定位原句）'
+      const start = Math.max(0, sentence.indexOf(object || verb) - 32)
+      return (start ? '…' : '') + sentence.slice(start, start + 80) + (sentence.length > start + 80 ? '…' : '')
+    })
   console.log(
     `- ${pad(state, 10)}${verb}${object ? ` ${object}` : ''}` +
       scores + (at ? `　｜${localDate(at)} ${new Date(at).toTimeString().slice(0, 5)}` : ''),
