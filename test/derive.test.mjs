@@ -636,6 +636,43 @@ test('consistency / novelty 在数据不足时给安全默认值', () => {
   assert.equal(similarity('', 'x'), 0)
 })
 
+test('similarity 与二元组计数 Dice 口径逐项一致（整数归并实现回归）', () => {
+  const oldBigrams = (s) => {
+    const m = new Map()
+    for (let i = 0; i < s.length - 1; i++) {
+      const g = s.slice(i, i + 2)
+      m.set(g, (m.get(g) || 0) + 1)
+    }
+    return m
+  }
+  const oldDice = (ga, gb) => {
+    let inter = 0, total = 0
+    for (const [g, c] of ga) {
+      total += c
+      const d = gb.get(g)
+      if (d) inter += Math.min(c, d)
+    }
+    for (const [, c] of gb) total += c
+    return total === 0 ? 0 : (2 * inter) / total
+  }
+  const ref = (a, b) => {
+    const A = String(a ?? ''), B = String(b ?? '')
+    if (A === B) return 1
+    if (!A || !B) return 0
+    return oldDice(oldBigrams(A), oldBigrams(B))
+  }
+  const samples = [
+    '', 'a', 'ab', 'abc', 'aaa', 'aaaa', '你好世界', '你好，世界',
+    '今天下了很大的雨。', '今天下了很大的一场雨。', 'I cannot — wait; really?',
+    '她把自己一处具体的错认下来', '她把自己一处的错认下来',
+  ]
+  for (const a of samples) {
+    for (const b of samples) {
+      assert.equal(similarity(a, b), ref(a, b), `a=${JSON.stringify(a)} b=${JSON.stringify(b)}`)
+    }
+  }
+})
+
 test('一致性 / 可预测性不每次重算：同样的句子直接给上次的答案（issue #184 第四条）', () => {
   resetDeriveCache()
   const evs = [
@@ -663,6 +700,15 @@ test('一致性 / 可预测性不每次重算：同样的句子直接给上次�
   const n2 = novelty([...evs], T0 + 2 * DAY_MS)
   assert.equal(n1, n2, 'novelty 同一天同样的句子也要复用')
   assert.notEqual(novelty(evs, T0 + 9 * DAY_MS), n1, '跨天了要重算（窗口按天切）')
+})
+
+test('派生记忆覆盖常见参数组合，不让后一次调用把前面的都挤掉', (t) => {
+  resetDeriveCache()
+  t.after(resetDeriveCache)
+  const events = [ev('ev_m1', 'utterance', 1, '今天下了很大的雨。', { stage: 1 })]
+  const first = deriveSelf(events, { growthDays: 7 })
+  for (let days = 8; days <= 26; days++) deriveSelf(events, { growthDays: days })
+  assert.equal(deriveSelf(events, { growthDays: 7 }), first, '第 1 份仍应在 32 个槽里')
 })
 
 test('events 乱序传入也能算对（按 id 时间排序）', () => {

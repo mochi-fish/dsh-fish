@@ -119,6 +119,29 @@ test('selfmod 只挡 utterance：拒绝里反复说到的还算', () => {
   assert.equal(interestOf([refused(1), refused(2)], NOW).length, 1)
 })
 
+test('聚簇缓存不复用旧权重：句子没变时换 now 仍按新时间重算', () => {
+  const events = [said('我在想那只猫到底去过哪里', 3), said('我在想那只猫到底去过哪里', 1)]
+  const a = interestOf(events, NOW)
+  const later = NOW + 30 * DAY
+  const b = interestOf(events.map((e) => ({ ...e })), later)
+  assert.equal(a[0].hits, 2)
+  assert.equal(b[0].hits, 2)
+  const ageDays = (later - events[1].ts) / DAY
+  assert.equal(b[0].weight, 2 * Math.pow(2, -ageDays / 14), '时间过去后分量按新的 now 重算')
+  assert.ok(b[0].weight < a[0].weight, '半衰后分量应当下降')
+})
+
+test('聚簇缓存感知句子变化：新增一句会重新聚簇，调用方改返回值不污染缓存', () => {
+  const base = [said('我在想那只猫到底去过哪里', 3), said('我在想那只猫到底去过哪里', 1)]
+  const first = interestOf(base, NOW)
+  assert.equal(first[0].hits, 2)
+  first[0].hits = 99
+  assert.equal(interestOf(base, NOW)[0].hits, 2, '返回的对象是每次新造的，改它不该污染缓存')
+
+  const grown = [...base, said('那只猫到底去过哪里呢', 0)]
+  assert.equal(interestOf(grown, NOW)[0].hits, 3, '新增句子必须重新聚簇')
+})
+
 // 兴趣门（2026-11-17，用户 m04366）：同一件事反复出现、七天没因它起过、
 // 劲儿到 0.9 才允许为它单独起一轮。
 const gateOn = { proactive: { interestGate: true } }
