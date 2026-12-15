@@ -107,6 +107,30 @@ test('providerInfo 返回 id/label/available/reason 与选择状态', async () =
   }
 })
 
+test('旧会话导入只按能配对的回执记结果，工具正常返回不等于作品保存成功', { skip: ZSTD_SKIP }, async () => {
+  const root = await tempRoot()
+  try {
+    await writeConfig(root, { archive: { enabled: true, provider: PROVIDER_NATIVE } })
+    const file = join(root, 'actions.zstd')
+    const call = (callId, action = 'save') => ({ type: 'tool/call', data: { callId, name: 'her_make', arguments: JSON.stringify({ action }) } })
+    const events = [
+      { type: 'turn/start' },
+      { type: 'assistant/message', data: { message: { content: [{ type: 'text', text: '木雕收在哪里' }] } } },
+      call('a'), call('b'), call('c'), call('list', 'list'),
+      { type: 'tool/result', data: { message: { toolCallId: 'b', isError: true } } },
+      { type: 'tool/result', data: { message: { toolCallId: 'a', isError: false } } },
+      { type: 'turn/end', seq: 8 },
+    ]
+    await fsp.writeFile(file, zstdCompressSync(Buffer.from(events.map(e => JSON.stringify(e)).join('\n') + '\n')))
+    const imported = await importSession(root, 'sess-actions', { file })
+    assert.equal(imported.imported, 1)
+    const found = await searchFrames(root, { query: '木雕' })
+    assert.deepEqual(found.rows[0].tools.map(t => t.ok), [null, false, null])
+  } finally {
+    await fsp.rm(root, { recursive: true, force: true })
+  }
+})
+
 test('导入保留旧会话里的 scene/speaker/identity', { skip: ZSTD_SKIP }, async () => {
   const root = await tempRoot()
   try {

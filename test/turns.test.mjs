@@ -29,6 +29,7 @@ import {
   TURN_TEXT_MAX,
 } from '../lib/turns.js'
 import { homeStatus } from '../lib/home.js'
+import { renderArchive, searchFrames } from '../lib/archive.js'
 import { appendEvent, readEvents, writeAtomic, paths, mutateJson } from '../lib/store.js'
 import { recentExchanges } from '../lib/talkmem.js'
 import { saveChannel } from '../lib/channels.js'
@@ -839,6 +840,38 @@ test('她撤称呼 → 结账时落一条 owner-name-clear', async () => {
       off()
     }
   } finally {
+    await rm(root, { recursive: true, force: true, maxRetries: 20, retryDelay: 50 })
+  }
+})
+
+test('原文档案按调用编号核对行动，保留顺序，失败和没有回执都不记成做成', async () => {
+  const root = await tmpRoot()
+  const { ctx } = fakeCtx()
+  const off = registerTurns(ctx, { root })
+  try {
+    await writeCfg(root, { archive: { enabled: true, provider: 'native' } })
+    const call = (id, action = 'save') => ({ type: 'tool-call', name: 'her_make', id, arguments: JSON.stringify({ action }) })
+    const receipt = (toolCallId, isError = false) => ({ type: 'tool/result', data: { message: { toolCallId, isError } } })
+    const entries = [
+      { type: 'turn/start' }, humanMsg('请收好木雕'),
+      herMsg([call('empty'), call('saved'), call('list', 'list')]),
+      receipt('saved'), receipt('empty'), receipt('list'),
+      herMsg([call('error'), call('missing')]), receipt('error', true),
+    ]
+    const s = sessionWithLog(HER_SESSION, entries)
+    for (const e of entries) await ctx.emit('session/event', s, e)
+    const result = (session, callId, ok) => ctx.emit('tools/result', { agent: { session }, callId }, { isError: false, value: { ok } })
+    await result(s, 'saved', true)
+    await result(s, 'empty', false)
+    await result(session('other'), 'empty', true)
+    await ctx.emit('session/event', s, { type: 'turn/end', seq: entries.length })
+    const found = await searchFrames(root, { query: '木雕' })
+    assert.deepEqual(found.rows[0].tools.map(t => [t.action, t.ok]), [
+      ['save', false], ['save', true], ['save', false], ['save', null],
+    ])
+    assert.match(renderArchive(found, {}), /her_make save 失败；her_make save ok；her_make save 失败；her_make save 未确认/)
+  } finally {
+    off()
     await rm(root, { recursive: true, force: true, maxRetries: 20, retryDelay: 50 })
   }
 })
