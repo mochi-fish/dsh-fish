@@ -25,6 +25,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
 import { apply } from '../lib/index.js'
+import { OWN_CLASS } from '../lib/doing.js'
 import { writeConfig } from '../lib/store.js'
 import { normalizeConfig } from '../lib/settings.js'
 import { readRestrictState, currentToolSurface, toolsByConfig, HER_TOOLS } from '../lib/restrict.js'
@@ -187,6 +188,11 @@ test('新启动：她的会话早于工具注册建好，her_say 照样在 allow
 
       assert.equal(typeof host.guardFn, 'function', '兜底守卫要挂上')
       assert.equal(host.guardFn({ name: 'her_say', arguments: { text: '嗯' } }), undefined, '守卫不能拦 her_say')
+
+      // 包括默认关着的 her_archive。自家工具漏分类会落到 effect，让翻旧账也能给「做过」背书。
+      for (const name of new Set([...HER_TOOLS, ...host.tools.keys()])) {
+        assert.ok(Object.hasOwn(OWN_CLASS, name), `${name} 缺少动手分类`)
+      }
 
       // 不止 her_say：这一版真注册了的家用工具，冷启动都得够得着（下次再漏一件也会在这里红）。
       // 2026-12-06（用户 m01224）：会跟着上网/评论开关离开工具面的那几件不在此列——
