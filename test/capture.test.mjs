@@ -425,7 +425,7 @@ test('refs：去重、去空、截 6 条；回执里回一遍，事件里原样�
 // ---- 2026-11-23（外部报告：revise 让立场静默消失，修 D） ----
 // 以前改写一条判断只回「钉住了」，读起来是纯成功；实际上 refined 会把旧说法
 // 从在用名单里换下来。回执要把后果说清，让她自己知道这一步不是没有代价。
-test('revise refined：回执说这是换说法，不是改口（修 D）', async () => {
+test('revise refined：回执说新的说法已记下、旧说法退到背后（修 D）', async () => {
   await withRoot(async (root) => {
     const ctx = fakeCtx()
     registerCapture(ctx, { root })
@@ -444,7 +444,9 @@ test('revise refined：回执说这是换说法，不是改口（修 D）', asyn
     assert.equal(out.ok, true)
     assert.equal(out.revise, 'refined')
     const blocks = tool.output.render({}, out)
-    assert.ok(blocks.some((b) => b.text.includes('换个说法，不是改口')))
+    assert.ok(blocks.some((b) => b.text.includes('新的说法已经记下')))
+    assert.ok(blocks.some((b) => b.text.includes('旧说法退到背后，只给这句撑腰，不再单独算一条')))
+    assert.ok(!blocks.some((b) => b.text.includes('不是改口')))
   })
 })
 
