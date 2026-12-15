@@ -113,7 +113,7 @@ console.log('unchecked 不参与这两条读法——它算的是「空口说查
 console.log('漏报没法从这条账里直接算——她没说的那部分不在账上。一个粗量级：')
 const doneDays = new Set(
   events
-    .filter((e) => e.type === 'meta' && /^did:produce:[^:]+:ok:/.test(String(e.text ?? '')))
+    .filter((e) => e.type === 'meta' && /^(?:did:produce:(?!her_diary:)[^:]+:ok:|diary:\d{4}-\d{2}-\d{2}$)/.test(e.text))
     .map((e) => localDate(tsMs(e)))
     .filter((d) => d && d >= since),
 )

@@ -63,6 +63,8 @@ test('抽句：两种说法都认，宾语跟着动词走', () => {
   assert.equal(got[0].verb, '折')
   assert.equal(got[1].verb, '抄')
   assert.equal(got[0].sentence, '扇子剑刀是我折的')
+  assert.equal(claimsIn('我用画笔画了夕阳。')[0].object, '夕阳')
+  assert.deepEqual(claimsIn('我替她写了信封。我和你做了风铃。').map(c => c.object), ['信封', '风铃'])
 })
 
 test('不判的写法：否定、假设、转述、意愿、空宾语、看见类', () => {
@@ -75,6 +77,15 @@ test('不判的写法：否定、假设、转述、意愿、空宾语、看见�
     '他说我写过',
     '我想折一把会飞的剑',
     '我打算画一页',
+    '这份校样是我现在能改的',
+    '我记得——别人画了星星',
+    '我看到你改了配色',
+    '我以为她写了落款',
+    '那张海报是我做的？',
+    '有人拿我的笔名写了散文',
+    '我这边被改了标题',
+    '我把练习曲试了一遍又一遍',
+    '我改了三次',
     '我有件事要说出口',
     '我听见了那首《湖心亭》',
     '我看过那条视频',
@@ -117,6 +128,22 @@ test('判定：只有看过 → borrowed；动过手 → backed；都没有 → 
   assert.equal(one('面包剑是我做的').state, 'backed', '作品表里真有「面包剑」，就不再是问题')
   assert.equal(one('我一共排了九帧').state, 'unbacked')
   assert.equal(verdictFor({ object: '' }), 'unbacked')
+})
+
+test('写日记核对当时的落笔标记，翻阅、其他时段和其他场合都不算', () => {
+  const now = new Date(2026, 4, 8, 11).getTime()
+  const entry = { type: 'meta', text: 'diary:2026-05-07', ts: new Date(2026, 4, 7, 20).getTime() }
+  const wrote = (row, text = '我昨晚写了日记就休息了') => classifyClaims({ text, events: [row], now })[0].state
+  assert.equal(wrote(entry), 'backed')
+  assert.equal(wrote(entry, '我今早写了日记'), 'unbacked')
+  assert.equal(wrote({ ...entry, ts: now + 1 }, '我今天写了日记'), 'unbacked')
+  assert.equal(wrote({ ...entry, text: 'use:her_diary ok 翻到日记了。' }), 'unbacked')
+  assert.equal(wrote({ ...entry, text: 'did:produce:her_diary:ok:her_diary:日记' }), 'unbacked')
+  assert.equal(wrote({ ...entry, text: 'watched:日记' }), 'borrowed')
+  // 别的作品即使叫《日记》，也不能证明昨晚写过日记。
+  assert.equal(classifyClaims({ text: '我昨晚写了日记', works: [{ title: '日记插画' }], now })[0].state, 'unbacked')
+  assert.equal(wrote({ ...entry, text: entry.text + ' possess:1' }), 'unbacked')
+  assert.equal(wrote(entry, '我昨晚折了日记纸'), 'unbacked')
 })
 
 test('打分：跨两条证据的合成词能命中，单字撞上不会', () => {
@@ -347,6 +374,9 @@ test('观察：工具回执和动手记录一起出现，读过、翻账和失�
     'use:her_archive ok 陶罐',
     'did:effect:her_archive:ok:陶罐',
     'use:her_make fail 木船',
+    'use:her_make ok - 《绣球》',
+    'use:her_diary ok 翻到日记了。',
+    'did:produce:her_diary:ok:her_diary:金盏花',
     'use:her_make ok 灯笼',
   ].map((text) => ({ type: 'meta', text }))
   const ev = evidenceOf({ events })
@@ -355,6 +385,7 @@ test('观察：工具回执和动手记录一起出现，读过、翻账和失�
   assert.equal(verdict('陶罐'), 'unbacked')
   assert.ok(!ev.did.some((t) => t.includes('陶罐')), '旧版把 her_archive 记成 effect 的 did 行也不能算动手')
   assert.equal(verdict('木船'), 'unbacked')
+  for (const object of ['绣球', '日记', '金盏花']) assert.equal(verdict(object), 'unbacked', object)
   assert.equal(verdict('灯笼'), 'backed')
 })
 
@@ -373,13 +404,15 @@ test('报表：按本地日期筛成长日，后来做的和 90 天以前的都�
     await add(7, at + 10, 'did:produce:her_make:ok:瓷瓶')
     await add(8, at + DAY, 'did:produce:her_make:ok:扇子')
     await add(8, at + DAY + 10, 'claim:8 unchecked 查过了')
+    await add(9, at + 2 * DAY, 'did:produce:her_diary:ok:her_diary')
+    await add(10, at + 3 * DAY, 'diary:2026-12-05')
     await writeFile(join(root, 'works.json'), JSON.stringify({
       items: [{ id: 'w1', title: '瓷瓶', createdAt: at + 5, updatedAt: at + 5 }],
     }))
     const text = report(root, '--since', '2026-12-02')
     assert.match(text, /## 2026-12-02\n- borrowed.*瓷瓶.*动过手 0\/2，看过 2\/2/)
     assert.doesNotMatch(text, /面包剑/)
-    assert.match(text, /有产出记录.*天数：1.*2026-12-03/)
+    assert.match(text, /有产出记录.*天数：2.*2026-12-03、2026-12-05/)
   })
 })
 

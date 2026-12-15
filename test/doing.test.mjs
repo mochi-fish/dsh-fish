@@ -46,7 +46,7 @@ test('doingConfig 默认关，数值夹紧', () => {
 
 test('classOf：自家写死，设置覆盖，外部默认 effect', () => {
   assert.equal(classOf('bili_watch'), 'consume')
-  assert.equal(classOf('her_diary'), 'produce')
+  assert.equal(classOf('her_diary'), 'self')
   assert.equal(classOf('bili_speak'), 'effect')
   assert.equal(classOf('growth_commit'), 'self')
   assert.equal(classOf('novel_read'), 'effect')
@@ -89,7 +89,7 @@ test('doingUsage：只数成功，消耗按当天算', () => {
   const events = [
     did({ ts: now - HOUR }),
     did({ ok: false, ts: now - HOUR }),
-    did({ cls: 'produce', tool: 'her_diary', key: 'her_diary', ts: now - HOUR }),
+    did({ cls: 'produce', tool: 'her_make', key: 'her_make', ts: now - HOUR }),
     did({ ts: now - DAY }),
   ]
   const u = doingUsage(events, now)
@@ -104,7 +104,7 @@ test('消耗类一天一次：第二次拦下，产出不占额度', () => {
   const events = [did({ ts: now - HOUR })]
   assert.equal(checkDoing({ name: 'bili_watch', args: { bvid: 'BV2' }, events, now }).code, 'daily')
 
-  const withProduce = [did({ cls: 'produce', tool: 'her_diary', key: 'her_diary', ts: now - HOUR })]
+  const withProduce = [did({ cls: 'produce', tool: 'her_make', key: 'her_make', ts: now - HOUR })]
   assert.equal(checkDoing({ name: 'bili_watch', args: { bvid: 'BV2' }, events: withProduce, now }).ok, true)
 })
 
@@ -233,6 +233,27 @@ test('did: 能被 her_recall 翻到，并读成人话', () => {
   assert.equal(rows.length, 1)
   assert.match(renderRecall(rows), /你用 novel_read 做成了一件事/)
   assert.match(renderRecall(searchEvents(evs, 'write_code', { now }).rows), /没成/)
+})
+
+test('钩子：并行翻日记和列作品不能代签保存结果，工具返回失败时不记成功', async t => {
+  const root = mkdtempSync(join(tmpdir(), 'fish-doing-'))
+  t.after(() => { clearDoingTurn(); rmSync(root, { recursive: true, force: true }) })
+  writeFileSync(join(root, 'config.json'), JSON.stringify({ proactive: { allowDoing: true } }))
+  const handlers = new Map()
+  registerDoingHooks({ on: (name, fn) => handlers.set(name, fn) }, { root })
+  markDoingTurn('desk')
+  const pre = handlers.get('tools/pre-execute')
+  const result = handlers.get('tools/result')
+  const save = { sessionId: 'desk', name: 'her_make', callId: 'save', args: { title: '瓷杯' } }
+  const lookup = { sessionId: 'desk', name: 'her_diary', callId: 'read' }
+  const list = { sessionId: 'desk', name: 'her_make', callId: 'list', args: { action: 'list' } }
+  for (const exec of [save, lookup, list]) await pre(exec, () => {})
+  await result(lookup, { isError: false })
+  await result(list, { isError: false, value: { ok: true } })
+  await result({ ...list, callId: undefined }, { isError: false, value: { ok: true } })
+  await result(save, { isError: false, value: { ok: false } })
+  const { events } = await readEvents(root)
+  assert.deepEqual(events.map(e => e.text), ['did:produce:her_make:fail:her_make:瓷杯'])
 })
 
 test('钩子：动手回合里第二次消耗被拦，成功的才写 did:', async () => {
