@@ -1047,6 +1047,35 @@ test('回忆：改口链跨两跳时，按最后一跳说推翻，并把两跳�
   assert.match(txt, /这句改的是（\d{4}-\d{2}-\d{2}）：评论：我不吃辣（a）/)
 })
 
+test('回忆：旧句主行带状态短标，brief 保留，链尾 confirmed 不标', async () => {
+  const now = new Date('2026-12-15T12:00:00.000Z').getTime()
+  const ev = (id, type, ts, text, extra = {}) => ({ id, type, ts: new Date(ts).toISOString(), text, ...extra })
+  const events = [
+    ev('old-refined', 'utterance', now - 5 * DAY, '评论：我原来怕冷'),
+    ev('mid-refined', 'revise', now - 3 * DAY, '评论：我现在不怕冷了', { verdict: 'refined', refs: ['old-refined'] }),
+    ev('old-refuted', 'utterance', now - 5 * DAY, '评论：我原来爱熬夜'),
+    ev('mid-refuted', 'revise', now - 3 * DAY, '评论：我早睡了', { verdict: 'refined', refs: ['old-refuted'] }),
+    ev('tail-refuted', 'revise', now - DAY, '评论：其实我还是熬夜', { verdict: 'refuted', refs: ['mid-refuted'] }),
+    ev('old-confirmed', 'utterance', now - 5 * DAY, '评论：我还是喜欢猫'),
+    ev('tail-confirmed', 'revise', now - DAY, '评论：还是喜欢猫', { verdict: 'confirmed', refs: ['old-confirmed'] }),
+  ]
+  const { rows } = searchEvents(events, '评论', { now, solidIds: [] })
+  const txt = renderRecall(rows)
+  const line = (id) => txt.split('\n').find((l) => l.startsWith('- ') && l.includes(`（${id}）`))
+  assert.match(line('old-refined'), /｜已改口（old-refined）/)
+  assert.match(line('mid-refined'), /（mid-refined）/)
+  assert.doesNotMatch(line('mid-refined'), /｜(已改口|已被推翻)（mid-refined）/)
+  assert.match(line('old-refuted'), /｜已被推翻（old-refuted）/)
+  assert.match(line('mid-refuted'), /｜已被推翻（mid-refuted）/)
+  assert.match(line('old-confirmed'), /（old-confirmed）/)
+  assert.doesNotMatch(line('old-confirmed'), /｜(已改口|已被推翻)（old-confirmed）/)
+
+  const brief = searchEvents(events, '评论', { now, solidIds: [], snippet: RECALL_BRIEF_SNIPPET })
+  const briefText = renderRecall(brief.rows, { brief: true })
+  assert.match(briefText, /｜已改口（old-refined）/)
+  assert.match(briefText, /｜已被推翻（old-refuted）/)
+})
+
 // ------------------------------------------------- issue #23：被推翻的那句不再排第一
 
 test('回忆：被推翻的那条不再靠「被引用过」加分（issue #23）', async () => {

@@ -56,3 +56,22 @@ test('按编号直取也带一跳改口关系：旧句能看到被谁改，改�
     assert.ok(changeOut.text.includes(`（${old.id}）`), '关系行要给出旧句编号')
   })
 })
+
+test('按编号直取旧句也带状态短标，链尾 confirmed 不标', async () => {
+  await withRecall(async ({ root, tool }) => {
+    const refined = await appendEvent({ type: 'utterance', text: '我不吃辣。' }, { source: 'tool' }, root)
+    await appendEvent({ type: 'revise', refs: [refined.id], verdict: 'refined', text: '我现在能吃一点辣。' }, { source: 'tool' }, root)
+    const refinedOut = await tool.execute({ id: refined.id })
+    assert.match(refinedOut.text, new RegExp(`｜已改口（${refined.id}）`))
+
+    const refuted = await appendEvent({ type: 'utterance', text: '我爱熬夜。' }, { source: 'tool' }, root)
+    await appendEvent({ type: 'revise', refs: [refuted.id], verdict: 'refuted', text: '其实我早睡了。' }, { source: 'tool' }, root)
+    const refutedOut = await tool.execute({ id: refuted.id })
+    assert.match(refutedOut.text, new RegExp(`｜已被推翻（${refuted.id}）`))
+
+    const confirmed = await appendEvent({ type: 'utterance', text: '我喜欢猫。' }, { source: 'tool' }, root)
+    await appendEvent({ type: 'revise', refs: [confirmed.id], verdict: 'confirmed', text: '还是喜欢猫。' }, { source: 'tool' }, root)
+    const confirmedOut = await tool.execute({ id: confirmed.id })
+    assert.doesNotMatch(confirmedOut.text, /｜(已改口|已被推翻)/)
+  })
+})
