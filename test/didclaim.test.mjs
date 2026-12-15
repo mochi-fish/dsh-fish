@@ -344,6 +344,8 @@ test('观察：工具回执和动手记录一起出现，读过、翻账和失�
     'use:bili_watch ok 红蝶折扇',
     'did:consume:bili_watch:ok:红蝶折扇',
     'use:her_recall ok 陶罐',
+    'use:her_archive ok 陶罐',
+    'did:effect:her_archive:ok:陶罐',
     'use:her_make fail 木船',
     'use:her_make ok 灯笼',
   ].map((text) => ({ type: 'meta', text }))
@@ -351,6 +353,7 @@ test('观察：工具回执和动手记录一起出现，读过、翻账和失�
   const verdict = (object) => verdictFor({ object }, ev)
   assert.equal(verdict('红蝶折扇'), 'borrowed')
   assert.equal(verdict('陶罐'), 'unbacked')
+  assert.ok(!ev.did.some((t) => t.includes('陶罐')), '旧版把 her_archive 记成 effect 的 did 行也不能算动手')
   assert.equal(verdict('木船'), 'unbacked')
   assert.equal(verdict('灯笼'), 'backed')
 })

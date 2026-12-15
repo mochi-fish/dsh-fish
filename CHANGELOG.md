@@ -2,6 +2,10 @@
 
 这里只放近期面向使用者的摘要。逐版说明见 [发布记录索引](https://github.com/mochi-fish/dsh-fish/blob/main/docs/releases/README.md)，完整历史与迁移细节见 [历史变更记录](https://github.com/mochi-fish/dsh-fish/blob/main/docs/releases/CHANGELOG.md)。历史记录里的日期、测试数量与性能数据属于当时版本，不代表当前验证结果。
 
+## 未发布
+
+- **翻自己的原文档案不再算作动手证据。** `her_archive` 归为只读工具；旧记录里被误记为动作的复核结果也按只读处理，不再为「我做过」背书。
+
 ## 1.3.7 — 2026-12-15
 
 - **换房后优先查上一间书房。** 启用 `her_archive` 并选用 trillion 时，跨房检索和统计会沿换房记录查上一间，即使它没有本地索引。只取直接上一间，群房的不同编号写法统一排除。[trillion-context #2](https://github.com/mochi-fish/trillion-context/issues/2)

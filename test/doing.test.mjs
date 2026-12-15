@@ -277,6 +277,7 @@ test('钩子：动手回合里第二次消耗被拦，成功的才写 did:', asy
 test('classOf：read_image 归 self，不算「做」了一件（2026-11-18 修）', () => {
   // 「看」不是「做」：读图不该占动手回合的那一件，也不该背同图冷却。
   assert.equal(classOf('read_image'), 'self')
+  assert.equal(classOf('her_archive'), 'self', '翻自己的原文档案也不算「做」了一件')
   // 设置里的显式覆盖仍然优先：谁想把它按消耗类算，可以自己写回去。
   assert.equal(classOf('read_image', { proactive: { toolClasses: { read_image: 'consume' } } }), 'consume')
 })
@@ -344,4 +345,3 @@ test('钩子：同一张图昨天看过，今天照样能再读', async () => {
     rmSync(root, { recursive: true, force: true })
   }
 })
-
