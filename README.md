@@ -49,11 +49,12 @@
 </p>
 
 > [!NOTE]
-> **当前版本 1.3.9**（2026-12-16）。动手记录分清翻阅、尝试和做成。改写旧说法时，回执也会说明新旧两句怎样保留。详见 **[1.3.9 更新说明](https://github.com/mochi-fish/dsh-fish/blob/main/docs/releases/RELEASE-NOTES-1.3.9.md)** 和 **[发布记录](https://github.com/mochi-fish/dsh-fish/blob/main/docs/releases/README.md)**。
+> **当前版本 1.3.10**（2026-12-16）。提问卡可以留空。原文档案核对工具回执，缺少明确结果时显示「未确认」。详见 **[1.3.10 更新说明](https://github.com/mochi-fish/dsh-fish/blob/main/docs/releases/RELEASE-NOTES-1.3.10.md)** 和 **[发布记录](https://github.com/mochi-fish/dsh-fish/blob/main/docs/releases/README.md)**。
 
 <details>
-<summary>📜 <b>展开近期版本演进记录（1.3.0 – 1.3.8）与历史 CHANGELOG</b></summary>
+<summary>📜 <b>展开近期版本演进记录（1.3.0 – 1.3.9）与历史 CHANGELOG</b></summary>
 
+- **1.3.9**（2026-12-16）动手记录分清翻阅、尝试和做成。改写旧说法的回执更清楚。详见 [1.3.9 更新说明](https://github.com/mochi-fish/dsh-fish/blob/main/docs/releases/RELEASE-NOTES-1.3.9.md)。
 - **1.3.8**（2026-12-16）切换日常记忆后端时，接上暂停期间写下的经历。详见 [1.3.8 更新说明](https://github.com/mochi-fish/dsh-fish/blob/main/docs/releases/RELEASE-NOTES-1.3.8.md)。
 - **1.3.7**（2026-12-15）换房后主动跨房查旧话时优先查上一间，核对“我做过”时分开观看和制作的证据。详见 [1.3.7 更新说明](https://github.com/mochi-fish/dsh-fish/blob/main/docs/releases/RELEASE-NOTES-1.3.7.md)。
 - **1.3.6**（2026-12-15）优化长会话性能，翻旧话时标出改口和推翻的判断，修正来访时间与写入失败回执。详见 [1.3.6 更新说明](https://github.com/mochi-fish/dsh-fish/blob/main/docs/releases/RELEASE-NOTES-1.3.6.md)。
