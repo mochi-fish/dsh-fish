@@ -49,11 +49,12 @@
 </p>
 
 > [!NOTE]
-> **当前版本 1.3.6**（2026-12-15）。这一版让长时间养着更稳更顺：相似的话会复用算过的结果，反复提起的判断和兴趣话题不再每次全量重算。翻旧话时能一眼看出它还算不算数；档案里没有明确称呼时，说话人标「对方」；别的插件塞进来的话不再算他来过，「他多久没来」按他真正开口的时刻算；写成长、回执、日记中途失败会照实说明，删除或覆盖前先列出要动的文件。说明书扩到 99 条并补上 1.3.2–1.3.6 的内容；DSH 兼容范围扩到 0.4.0 预发布。当前版本说明见 **[1.3.6 更新说明](https://github.com/mochi-fish/dsh-fish/blob/main/docs/releases/RELEASE-NOTES-1.3.6.md)**，全部版本见 **[发布记录](https://github.com/mochi-fish/dsh-fish/blob/main/docs/releases/README.md)**。
+> **当前版本 1.3.7**（2026-12-15）。启用了 trillion 原文档案时，换房后主动跨房查旧话会优先查上一间。核对“我做过”时，观看回执和失败的制作不再当作完成作品的证据。详见 **[1.3.7 更新说明](https://github.com/mochi-fish/dsh-fish/blob/main/docs/releases/RELEASE-NOTES-1.3.7.md)** 和 **[发布记录](https://github.com/mochi-fish/dsh-fish/blob/main/docs/releases/README.md)**。
 
 <details>
-<summary>📜 <b>展开近期版本演进记录（1.3.0 – 1.3.5）与历史 CHANGELOG</b></summary>
+<summary>📜 <b>展开近期版本演进记录（1.3.0 – 1.3.6）与历史 CHANGELOG</b></summary>
 
+- **1.3.6**（2026-12-15）优化长会话性能，翻旧话时标出改口和推翻的判断，修正来访时间与写入失败回执。详见 [1.3.6 更新说明](https://github.com/mochi-fish/dsh-fish/blob/main/docs/releases/RELEASE-NOTES-1.3.6.md)。
 - **1.3.5**（2026-12-14）：旧话提醒拆成聊天提旧判断、提还悬着的事、读材料时附一句三路，可分开关；提醒只在开口时摆一次，不在工具返回后补一段。翻旧判断能看来龙去脉，判断和规矩标出还算不算数；梦里的事标明是梦，改过口的判断偶尔摆回桌上再想想；另修了换房计数、首页推荐、首醒工具与长判断预览。详见 **[1.3.5 更新说明](https://github.com/mochi-fish/dsh-fish/blob/main/docs/releases/RELEASE-NOTES-1.3.5.md)**。
 - **1.3.4**（2026-12-13）：适配 DSH 0.3.0，修好新宿主拿掉工具面窄口后的收窄失效；`/say` 可以等更久，桥能标出晚到与攒批，她知道现在几点并能按时区/时钟来；私聊回话不再混进内心草稿；另修了会话列表/用量的增量扫描、备份事务和更新中断恢复。详见 **[1.3.4 更新说明](https://github.com/mochi-fish/dsh-fish/blob/main/docs/releases/RELEASE-NOTES-1.3.4.md)**。
 - **1.3.3**（2026-12-12）：白名单缺名册不再拖垮工具面，同轮内身份/便条/目录保持开轮快照；她改名只认聊天里明确说过，你亲手定的称呼不会被撤；改了 DSH 数据目录也能导入旧会话；换过房间后记忆后端收成一张卡；更新中断后可恢复。详见 **[1.3.3 更新说明](https://github.com/mochi-fish/dsh-fish/blob/main/docs/releases/RELEASE-NOTES-1.3.3.md)**。

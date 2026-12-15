@@ -2,6 +2,14 @@
 
 这里只放近期面向使用者的摘要。逐版说明见 [发布记录索引](https://github.com/mochi-fish/dsh-fish/blob/main/docs/releases/README.md)，完整历史与迁移细节见 [历史变更记录](https://github.com/mochi-fish/dsh-fish/blob/main/docs/releases/CHANGELOG.md)。历史记录里的日期、测试数量与性能数据属于当时版本，不代表当前验证结果。
 
+## 1.3.7 — 2026-12-15
+
+- **换房后优先查上一间书房。** 启用 `her_archive` 并选用 trillion 时，跨房检索和统计会沿换房记录查上一间，即使它没有本地索引。只取直接上一间，群房的不同编号写法统一排除。[trillion-context #2](https://github.com/mochi-fish/trillion-context/issues/2)
+- **观看和制作的证据分开。** 修正工具回执把观看、查账和制作失败算作动手的情况。只读复核报表按本地日期筛选，排除后来才有的证据，遇到损坏的作品表也保留原文件。[#190](https://github.com/mochi-fish/dsh-fish/issues/190)
+- [排查手册](https://github.com/mochi-fish/dsh-fish/blob/main/docs/troubleshooting.md) 补充长会话缓存变化、上下文超限和命令里的方括号问题。
+
+[1.3.7 更新说明](https://github.com/mochi-fish/dsh-fish/blob/main/docs/releases/RELEASE-NOTES-1.3.7.md)
+
 ## 1.3.6 — 2026-12-15
 
 - **长时间养着不再越跑越卡。** 文字相似度会复用已算过的结果，反复提起的判断只核对真正相关的小句，兴趣里的反复话题不再每分钟整份重新聚一遍；只查当前这一阵的判断不再因为时间戳每次精确到毫秒而反复全量重算。
