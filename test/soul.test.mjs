@@ -15,6 +15,7 @@ import { tmpdir } from 'node:os'
 
 import { soulCard, soulHint, registerSoul, syncSoul } from '../lib/soul.js'
 import { validateEvent } from '../lib/schema.js'
+import { lastDerived, resetDeriveCache } from '../lib/derive.js'
 
 const IDS = [
   'ev_01K9Z8Q3M4N5P6R7S8T9V0W1X2',
@@ -44,6 +45,27 @@ test('开关关着：只回一句没开，不读事件', async () => {
   } finally {
     rmSync(root, { recursive: true, force: true })
   }
+})
+
+test('不传 now 时沿用派生缓存，不把每次调用当成新的毫秒时刻重算', async (t) => {
+  const events = [
+    ev(IDS[0], 'utterance', '我今天想明白了一件事：先把眼前的小事做好。', { stand: 'view' }),
+    ev(IDS[1], 'utterance', '我昨天还在想那只猫到底去哪了。'),
+  ]
+  const root = fixture(events, { soul: { enabled: true } })
+  resetDeriveCache()
+  t.after(() => {
+    resetDeriveCache()
+    t.mock.timers.reset()
+    rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 })
+  })
+  t.mock.timers.enable({ apis: ['Date'], now: new Date(2026, 11, 5, 12, 0, 0) })
+  await soulCard(root)
+  const first = lastDerived()
+  assert.ok(first, '第一次调用应当派生')
+  t.mock.timers.setTime(new Date(2026, 11, 5, 12, 0, 0, 500).getTime())
+  await soulCard(root)
+  assert.equal(lastDerived(), first, '同一个五分钟桶内应命中同一份派生结果')
 })
 
 test('开着：站住、看法、这一阵、下次先接各取一条，去重且限长', async () => {
