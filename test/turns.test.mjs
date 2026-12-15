@@ -876,6 +876,71 @@ test('原文档案按调用编号核对行动，保留顺序，失败和没有�
   }
 })
 
+test('回执没带编号时，本轮只剩一笔同名调用才配对', async () => {
+  const root = await tmpRoot()
+  const { ctx } = fakeCtx()
+  const off = registerTurns(ctx, { root })
+  try {
+    await writeCfg(root, { archive: { enabled: true, provider: 'native' } })
+    const call = { type: 'tool-call', name: 'her_make', id: 'only', arguments: JSON.stringify({ action: 'save' }) }
+    const receipt = { type: 'tool/result', data: { message: { toolCallId: 'only', isError: false } } }
+    const entries = [{ type: 'turn/start' }, humanMsg('请收好木雕'), herMsg([call]), receipt]
+    const s = sessionWithLog(HER_SESSION, entries)
+    for (const e of entries) await ctx.emit('session/event', s, e)
+    await waitFor(async () => {
+      const { events } = await readEvents(root)
+      return events.some((e) => e.type === 'meta' && String(e.text ?? '').startsWith('seen:'))
+    })
+    await ctx.emit(
+      'tools/pre-execute',
+      { agent: { session: s }, callId: 'only', name: 'her_make', arguments: JSON.stringify({ action: 'save' }) },
+      () => {},
+    )
+    await ctx.emit('tools/result', { agent: { session: s }, name: 'her_make' }, { isError: false, value: { ok: true } })
+    await ctx.emit('session/event', s, { type: 'turn/end', seq: entries.length })
+    const found = await searchFrames(root, { query: '请收好木雕' })
+    assert.deepEqual(found.rows[0].tools.map(t => [t.action, t.ok]), [['save', true]])
+  } finally {
+    off()
+    await rm(root, { recursive: true, force: true, maxRetries: 20, retryDelay: 50 })
+  }
+})
+
+test('回执没带编号且本轮有两笔同名调用时不猜', async () => {
+  const root = await tmpRoot()
+  const { ctx } = fakeCtx()
+  const off = registerTurns(ctx, { root })
+  try {
+    await writeCfg(root, { archive: { enabled: true, provider: 'native' } })
+    const call = (id) => ({ type: 'tool-call', name: 'her_make', id, arguments: JSON.stringify({ action: 'save' }) })
+    const receipt = (id) => ({ type: 'tool/result', data: { message: { toolCallId: id, isError: false } } })
+    const entries = [
+      { type: 'turn/start' }, humanMsg('请收好两件木雕'), herMsg([call('a'), call('b')]),
+      receipt('a'), receipt('b'),
+    ]
+    const s = sessionWithLog(HER_SESSION, entries)
+    for (const e of entries) await ctx.emit('session/event', s, e)
+    await waitFor(async () => {
+      const { events } = await readEvents(root)
+      return events.some((e) => e.type === 'meta' && String(e.text ?? '').startsWith('seen:'))
+    })
+    for (const id of ['a', 'b']) {
+      await ctx.emit(
+        'tools/pre-execute',
+        { agent: { session: s }, callId: id, name: 'her_make', arguments: JSON.stringify({ action: 'save' }) },
+        () => {},
+      )
+    }
+    await ctx.emit('tools/result', { agent: { session: s }, name: 'her_make' }, { isError: false, value: { ok: true } })
+    await ctx.emit('session/event', s, { type: 'turn/end', seq: entries.length })
+    const found = await searchFrames(root, { query: '请收好两件木雕' })
+    assert.deepEqual(found.rows[0].tools.map(t => [t.action, t.ok]), [['save', null], ['save', null]])
+  } finally {
+    off()
+    await rm(root, { recursive: true, force: true, maxRetries: 20, retryDelay: 50 })
+  }
+})
+
 test('她说「查过了」而这一轮一个工具都没调 → 落一条 unchecked（阿留的请示，2026-12-04）', async () => {
   const root = await tmpRoot()
   try {
