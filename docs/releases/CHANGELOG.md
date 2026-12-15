@@ -8,7 +8,7 @@
 - **没选过称呼的说话人标签改「对方」（#252，5085cc3）。** `archiveOwnerLabel(cfg)` 兜底由「主人」改为「对方」，本地档案、远端展开（renderRemoteArchive）和来信信封统一用中性标签，明确选过其他称呼时照旧；只改读取标签，原话、旧档案和成长记录不动。
 - **同一轮里身份文档不重发（#251，cc627aa）。** `lib/identity.js` 在 `type==='user/message'` 且 `assembleAtTurnStart.has(sid)` 时直接返回开轮快照，保持到 turn/end，避免 growth_commit 写入后下一步重发身份段。
 - **DSH 兼容范围放宽到 `>=0.2.0-rc.1 <0.4.0`（030ade6）。** `package.json` 的 engines.dsh 与 dsh.compatibility.dsh、`lib/hostver.js`、README 与排查/适配文档同步；覆盖 0.3.x（含 0.3.1）与 0.4.0 预发布，0.4.0 正式版仍拒绝，逐版 `dshReleases` 验证状态保持 `unknown`。
-- **CI 增加 npm Trusted Publishing（367f35e）。** 新增 `.github/workflows/publish.yml`：`v*` tag 触发，校验 tag 与 package.json 版本一致后走 OIDC + provenance 发布到 npm，不需要 npm token secret。
+- **CI 增加 npm Trusted Publishing（367f35e）。** 新增 `.github/workflows/publish.yml`：`v*` tag 触发，校验 tag 与 package.json 版本一致后走 OIDC + provenance 发布到 npm，不需要 npm token secret；`pack-check` 兼容 npm 11 的数组输出与 npm 12 的按包名对象输出。
 - **测试临时目录收尾。** `6a24725`/`04fa6aa`/`41fdbbf`（#257，@Tkingxiao）清理 34 个测试文件各自的临时目录，保留断言与大索引，全新 TEMP 下全量 4514 条通过且残留 0。
 - **内置说明书扩到 99 条。** `lib/wiki.js` 从 94 条补到 99 条（9 章），新增旧话提醒、她知道现在几点、旧判断对账、约定与留话的后来、日常记忆换后端五个主题，并补 1.3.2–1.3.6 的规则、工具 `her_scene`/`her_person` 两件。
 

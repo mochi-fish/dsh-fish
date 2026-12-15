@@ -19,7 +19,9 @@ const out = win
     encoding: 'utf8',
     maxBuffer: 32 * 1024 * 1024,
   });
-const [info] = JSON.parse(out);
+// npm 11 的 pack --json 输出数组；npm 12 改成以包名为键的对象。
+const parsed = JSON.parse(out);
+const info = Array.isArray(parsed) ? parsed[0] : parsed[Object.keys(parsed)[0]];
 if (!info || !Array.isArray(info.files)) throw new Error('npm pack --json 的输出里没有 files');
 
 const files = info.files.map((f) => String(f.path).replace(/\\/g, '/'));
