@@ -2,6 +2,10 @@
 
 这里只放近期面向使用者的摘要。逐版说明见 [发布记录索引](https://github.com/mochi-fish/dsh-fish/blob/main/docs/releases/README.md)，完整历史与迁移细节见 [历史变更记录](https://github.com/mochi-fish/dsh-fish/blob/main/docs/releases/CHANGELOG.md)。历史记录里的日期、测试数量与性能数据属于当时版本，不代表当前验证结果。
 
+## 未发布
+
+- **提问卡不再预设她有个问题憋了几天。** 提示改为以前留过、现在还想问就问，没问题可以留空。再次抽到时也不会要求她解释上次的说法。抽卡条件和每天的提问上限不变。[#190](https://github.com/mochi-fish/dsh-fish/issues/190)
+
 ## 1.3.9 — 2026-12-16
 
 - **分开记录翻阅、尝试和做成。** 翻日记和列作品不算创作，工具返回失败时不记成功。观察器核对写日记的时间，减少把别人的动作当成自己的情况。[#190](https://github.com/mochi-fish/dsh-fish/issues/190)
