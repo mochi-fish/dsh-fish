@@ -5,7 +5,7 @@
  */
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { mkdtempSync, mkdirSync, writeFileSync, readFileSync } from 'node:fs'
+import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -15,8 +15,9 @@ import { SUPPORTED_RANGE, readHostVersion, readHostVersionFromAsar, parseRange, 
 const here = dirname(fileURLToPath(import.meta.url))
 const pkgFile = join(here, '..', 'package.json')
 
-function tempTree(files) {
+function tempTree(t, files) {
   const dir = mkdtempSync(join(tmpdir(), 'fish-hostver-'))
+  t.after(() => rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 }))
   for (const [rel, body] of Object.entries(files)) {
     const f = join(dir, rel)
     mkdirSync(dirname(f), { recursive: true })
@@ -25,8 +26,8 @@ function tempTree(files) {
   return dir
 }
 
-test('readHostVersion：从插件位置往上找到宿主的 package.json', () => {
-  const dir = tempTree({
+test('readHostVersion：从插件位置往上找到宿主的 package.json', (t) => {
+  const dir = tempTree(t, {
     'node_modules/@deepseek-ai/dsh/package.json': { name: '@deepseek-ai/dsh', version: '0.2.1-rc.3' },
   })
   const start = join(dir, 'node_modules', 'dsh-fish', 'lib')
@@ -36,21 +37,21 @@ test('readHostVersion：从插件位置往上找到宿主的 package.json', () =
   assert.equal(got.pkg, '@deepseek-ai/dsh')
 })
 
-test('readHostVersion：桌面版包名也认', () => {
-  const dir = tempTree({
+test('readHostVersion：桌面版包名也认', (t) => {
+  const dir = tempTree(t, {
     'node_modules/@deepseek-ai/dsh-desktop-runtime/package.json': { version: '0.2.1-rc.5' },
   })
   const got = readHostVersion({ start: join(dir, 'node_modules', 'dsh-fish') })
   assert.equal(got?.version, '0.2.1-rc.5')
 })
 
-test('readHostVersion：找不到就 null，不抛', () => {
-  const dir = tempTree({ 'nothing.txt': 'x' })
+test('readHostVersion：找不到就 null，不抛', (t) => {
+  const dir = tempTree(t, { 'nothing.txt': 'x' })
   assert.equal(readHostVersion({ start: join(dir, 'lib') }), null)
 })
 
-test('readHostVersion：坏 json 跳过、继续往上找', () => {
-  const dir = tempTree({
+test('readHostVersion：坏 json 跳过、继续往上找', (t) => {
+  const dir = tempTree(t, {
     'node_modules/@deepseek-ai/dsh/package.json': '{ 这不是 json',
     'grand/node_modules/@deepseek-ai/dsh/package.json': { version: '0.2.0-rc.2' },
   })
@@ -92,8 +93,8 @@ test('host comparison uses numeric prereleases, ignores build metadata and rejec
   assert.equal(checkHost({ version: '0.2.0-rc.10', range: '>=0.2.0-rc.2 <0.2.0-rc.11' }).status, 'supported')
 })
 
-test('running application anchor wins over an older neighboring CLI and supports BOM', () => {
-  const dir = tempTree({
+test('running application anchor wins over an older neighboring CLI and supports BOM', (t) => {
+  const dir = tempTree(t, {
     'runtime/package.json': '\uFEFF' + JSON.stringify({ name: '@deepseek-ai/dsh-desktop-runtime', version: '0.3.0-alpha.1' }),
     'node_modules/@deepseek-ai/dsh/package.json': { version: '0.2.1-rc.3' },
   })
@@ -103,13 +104,13 @@ test('running application anchor wins over an older neighboring CLI and supports
   })
 })
 
-test('unrelated, malformed and missing application anchors keep legacy fallback or unknown', () => {
+test('unrelated, malformed and missing application anchors keep legacy fallback or unknown', (t) => {
   for (const manifest of [{ name: 'custom-app', version: '0.3.0-alpha.1' },
     { name: '@deepseek-ai/dsh', version: '0.3.0-invalid!' }, '{bad']) {
-    const dir = tempTree({ 'runtime/package.json': manifest })
+    const dir = tempTree(t, { 'runtime/package.json': manifest })
     assert.equal(readHostVersion({ installAnchor: join(dir, 'runtime', 'package.json'), start: dir }), null)
   }
-  const dir = tempTree({ 'node_modules/@deepseek-ai/dsh/package.json': { version: '0.2.1-rc.3' } })
+  const dir = tempTree(t, { 'node_modules/@deepseek-ai/dsh/package.json': { version: '0.2.1-rc.3' } })
   assert.equal(readHostVersion({ installAnchor: join(dir, 'missing.json'), start: dir })?.version, '0.2.1-rc.3')
 })
 
@@ -144,8 +145,8 @@ test('package.json 的 engines.dsh 与代码常量一致（不许分叉）', () 
 // 位置被别的应用占了时，读出别人家的版本号比读不到更糟。
 // ---------------------------------------------------------------------------
 
-test('readHostVersion：往上找不到就退到 app.asar（桌面版）', () => {
-  const dir = tempTree({
+test('readHostVersion：往上找不到就退到 app.asar（桌面版）', (t) => {
+  const dir = tempTree(t, {
     'resources/app.asar/dsh/package.json': { name: '@deepseek-ai/dsh-desktop-runtime', version: '0.2.1-rc.5' },
   })
   const got = readHostVersion({ start: join(dir, 'no-such-place'), resourcesPath: join(dir, 'resources') })
@@ -153,8 +154,8 @@ test('readHostVersion：往上找不到就退到 app.asar（桌面版）', () =>
   assert.equal(got?.pkg, '@deepseek-ai/dsh-desktop-runtime')
 })
 
-test('readHostVersion：正常树里找得到时，不去碰 app.asar', () => {
-  const dir = tempTree({
+test('readHostVersion：正常树里找得到时，不去碰 app.asar', (t) => {
+  const dir = tempTree(t, {
     'node_modules/@deepseek-ai/dsh/package.json': { name: '@deepseek-ai/dsh', version: '0.2.1-rc.3' },
     'resources/app.asar/dsh/package.json': { name: '@deepseek-ai/dsh-desktop-runtime', version: '0.2.1-rc.5' },
   })
@@ -162,8 +163,8 @@ test('readHostVersion：正常树里找得到时，不去碰 app.asar', () => {
   assert.equal(got?.version, '0.2.1-rc.3', '就近的那份才算数')
 })
 
-test('readHostVersionFromAsar：不认识的名字不认（宁可 unknown，也不能张冠李戴）', () => {
-  const dir = tempTree({
+test('readHostVersionFromAsar：不认识的名字不认（宁可 unknown，也不能张冠李戴）', (t) => {
+  const dir = tempTree(t, {
     'resources/app.asar/dsh/package.json': { name: 'some-other-app', version: '9.9.9' },
   })
   assert.equal(readHostVersionFromAsar({ resourcesPath: join(dir, 'resources') }), null)
@@ -171,15 +172,15 @@ test('readHostVersionFromAsar：不认识的名字不认（宁可 unknown，也�
   assert.equal(readHostVersion({ start: join(dir, 'x'), resourcesPath: join(dir, 'resources') }), null)
 })
 
-test('readHostVersionFromAsar：没 resourcesPath、坏 json、文件不存在，都不抛', () => {
+test('readHostVersionFromAsar：没 resourcesPath、坏 json、文件不存在，都不抛', (t) => {
   assert.equal(readHostVersionFromAsar({}), null)
   assert.equal(readHostVersionFromAsar({ resourcesPath: '' }), null)
-  const dir = tempTree({ 'resources/app.asar/dsh/package.json': '{ 这不是 json' })
+  const dir = tempTree(t, { 'resources/app.asar/dsh/package.json': '{ 这不是 json' })
   assert.equal(readHostVersionFromAsar({ resourcesPath: join(dir, 'resources') }), null)
 })
 
-test('桌面版那条路读到的版本号能直接判成 supported（不是 unknown）', () => {
-  const dir = tempTree({
+test('桌面版那条路读到的版本号能直接判成 supported（不是 unknown）', (t) => {
+  const dir = tempTree(t, {
     'resources/app.asar/dsh/package.json': { name: '@deepseek-ai/dsh-desktop-runtime', version: '0.2.1-rc.5' },
   })
   const got = readHostVersion({ start: join(dir, 'x'), resourcesPath: join(dir, 'resources') })

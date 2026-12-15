@@ -27,7 +27,11 @@ import { registerToolRestrict, currentToolSurface } from '../lib/restrict.js'
 import { fillOwner } from '../lib/pronoun.js'
 import { resetIdentityCache } from '../lib/identity.js'
 
-const tmp = () => fs.mkdtempSync(join(os.tmpdir(), 'fish-outside-'))
+const tmp = (t) => {
+  const root = fs.mkdtempSync(join(os.tmpdir(), 'fish-outside-'))
+  t.after(() => fs.rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 }))
+  return root
+}
 
 /** 够用的假插件 ctx（只需要 on('agent/created')）。 */
 function fakeCtx() {
@@ -62,9 +66,9 @@ function sectionsAgent(cwd, { withView = true, visibleNames = [] } = {}) {
   return { agent, calls }
 }
 
-test('出门那条会话：fish:tools 段念的是那个工作区的工具，不是家里白名单', () => {
+test('出门那条会话：fish:tools 段念的是那个工作区的工具，不是家里白名单', (t) => {
   resetIdentityCache()
-  const root = tmp()
+  const root = tmp(t)
   fs.mkdirSync(join(root, 'home'), { recursive: true })
   fs.writeFileSync(join(root, 'home', '她的身份.md'), '我是她', 'utf8')
   const herDir = join(root, 'home')
@@ -100,9 +104,9 @@ test('出门那条会话：fish:tools 段念的是那个工作区的工具，不
   assert.equal(ident.text(), '走时的我')
 })
 
-test('在家里：仍然念家里那份白名单（收窄真的在下）', () => {
+test('在家里：仍然念家里那份白名单（收窄真的在下）', (t) => {
   resetIdentityCache()
-  const root = tmp()
+  const root = tmp(t)
   const herDir = join(root, 'home')
   fs.mkdirSync(herDir, { recursive: true })
   fs.writeFileSync(join(herDir, '她的身份.md'), '我是她', 'utf8')
@@ -116,9 +120,9 @@ test('在家里：仍然念家里那份白名单（收窄真的在下）', () =>
   assert.doesNotMatch(txt, /出来就是来干活的/)
 })
 
-test('拿不到工具表时：这一段说空串，不猜也不说「一样都没有」', () => {
+test('拿不到工具表时：这一段说空串，不猜也不说「一样都没有」', (t) => {
   resetIdentityCache()
-  const root = tmp()
+  const root = tmp(t)
   fs.mkdirSync(join(root, 'home'), { recursive: true })
   fs.writeFileSync(join(root, 'home', '她的身份.md'), '我是她', 'utf8')
   const herDir = join(root, 'home')
@@ -130,9 +134,9 @@ test('拿不到工具表时：这一段说空串，不猜也不说「一样都�
   assert.equal(tools.text(), '', '不知道就说不知道，不能瞎编一份清单')
 })
 
-test('没传 herDir 的老调用点：退回家里那份（行为不变）', () => {
+test('没传 herDir 的老调用点：退回家里那份（行为不变）', (t) => {
   resetIdentityCache()
-  const root = tmp()
+  const root = tmp(t)
   fs.mkdirSync(join(root, 'home'), { recursive: true })
   fs.writeFileSync(join(root, 'home', '她的身份.md'), '我是她', 'utf8')
   registerToolRestrict(fakeCtx(), { herDir: join(root, 'home'), log: () => {} })

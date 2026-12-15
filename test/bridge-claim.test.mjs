@@ -8,7 +8,7 @@
 
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { mkdtemp } from 'node:fs/promises'
+import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
@@ -96,10 +96,11 @@ test('配置：bridge.dirs 去重去空、claim 只认 true、token 去空白', 
   assert.deepEqual(normalizeConfig({}).bridge, { port: 0, dirs: [], claim: false, token: '', ownerIds: [] })
 })
 
-test('bridge.dirs 里的会话：建时不挂，点名才挂身份并收窄', async () => {
+test('bridge.dirs 里的会话：建时不挂，点名才挂身份并收窄', async (t) => {
   resetHerSessions()
   resetClaimWaiters()
   const root = await mkdtemp(join(tmpdir(), 'fish-bridge-claim-'))
+  t.after(() => rm(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 }))
   const her = paths(root).herDir
   const bridgeDir = join(root, 'qq-bridge')
   const ctx = fakeCtx()
@@ -133,10 +134,11 @@ test('bridge.dirs 里的会话：建时不挂，点名才挂身份并收窄', as
   resetClaimWaiters()
 })
 
-test('不满足闸门的点名叫不动：不在这一趟 / 太旧 / 本来就在册', async () => {
+test('不满足闸门的点名叫不动：不在这一趟 / 太旧 / 本来就在册', async (t) => {
   resetHerSessions()
   resetClaimWaiters()
   const root = await mkdtemp(join(tmpdir(), 'fish-bridge-gate-'))
+  t.after(() => rm(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 }))
   const her = paths(root).herDir
   const ctx = fakeCtx()
   registerToolRestrict(ctx, { root, herDir: her, log: () => {}, bridgeDirs: [root] })
@@ -167,8 +169,9 @@ test('不满足闸门的点名叫不动：不在这一趟 / 太旧 / 本来就�
   resetClaimWaiters()
 })
 
-test('重启认回：/release 过的不灌回来，/claim 的 via 不被当成来信 kind（issue #213）', async () => {
+test('重启认回：/release 过的不灌回来，/claim 的 via 不被当成来信 kind（issue #213）', async (t) => {
   const root = await mkdtemp(join(tmpdir(), 'fish-bridge-restore-'))
+  t.after(() => rm(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 }))
   const file = bridgeRecordFile(root)
 
   // ① 自动认领那条路：via 就是真 kind，重启后照灌。

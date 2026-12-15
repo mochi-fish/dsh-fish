@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { mkdtemp, readFile, writeFile } from 'node:fs/promises'
+import { mkdtemp, readFile, writeFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
@@ -183,8 +183,9 @@ test('宿主不给 blank 字段：新建才叫，复用不叫', async () => {
 // `list()` 里查不到它 → `freshOnly` 那条分支每次都命中 → 每次重启都再叫一次。
 // 靠 list() 判不准，所以改成自己记账：叫成功一次就把 sessionId 写进 home.json。
 
-test('同一条会话不会被叫第二次：重启再跑一遍也收手（issue #1 后半）', async () => {
+test('同一条会话不会被叫第二次：重启再跑一遍也收手（issue #1 后半）', async (t) => {
   const root = await mkdtemp(join(tmpdir(), 'fish-wake-'))
+  t.after(() => rm(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 }))
   const calls = []
   const sc = {
     // 插件建的会话就是这个形状：宿主列表里根本没有它
@@ -208,8 +209,9 @@ test('同一条会话不会被叫第二次：重启再跑一遍也收手（issue
   assert.equal((await readHome(root)).wokeFor, 's1')
 })
 
-test('换了会话就重新算一次：新 id 该叫还是叫', async () => {
+test('换了会话就重新算一次：新 id 该叫还是叫', async (t) => {
   const root = await mkdtemp(join(tmpdir(), 'fish-wake-'))
+  t.after(() => rm(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 }))
   const calls = []
   const sc = {
     list: async () => ({ items: [] }),
@@ -237,8 +239,9 @@ test('没给 root 就不记账：不写文件、也不挡第二次（老行为�
   assert.equal(called, 2)
 })
 
-test('prompt 失败就不记账：下次启动还会再试一次', async () => {
+test('prompt 失败就不记账：下次启动还会再试一次', async (t) => {
   const root = await mkdtemp(join(tmpdir(), 'fish-wake-'))
+  t.after(() => rm(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 }))
   const logs = []
   let attempt = 0
   const sc = {
@@ -307,8 +310,9 @@ test('wakeIfBlank 把 rotated 传到触发语，默认仍走"屋子刚建好"', 
 // 0.8.7（用户 m01775 的截图第 4、5 条）：叫醒"收下了"不等于"落地了"。
 // 新会话是插件用 API 建的空白会话，要真跑出一轮才会进宿主的会话列表；
 // 没跑成，下一次唤醒就会判它"死的"、退回旧会话，而 wokeFor 已经写上，这声再也不会重试。
-test('force：已经记过「叫过了」，只有 force 才肯再叫一次', async () => {
+test('force：已经记过「叫过了」，只有 force 才肯再叫一次', async (t) => {
   const root = await mkdtemp(join(tmpdir(), 'fish-wake-'))
+  t.after(() => rm(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 }))
   const calls = []
   const sc = {
     list: async () => ({ items: [{ sessionId: 's1', blank: true }] }),
@@ -330,8 +334,9 @@ test('force：已经记过「叫过了」，只有 force 才肯再叫一次', as
   assert.equal(calls.length, 2)
 })
 
-test('verifyWoke：人家已经在宿主列表里了，就不打扰', async () => {
+test('verifyWoke：人家已经在宿主列表里了，就不打扰', async (t) => {
   const root = await mkdtemp(join(tmpdir(), 'fish-wake-'))
+  t.after(() => rm(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 }))
   const calls = []
   const sc = {
     list: async () => ({ items: [{ sessionId: 's1', blank: false }] }),
@@ -344,8 +349,9 @@ test('verifyWoke：人家已经在宿主列表里了，就不打扰', async () =
   assert.equal(calls.length, 0, '落地了就别再叫')
 })
 
-test('verifyWoke：还是不在列表里 → 强行再叫一次，并在日志里说清楚', async () => {
+test('verifyWoke：还是不在列表里 → 强行再叫一次，并在日志里说清楚', async (t) => {
   const root = await mkdtemp(join(tmpdir(), 'fish-wake-'))
+  t.after(() => rm(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 }))
   const calls = []
   const logs = []
   let listed = false
@@ -374,10 +380,11 @@ test('verifyWoke：没有会话 id 时安静退出，不抛', async () => {
   assert.equal(r.rewoke, false)
 })
 
-test('verifyWoke：会话在列表里但还空着 → 这一声没落地，再叫一次', async () => {
+test('verifyWoke：会话在列表里但还空着 → 这一声没落地，再叫一次', async (t) => {
   // 换房报告里最容易骗过旧判据的一条：宿主的 list() 连空白会话一起推，
   // 旧代码只要「在列表里」就当成功，于是那句「再叫一次」从来没执行过。
   const root = await mkdtemp(join(tmpdir(), 'fish-wake-'))
+  t.after(() => rm(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 }))
   const calls = []
   const logs = []
   let blank = true
@@ -393,8 +400,9 @@ test('verifyWoke：会话在列表里但还空着 → 这一声没落地，再�
   assert.ok(logs.some((m) => m.includes('还是空的')))
 })
 
-test('verifyWoke：同一条正在复核时再来一次，直接跳过（别叫两声）', async () => {
+test('verifyWoke：同一条正在复核时再来一次，直接跳过（别叫两声）', async (t) => {
   const root = await mkdtemp(join(tmpdir(), 'fish-wake-'))
+  t.after(() => rm(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 }))
   let release
   const gate = new Promise((ok) => { release = ok })
   let calls = 0
@@ -413,8 +421,9 @@ test('verifyWoke：同一条正在复核时再来一次，直接跳过（别叫�
   assert.equal(calls, 0)
 })
 
-test('wakeIfBlank 默认不复核：测试里的替身不会真跑 turn，12 秒后的复查会污染断言', async () => {
+test('wakeIfBlank 默认不复核：测试里的替身不会真跑 turn，12 秒后的复查会污染断言', async (t) => {
   const root = await mkdtemp(join(tmpdir(), 'fish-wake-'))
+  t.after(() => rm(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 }))
   const calls = []
   const sc = {
     list: async () => ({ items: [{ sessionId: 's1', blank: true }] }),

@@ -19,8 +19,10 @@ import { paths } from '../lib/store.js'
 const BV1 = 'BV1MN4y177PB'
 const BV2 = 'BV1BK411L7DJ'
 
-function tmpRoot() {
-  return fs.mkdtempSync(path.join(os.tmpdir(), 'fish-p7-'))
+function tmpRoot(t) {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'fish-p7-'))
+  t.after(() => fs.rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 }))
+  return root
 }
 
 function ev(type, text, ts) {
@@ -96,8 +98,8 @@ test('away：坏掉的 browse 行不会让整张卡片崩', () => {
   assert.equal(r.videos, 1)
 })
 
-test('away：readAway 对不存在的状态库也不抛', async () => {
-  const root = path.join(tmpRoot(), 'nope')
+test('away：readAway 对不存在的状态库也不抛', async (t) => {
+  const root = path.join(tmpRoot(t), 'nope')
   const r = await readAway(root)
   assert.equal(r.quiet, true)
 })
@@ -112,8 +114,8 @@ test('cover：只认 BV 号，pic 补成 https', () => {
   assert.equal(normPic('ftp://x/a.jpg'), '')
 })
 
-test('cover：coverLines 只给已经存在的图', () => {
-  const root = tmpRoot()
+test('cover：coverLines 只给已经存在的图', (t) => {
+  const root = tmpRoot(t)
   const picks = [{ bvid: BV1, title: '二舅[上]' }, { bvid: BV2, title: '读书' }]
   assert.deepEqual(coverLines(picks, root), [], '一张都没存时是空的')
   fs.mkdirSync(coverDir(root), { recursive: true })
@@ -131,16 +133,16 @@ test('cover：coverLines 只给已经存在的图', () => {
   assert.equal(coverPath(root, BV2), '')
 })
 
-test('cover：fetchCover 拿不到图时返回空串，不抛', async () => {
-  const root = tmpRoot()
+test('cover：fetchCover 拿不到图时返回空串，不抛', async (t) => {
+  const root = tmpRoot(t)
   const r = await fetchCover({ root, bvid: BV1, pic: '//x/y.jpg', fetchImpl: async () => { throw new Error('boom') } })
   assert.equal(r, '')
   const r2 = await fetchCover({ root, bvid: BV1, pic: '' })
   assert.equal(r2, '')
 })
 
-test('cover：fetchCover 存下来以后第二次直接命中缓存', async () => {
-  const root = tmpRoot()
+test('cover：fetchCover 存下来以后第二次直接命中缓存', async (t) => {
+  const root = tmpRoot(t)
   let calls = 0
   const fake = async () => {
     calls++
@@ -157,8 +159,8 @@ test('cover：fetchCover 存下来以后第二次直接命中缓存', async () =
   assert.equal(calls, 1, '第二次不该再发请求')
 })
 
-test('browse：记账里带上封面地址，历史才能配图', async () => {
-  const root = tmpRoot()
+test('browse：记账里带上封面地址，历史才能配图', async (t) => {
+  const root = tmpRoot(t)
   await recordBrowse(root, '2026-10-21', [{ bvid: BV1, title: 'x', up: 'y', pic: '//i0/a.jpg' }], { day: 1, stage: 1 })
   const { readEvents } = await import('../lib/store.js')
   const { events } = await readEvents(root)
@@ -167,9 +169,9 @@ test('browse：记账里带上封面地址，历史才能配图', async () => {
   assert.equal(items[0].pic, '//i0/a.jpg')
 })
 
-test('observe：/away 与 /cover 两条路由都注册了', async () => {
+test('observe：/away 与 /cover 两条路由都注册了', async (t) => {
   const { registerObserve } = await import('../lib/observe.js')
-  const root = tmpRoot()
+  const root = tmpRoot(t)
   const registered = []
   const webServer = {
     register: (r) => { registered.push(r.path); return () => {} },
@@ -184,11 +186,11 @@ test('observe：/away 与 /cover 两条路由都注册了', async () => {
   assert.ok(registered.includes('/dsh-fish/cover'), '/cover 要注册')
 })
 
-test('observe：/update 路由注册了，且把版本号带给了客户端', async () => {
+test('observe：/update 路由注册了，且把版本号带给了客户端', async (t) => {
   // 「检查更新」是 2026-10-25 用户要求的：插件从 GitHub 装回来后没人提醒有新版本。
   // 这里只钉住"路由存在 + 版本号能传到前端"，真正联网的行为靠人手点一次验证。
   const { registerObserve } = await import('../lib/observe.js')
-  const root = tmpRoot()
+  const root = tmpRoot(t)
   const registered = []
   const webServer = { register: (r) => { registered.push(r.path); return () => {} } }
   const ctx = {
@@ -204,7 +206,7 @@ test('observe：/update 路由注册了，且把版本号带给了客户端', as
   assert.ok(/meta:\s*\{[^}]*version:/.test(src), '/state 的 meta 里要有 version')
 })
 
-test('封面目录跟着状态库走（重开也不删）', () => {
-  const root = tmpRoot()
+test('封面目录跟着状态库走（重开也不删）', (t) => {
+  const root = tmpRoot(t)
   assert.equal(coverDir(root), path.join(paths(root).outDir, 'covers'))
 })

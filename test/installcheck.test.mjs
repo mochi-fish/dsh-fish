@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, writeFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
@@ -31,8 +31,10 @@ import {
 const PKG = PKG_NAME
 const LEGACY = 'dsh-fish'
 
-function tmp(prefix = 'fish-install-') {
-  return mkdtempSync(join(tmpdir(), prefix))
+function tmp(t, prefix = 'fish-install-') {
+  const root = mkdtempSync(join(tmpdir(), prefix))
+  t.after(() => rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 }))
+  return root
 }
 
 const normalize = (p) => String(p).replace(/\\/g, '/').toLowerCase()
@@ -85,8 +87,8 @@ test('readDepEntry：命中哪条依赖，就按哪条的键去拼副本路径',
   assert.deepEqual(readDepEntry('{"dependencies":{}}'), { name: '', dep: '' })
 })
 
-test('副本与源目录版本一致、文件数相当 → ok（副本在 @ssamurias 下）', () => {
-  const root = tmp()
+test('副本与源目录版本一致、文件数相当 → ok（副本在 @ssamurias 下）', (t) => {
+  const root = tmp(t)
   const src = join(root, 'src')
   const profile = join(root, 'profiles', 'desktop')
   writePkg(src, { name: PKG, version: '1.1.1' })
@@ -104,8 +106,8 @@ test('副本与源目录版本一致、文件数相当 → ok（副本在 @ssamu
   assert.equal(versionOf(r.copy), '1.1.1')
 })
 
-test('node_modules 里只有个空目录 → empty-copy，并给出修法依据', () => {
-  const root = tmp()
+test('node_modules 里只有个空目录 → empty-copy，并给出修法依据', (t) => {
+  const root = tmp(t)
   const src = join(root, 'src')
   const profile = join(root, 'profiles', 'desktop')
   writePkg(src, { name: PKG, version: '1.1.1' })
@@ -121,8 +123,8 @@ test('node_modules 里只有个空目录 → empty-copy，并给出修法依据'
   assert.match(r.why, /@ssamurias/)
 })
 
-test('副本只落了一半文件（版本号还在）→ 仍判 empty-copy', () => {
-  const root = tmp()
+test('副本只落了一半文件（版本号还在）→ 仍判 empty-copy', (t) => {
+  const root = tmp(t)
   const src = join(root, 'src')
   const profile = join(root, 'profiles', 'desktop')
   writePkg(src, { name: PKG, version: '1.1.1' })
@@ -136,8 +138,8 @@ test('副本只落了一半文件（版本号还在）→ 仍判 empty-copy', ()
   assert.equal(r.copyJs, 3)
 })
 
-test('源目录换了新版、副本还是旧的 → stale-copy', () => {
-  const root = tmp()
+test('源目录换了新版、副本还是旧的 → stale-copy', (t) => {
+  const root = tmp(t)
   const src = join(root, 'src')
   const profile = join(root, 'profiles', 'desktop')
   writePkg(src, { name: PKG, version: '1.1.1' })
@@ -151,8 +153,8 @@ test('源目录换了新版、副本还是旧的 → stale-copy', () => {
   assert.match(r.why, /1\.0\.10/)
 })
 
-test('link: 安装不判坏（没有副本这回事）', () => {
-  const root = tmp()
+test('link: 安装不判坏（没有副本这回事）', (t) => {
+  const root = tmp(t)
   const profile = join(root, 'profiles', 'desktop')
   writePkg(profile, { name: 'p', dependencies: { [PKG]: 'link:D:/x' } })
 
@@ -161,8 +163,8 @@ test('link: 安装不判坏（没有副本这回事）', () => {
   assert.match(r.why, /软链/)
 })
 
-test('profile 里没这个包 / 没有 package.json → 不炸', () => {
-  const root = tmp()
+test('profile 里没这个包 / 没有 package.json → 不炸', (t) => {
+  const root = tmp(t)
   const p1 = join(root, 'a')
   writePkg(p1, { name: 'p', dependencies: {} })
   assert.equal(inspectProfile(p1).verdict, 'no-dep')
@@ -173,8 +175,8 @@ test('profile 里没这个包 / 没有 package.json → 不炸', () => {
 })
 
 // ↓ 这条是这个 bug 的回归：装的是真名，脚本却一个 profile 都找不出来 → 退出码 2。
-test('findProfiles：装的是 @ssamurias/dsh-fish 也能被找到（不再一律退出码 2）', () => {
-  const home = tmp('fish-home-')
+test('findProfiles：装的是 @ssamurias/dsh-fish 也能被找到（不再一律退出码 2）', (t) => {
+  const home = tmp(t, 'fish-home-')
   writePkg(join(home, 'profiles', 'desktop'), { name: 'p', dependencies: { [PKG]: 'file:D:/x' } })
   writePkg(join(home, 'profiles', 'web'), { name: 'p', dependencies: { other: '1.0.0' } })
   writePkg(join(home, 'profiles', 'whale'), { name: 'p', dependencies: { [LEGACY]: 'file:D:/y' } })
@@ -183,8 +185,8 @@ test('findProfiles：装的是 @ssamurias/dsh-fish 也能被找到（不再一�
   assert.deepEqual(found.sort(), ['desktop', 'whale'])
 })
 
-test('更新诊断导出包含日志、检查目标与备份清单，且脱敏本机路径和用户名', () => {
-  const root = tmp('fish-update-diagnostics-')
+test('更新诊断导出包含日志、检查目标与备份清单，且脱敏本机路径和用户名', (t) => {
+  const root = tmp(t, 'fish-update-diagnostics-')
   const dataDir = join(root, 'fish-data')
   const updates = join(dataDir, 'updates')
   const backup = join(updates, 'backup-v1.3.2-beta0-test')
@@ -247,8 +249,8 @@ test('更新诊断脱敏覆盖凭据、域账户、file URL、UNC 与常见本�
   assert.equal((text.match(/log line omitted because it contains a local path/g) || []).length, 5)
 })
 
-test('更新诊断会脱敏 backup.version 中意外混入的本机路径', () => {
-  const root = tmp('fish-update-sensitive-version-')
+test('更新诊断会脱敏 backup.version 中意外混入的本机路径', (t) => {
+  const root = tmp(t, 'fish-update-sensitive-version-')
   const dataDir = join(root, 'data')
   const backup = join(dataDir, 'updates', 'backup-v1.3.2-private')
   mkdirSync(join(backup, 'pkg'), { recursive: true })
@@ -258,8 +260,8 @@ test('更新诊断会脱敏 backup.version 中意外混入的本机路径', () =
   assert.doesNotMatch(JSON.stringify(diagnostics), /Alice|C:\\\\Users/)
 })
 
-test('--updates 只输出脱敏诊断，不把常规安装检查中的本机路径混入报告', () => {
-  const root = tmp('fish-update-cli-')
+test('--updates 只输出脱敏诊断，不把常规安装检查中的本机路径混入报告', (t) => {
+  const root = tmp(t, 'fish-update-cli-')
   const dataDir = join(root, 'private-data')
   const updates = join(dataDir, 'updates')
   const home = join(root, 'dsh-home')

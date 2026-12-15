@@ -17,7 +17,7 @@ import { HER_TOOLS, OPTIONAL_LEDGER_TOOLS, toolsByConfig, currentToolSurface, cu
 import * as restrictMod from '../lib/restrict.js'
 import { wishesOf } from '../lib/wish.js'
 import { netSwitchesOf } from '../lib/observe-config.js'
-import { mkdtemp, writeFile } from 'node:fs/promises'
+import { mkdtemp, writeFile, rm } from 'node:fs/promises'
 import { appendEvent, readEvents } from '../lib/store.js'
 import { gapwallsOf } from '../lib/gapwall.js'
 import { tmpdir } from 'node:os'
@@ -134,9 +134,10 @@ test('建会话那一瞬认领 id，窗口一关就不再认', async () => {
   resetHerSessions()
 })
 
-test('seedHerSessions 从 home.json 与 channels.json 读回她的会话', async () => {
+test('seedHerSessions 从 home.json 与 channels.json 读回她的会话', async (t) => {
   resetHerSessions()
   const dir = await mkdtemp(join(tmpdir(), 'fish-seed-'))
+  t.after(() => rm(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 }))
   // 2026-12-10（外部报告）：Windows 上这两个文件可能被写成带 BOM；裸 parse 会把
   // 台账读空，重启后旧会话被判成别人、身份段整段不挂。带 BOM 也要能读回。
   const bom = '\uFEFF'
@@ -166,12 +167,13 @@ test('seedHerSessions 从 home.json 与 channels.json 读回她的会话', async
 
   // 台账文件坏了不能连累启动：读坏了等于没读
   const bad = await mkdtemp(join(tmpdir(), 'fish-seed-bad-'))
+  t.after(() => rm(bad, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 }))
   await writeFile(join(bad, 'home.json'), '{oops')
   assert.doesNotThrow(() => seedHerSessions(bad))
   resetHerSessions()
 })
 
-test('seedHerSessions 认得 channels.json 的三种形状（list / channels / 顶层数组）', async () => {
+test('seedHerSessions 认得 channels.json 的三种形状（list / channels / 顶层数组）', async (t) => {
   resetHerSessions()
   // 2026-11-24 外部报告：saveChannel 写的是 { version, list }，seedHerSessions 只读
   // .channels / 顶层数组 → 重启读回空表，桥的会话 id 全丢、身份段恢复不了。
@@ -181,6 +183,7 @@ test('seedHerSessions 认得 channels.json 的三种形状（list / channels / �
     ['array', JSON.stringify([{ key: 'dc:1', sessionId: 'session-n' }])],
   ]) {
     const dir = await mkdtemp(join(tmpdir(), `fish-seed-${name}-`))
+    t.after(() => rm(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 }))
     await writeFile(join(dir, 'home.json'), JSON.stringify({ sessionId: 'session-a' }))
     await writeFile(join(dir, 'channels.json'), body)
     seedHerSessions(dir)
@@ -1564,8 +1567,9 @@ test('OPTIONAL_LEDGER_TOOLS：宿主上有就自动放行并进工具面和守�
 
 // 2026-12-06 复核：出门 / 请神那条会话不是「家里那条」，但它是她——
 // 遮罩盖上去会把 bring_back、her_* 整片摘掉。判据照 identity.js：先对会话 id，没绑 id 才对目录。
-test('出门那条会话不下 deny：它是她，只是不在家', async () => {
+test('出门那条会话不下 deny：它是她，只是不在家', async (t) => {
   const root = await mkdtemp(join(tmpdir(), 'fish-away-'))
+  t.after(() => rm(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 }))
   await writeFile(join(root, 'outings.json'), JSON.stringify({
     version: 1,
     outings: [{ status: 'active', sessionId: 'session-out1', cwd: 'D:\\trip\\ws', startedAt: Date.now() }],
@@ -1581,8 +1585,9 @@ test('出门那条会话不下 deny：它是她，只是不在家', async () => 
   assert.equal(calls.length, 0, '出门那条是她的，别遮')
 })
 
-test('请神那条会话不遮；台账里没有的才遮', async () => {
+test('请神那条会话不遮；台账里没有的才遮', async (t) => {
   const root = await mkdtemp(join(tmpdir(), 'fish-poss-'))
+  t.after(() => rm(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 }))
   await writeFile(join(root, 'possessions.json'), JSON.stringify({
     version: 1,
     possessions: [{ status: 'active', sessionId: 'session-p1' }],
@@ -1602,8 +1607,9 @@ test('请神那条会话不遮；台账里没有的才遮', async () => {
 
 // 2026-12-06（用户 m02047）：遮罩只是「别让普通会话每轮读用不上的说明书」，
 // 不是权限边界。要修插件、复现她的一次工具调用，就得看得见——所以留了两条窄口。
-test('整机开关 tools.showForeign 开着就不遮', async () => {
+test('整机开关 tools.showForeign 开着就不遮', async (t) => {
   const root = await mkdtemp(join(tmpdir(), 'fish-show-'))
+  t.after(() => rm(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 }))
   const ctx = fakeCtx()
   registerToolRestrict(ctx, { root, herDir: 'C:\\her-home', log: () => {}, config: { tools: { showForeign: true } } })
   const calls = []
@@ -1615,11 +1621,13 @@ test('整机开关 tools.showForeign 开着就不遮', async () => {
   assert.equal(calls.length, 0, '整机开关开着还遮，等于没有这个口子')
 })
 
-test('目录白名单里的会话不遮，别的目录照遮', async () => {
+test('目录白名单里的会话不遮，别的目录照遮', async (t) => {
   const root = await mkdtemp(join(tmpdir(), 'fish-dirs-'))
+  t.after(() => rm(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 }))
   // 用临时目录当例子：白名单是给「专门修插件/复现问题」的目录用的，
   // 不该拿自己日常的运维工作区当样例（2026-12-06，用户 m02162）。
   const listed = await mkdtemp(join(tmpdir(), 'fish-listed-'))
+  t.after(() => rm(listed, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 }))
   const ctx = fakeCtx()
   registerToolRestrict(ctx, {
     root,
@@ -1638,11 +1646,14 @@ test('目录白名单里的会话不遮，别的目录照遮', async () => {
   assert.equal(calls.length, 1, '别的目录照遮')
 })
 
-test('插件源码目录自动豁免：看 package.json 的包名', async () => {
+test('插件源码目录自动豁免：看 package.json 的包名', async (t) => {
   const root = await mkdtemp(join(tmpdir(), 'fish-repo-'))
+  t.after(() => rm(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 }))
   const repo = await mkdtemp(join(tmpdir(), 'fish-src-'))
+  t.after(() => rm(repo, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 }))
   await writeFile(join(repo, 'package.json'), JSON.stringify({ name: '@ssamurias/dsh-fish' }), 'utf8')
   const other = await mkdtemp(join(tmpdir(), 'fish-other-'))
+  t.after(() => rm(other, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 }))
   await writeFile(join(other, 'package.json'), JSON.stringify({ name: 'someone-else' }), 'utf8')
   const ctx = fakeCtx()
   registerToolRestrict(ctx, { root, herDir: 'C:\\her-home', log: () => {} })
@@ -1661,8 +1672,9 @@ test('插件源码目录自动豁免：看 package.json 的包名', async () => 
 //
 // 以前 gapwall 只读 `use:... fail 这件事我做不到…` 的行，而 guard 恰好在 withUse
 // 之前就拦下调用——从来没人写过这一行，那面墙从上线起就是空的。
-test('被守卫挡住的那一次，要在账上留下「这件事我做不到」', async () => {
+test('被守卫挡住的那一次，要在账上留下「这件事我做不到」', async (t) => {
   const root = await mkdtemp(join(tmpdir(), 'fish-gap-'))
+  t.after(() => rm(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 }))
   const home = join(root, 'home')
   const sid = 'session-gap'
   await appendEvent(

@@ -13,7 +13,7 @@
 
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { mkdir, mkdtemp, readFile, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readFile, writeFile, rm } from 'node:fs/promises'
 import { writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
@@ -39,12 +39,14 @@ import { addNote } from '../lib/note.js'
 import { makeAppointment } from '../lib/appoint.js'
 import { logQuotaSkip } from '../lib/quota.js'
 
-async function tempRoot() {
-  return await mkdtemp(join(tmpdir(), 'fish-log-'))
+async function tempRoot(t) {
+  const root = await mkdtemp(join(tmpdir(), 'fish-log-'))
+  t.after(() => rm(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 }))
+  return root
 }
 
-test('写一行就能读回来，带级别与时间戳', async () => {
-  const root = await tempRoot()
+test('写一行就能读回来，带级别与时间戳', async (t) => {
+  const root = await tempRoot(t)
   assert.equal(logLine('info', ['你好'], root), true)
   const tail = tailLog(root)
   assert.equal(tail.exists, true)
@@ -52,8 +54,8 @@ test('写一行就能读回来，带级别与时间戳', async () => {
   assert.match(tail.lines[0], /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2} \[info\] 你好$/)
 })
 
-test('配额满了留一行：kind + 当日计数（issue #179 后续）', async () => {
-  const root = await tempRoot()
+test('配额满了留一行：kind + 当日计数（issue #179 后续）', async (t) => {
+  const root = await tempRoot(t)
   assert.equal(logQuotaSkip('letter', { used: 1, cap: 3, root }), true)
   const line = tailLog(root).lines[0]
   assert.match(line, /\[info\] 配额满了，这一步没写：/)
@@ -63,8 +65,8 @@ test('配额满了留一行：kind + 当日计数（issue #179 后续）', async
   assert.equal(logQuotaSkip('letter', { used: Number.NaN, cap: -1, root: 42 }), false)
 })
 
-test('预约簿排满时也留一行，排障时能看出卡在哪', async () => {
-  const root = await tempRoot()
+test('预约簿排满时也留一行，排障时能看出卡在哪', async (t) => {
+  const root = await tempRoot(t)
   const due = new Date(Date.now() + 3 * 86_400_000)
   const dk = `${due.getFullYear()}-${String(due.getMonth() + 1).padStart(2, '0')}-${String(due.getDate()).padStart(2, '0')}`
   // 前后十分钟内不能有第二条，所以按 15 分钟一档排
@@ -79,7 +81,7 @@ test('预约簿排满时也留一行，排障时能看出卡在哪', async () =>
   assert.ok(lines.some((l) => l.includes('kind=appoint') && l.includes('today=8/8')), lines.join('\n'))
 })
 
-test('tailLog 只给最后 N 行，并且丢掉被截断的半截首行', async () => {  const root = await tempRoot()
+test('tailLog 只给最后 N 行，并且丢掉被截断的半截首行', async (t) => {  const root = await tempRoot(t)
   for (let i = 0; i < 12; i += 1) logLine('info', [`第 ${i} 行`], root)
   const tail = tailLog(root, { lines: 3 })
   assert.equal(tail.lines.length, 3)
@@ -89,8 +91,8 @@ test('tailLog 只给最后 N 行，并且丢掉被截断的半截首行', async 
   for (const line of cut.lines) assert.match(line, /^\d{4}-\d{2}-\d{2} /)
 })
 
-test('没有日志文件时不抛，如实说没有', async () => {
-  const root = await tempRoot()
+test('没有日志文件时不抛，如实说没有', async (t) => {
+  const root = await tempRoot(t)
   const tail = tailLog(root)
   assert.equal(tail.exists, false)
   assert.deepEqual(tail.lines, [])
@@ -106,8 +108,8 @@ test('root 是怪值也永不抛（日志坏了不能连带插件挂掉）', () 
   assert.doesNotThrow(() => clearLog(bad))
 })
 
-test('Error 对象只留 message 与栈的前两帧，不整段倒进来', async () => {
-  const root = await tempRoot()
+test('Error 对象只留 message 与栈的前两帧，不整段倒进来', async (t) => {
+  const root = await tempRoot(t)
   const err = new Error('屋子没接上')
   logLine('warn', [err], root)
   const line = tailLog(root).lines[0]
@@ -115,15 +117,15 @@ test('Error 对象只留 message 与栈的前两帧，不整段倒进来', async
   assert.ok(line.length < LINE_MAX, '一行不能超长')
 })
 
-test('超长参数被截断到 LINE_MAX 以内', async () => {
-  const root = await tempRoot()
+test('超长参数被截断到 LINE_MAX 以内', async (t) => {
+  const root = await tempRoot(t)
   logLine('info', ['x'.repeat(50_000)], root)
   const line = tailLog(root).lines[0]
   assert.ok(line.length <= LINE_MAX + 40, `实际 ${line.length}`)
 })
 
-test('cookie 值在写盘前被抹掉', async () => {
-  const root = await tempRoot()
+test('cookie 值在写盘前被抹掉', async (t) => {
+  const root = await tempRoot(t)
   logLine('info', ['Cookie: SESSDATA=abcdef123456; bili_jct=deadbeef99'], root)
   const line = tailLog(root).lines[0]
   assert.doesNotMatch(line, /abcdef123456/)
@@ -194,8 +196,8 @@ test('export 里连桥接令牌与云端目标的口令、请求头也不许外�
   assert.doesNotMatch(JSON.stringify(out), /br-token-123|cloud-pass|Bearer abc/)
 })
 
-test('buildBundle 的段落顺序按"排查时最先想看什么"排', async () => {
-  const root = await tempRoot()
+test('buildBundle 的段落顺序按"排查时最先想看什么"排', async (t) => {
+  const root = await tempRoot(t)
   logBoot(root, '0.1.0 · test')
   const text = buildBundle(root, {
     version: '0.1.0',
@@ -211,8 +213,8 @@ test('buildBundle 的段落顺序按"排查时最先想看什么"排', async () 
   assert.match(text, /插件版本: 0\.1\.0/)
 })
 
-test('清空是真的清空，之后再写还能写', async () => {
-  const root = await tempRoot()
+test('清空是真的清空，之后再写还能写', async (t) => {
+  const root = await tempRoot(t)
   logLine('info', ['一'], root)
   assert.deepEqual(clearLog(root), { ok: true, cleared: true })
   assert.equal(tailLog(root).lines.length, 0)
@@ -222,8 +224,8 @@ test('清空是真的清空，之后再写还能写', async () => {
   assert.deepEqual(clearLog(root).ok, true)
 })
 
-test('超过上限会轮转，旧内容进 .1 而不是被丢掉', async () => {
-  const root = await tempRoot()
+test('超过上限会轮转，旧内容进 .1 而不是被丢掉', async (t) => {
+  const root = await tempRoot(t)
   const file = logFile(root)
   // 目录由第一条日志创建，所以这里要自己先建（顺手钉住"目录不存在时 logLine 自己会建"）
   await mkdir(dirname(file), { recursive: true })
@@ -234,8 +236,8 @@ test('超过上限会轮转，旧内容进 .1 而不是被丢掉', async () => {
   assert.match(tailLog(root).lines.join('\n'), /轮转之后/)
 })
 
-test('makeLogger 同时写文件与转发宿主；宿主 logger 抛错也不影响写盘', async () => {
-  const root = await tempRoot()
+test('makeLogger 同时写文件与转发宿主；宿主 logger 抛错也不影响写盘', async (t) => {
+  const root = await tempRoot(t)
   const seen = []
   const ctx = { logger: { info: (...a) => seen.push(a.join(' ')), warn: () => { throw new Error('宿主坏了') } } }
   const log = makeLogger(ctx, root)
@@ -246,8 +248,8 @@ test('makeLogger 同时写文件与转发宿主；宿主 logger 抛错也不影�
   assert.deepEqual(seen, ['第一次'])
 })
 
-test('ctx 里没有 logger 也能用（测试环境与极老宿主）', async () => {
-  const root = await tempRoot()
+test('ctx 里没有 logger 也能用（测试环境与极老宿主）', async (t) => {
+  const root = await tempRoot(t)
   const log = makeLogger(undefined, root)
   assert.doesNotThrow(() => log.info('照写'))
   assert.equal(tailLog(root).lines.length, 1)
@@ -257,8 +259,8 @@ test('日志没有开关：DEFAULTS 里不存在 log 这组配置', () => {
   assert.equal('log' in DEFAULTS, false, '有开关就等于允许"出事那一刻才发现日志关着"')
 })
 
-test('tailEvents：给事件流尾部，且丢掉被截断的半截首行', async () => {
-  const root = await tempRoot()
+test('tailEvents：给事件流尾部，且丢掉被截断的半截首行', async (t) => {
+  const root = await tempRoot(t)
   const file = join(root, 'events.jsonl')
   const rows = []
   for (let i = 0; i < 8; i += 1) rows.push(JSON.stringify({ type: 'meta', text: `watched:2026-10-28 BV1xx411c7m${i}` }))
@@ -273,8 +275,8 @@ test('tailEvents：给事件流尾部，且丢掉被截断的半截首行', asyn
   assert.deepEqual(none.lines, [])
 })
 
-test('导出里把「配置允许」与「实际生效」分开写（另一台机器的排查就栽在只有前者）', async () => {
-  const root = await tempRoot()
+test('导出里把「配置允许」与「实际生效」分开写（另一台机器的排查就栽在只有前者）', async (t) => {
+  const root = await tempRoot(t)
   const text = buildBundle(root, {
     version: '0.6.2',
     restrict: { applied: 1, allow: ['growth_commit', 'her_recall', 'read_image'], effective: ['growth_commit'], guard: true, why: 'applied' },
@@ -284,8 +286,8 @@ test('导出里把「配置允许」与「实际生效」分开写（另一台�
   assert.match(text, /名单里没生效的: her_recall \/ read_image/)
 })
 
-test('没收窄时导出明说「她看得见全部工具」，不是「允许 0 个」', async () => {
-  const root = await tempRoot()
+test('没收窄时导出明说「她看得见全部工具」，不是「允许 0 个」', async (t) => {
+  const root = await tempRoot(t)
   const text = buildBundle(root, {
     version: '0.6.2',
     restrict: { applied: 0, allow: ['growth_commit', 'read_image'], effective: [], guard: true, why: 'deferred' },
@@ -294,8 +296,8 @@ test('没收窄时导出明说「她看得见全部工具」，不是「允许 0
   assert.match(text, /实际生效: 没收窄 —— 这一局她看得见全部工具/)
 })
 
-test('导出里带模型与图像输入（看不见画面有一半原因是模型不吃图）', async () => {
-  const root = await tempRoot()
+test('导出里带模型与图像输入（看不见画面有一半原因是模型不吃图）', async (t) => {
+  const root = await tempRoot(t)
   const yes = buildBundle(root, { model: { provider: 'deepseek', model: 'v4-flash', imageInput: true } })
   assert.match(yes, /模型: deepseek \/ v4-flash · 图像输入: 支持/)
   const no = buildBundle(root, { model: { provider: 'x', model: 'y', imageInput: false } })
@@ -305,8 +307,8 @@ test('导出里带模型与图像输入（看不见画面有一半原因是模�
   assert.match(maybe, /图像输入: 说不准/)
 })
 
-test('导出里带事件流尾部：watched: 这种计数只在事件流里，日志文件里一个字都没有', async () => {
-  const root = await tempRoot()
+test('导出里带事件流尾部：watched: 这种计数只在事件流里，日志文件里一个字都没有', async (t) => {
+  const root = await tempRoot(t)
   logBoot(root, '0.6.2 · test')
   writeFileSync(join(root, 'events.jsonl'), JSON.stringify({ type: 'meta', text: 'watched:2026-10-28 BV1xx411c7mD' }) + '\n', 'utf8')
   const text = buildBundle(root, { version: '0.6.2', lines: 5, eventLines: 5 })
@@ -317,8 +319,8 @@ test('导出里带事件流尾部：watched: 这种计数只在事件流里，�
   assert.match(text, /watched:2026-10-28 BV1xx411c7mD/)
 })
 
-test('导出的事件流不带正文：设置页答应了「不含正文」「没有她说过的话」', async () => {
-  const root = await tempRoot()
+test('导出的事件流不带正文：设置页答应了「不含正文」「没有她说过的话」', async (t) => {
+  const root = await tempRoot(t)
   const opts = { day: 1, stage: 1, source: 'system' }
   // 走真的 validateEvent：refuse.quote、ask.subject 这些带原话的字段，形状才和落盘一样。
   // 只删 text 挡不住它们，所以这里要钉的是「白名单之外一个字都不出去」。
@@ -376,8 +378,8 @@ function eventSection(text) {
   return out.slice(from + 1, to < 0 ? undefined : to).filter((l) => l !== '')
 }
 
-test('导出不带她记下的原文：her_note / her_appoint 的 use: 行只留「工具 + 成没成」', async () => {
-  const root = await tempRoot()
+test('导出不带她记下的原文：her_note / her_appoint 的 use: 行只留「工具 + 成没成」', async (t) => {
+  const root = await tempRoot(t)
   // 走真的 addNote / makeAppointment 和真的 withUse：回执的 echo 就是她写的原文，
   // use.js 的 heardLine 优先拿它拼进 `use:<工具> ok <那句>`。
   const note = withUse({ name: 'her_note', execute: (a) => addNote(root, a) }, { root, tool: 'her_note' })
@@ -407,8 +409,8 @@ test('导出不带她记下的原文：her_note / her_appoint 的 use: 行只留
   assert.match(rows[1].text, /^use:her_appoint ok（后面 \d+ 字不导出）$/)
 })
 
-test('导出的 meta 行：夹着人写的字的只留头和长度，不认识的前缀也一样', async () => {
-  const root = await tempRoot()
+test('导出的 meta 行：夹着人写的字的只留头和长度，不认识的前缀也一样', async (t) => {
+  const root = await tempRoot(t)
   const opts = { day: 1, stage: 1, source: 'system' }
   const mk = (text) => validateEvent({ type: 'meta', text }, opts)
   const rows = [
@@ -445,8 +447,8 @@ test('导出的 meta 行：夹着人写的字的只留头和长度，不认识�
   })
 })
 
-test('导出的 meta 行：纯记账的原样留着，没有后半句的也不动', async () => {
-  const root = await tempRoot()
+test('导出的 meta 行：纯记账的原样留着，没有后半句的也不动', async (t) => {
+  const root = await tempRoot(t)
   const opts = { day: 1, stage: 1, source: 'system' }
   const plain = [
     'sched:2026-11-05 2026-11-05T02:30:00.000Z',
@@ -503,8 +505,8 @@ test('导出的 meta 行：纯记账的原样留着，没有后半句的也不�
 // 2026-11-22 外部 issue：缺字段的调用被拒时，日志里以前只有 type=?，
 // 看不出「是漏了字段」还是「值写错了」——现场只能去翻会话日志。
 // 现在补一行 keys=…，把收到的键名原样摆出来。
-test('事件被校验拒收时，日志里带收到的键名', async () => {
-  const root = await tempRoot()
+test('事件被校验拒收时，日志里带收到的键名', async (t) => {
+  const root = await tempRoot(t)
   await assert.rejects(
     () => appendEvent({ text: '没有 type 的一条', topic: '一件小事' }, { source: 'tool' }, root),
     (e) => e.code === 'BAD_TYPE',

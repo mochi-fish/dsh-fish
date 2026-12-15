@@ -15,7 +15,7 @@
 
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { mkdtemp } from 'node:fs/promises'
+import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
@@ -129,10 +129,11 @@ test('收窄：cwd 是她的屋子但 id 不在册，认领前一下都不碰', 
   resetClaimWaiters()
 })
 
-test('身份：认领前一段不挂，认领后补挂', async () => {
+test('身份：认领前一段不挂，认领后补挂', async (t) => {
   resetHerSessions()
   resetClaimWaiters()
   const root = await mkdtemp(join(tmpdir(), 'fish-claim-'))
+  t.after(() => rm(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 }))
   const her = paths(root).herDir
   const ctx = fakeCtx()
   registerIdentity(ctx, { root, herDir: her, log: () => {} })
@@ -150,10 +151,11 @@ test('身份：认领前一段不挂，认领后补挂', async () => {
   resetClaimWaiters()
 })
 
-test('桥接全链路：群里的话进来才认领，本地客户端的字不算', async () => {
+test('桥接全链路：群里的话进来才认领，本地客户端的字不算', async (t) => {
   resetHerSessions()
   resetClaimWaiters()
   const root = await mkdtemp(join(tmpdir(), 'fish-claim-turn-'))
+  t.after(() => rm(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 }))
   const her = paths(root).herDir
   const ctx = fakeCtx()
   registerTurns(ctx, { root, log: () => {} })
@@ -180,8 +182,9 @@ test('桥接全链路：群里的话进来才认领，本地客户端的字不�
   resetClaimWaiters()
 })
 
-test('插件中转的私聊来信也能认（dsh-onebot-qq 的 plugin: 前缀）', async () => {
+test('插件中转的私聊来信也能认（dsh-onebot-qq 的 plugin: 前缀）', async (t) => {
   const root2 = await mkdtemp(join(tmpdir(), 'fish-claim-relay-'))
+  t.after(() => rm(root2, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 }))
   const her = paths(root2).herDir
   const ctx2 = fakeCtx()
   registerTurns(ctx2, { root: root2, log: () => {} })

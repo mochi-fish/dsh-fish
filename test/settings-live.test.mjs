@@ -10,12 +10,14 @@ import { buildSections, keepCount, foldOlderBeliefs } from '../lib/persona.js'
 // 改了什么都不会变。查下来是真的：两个键从 0.1.0 起只存在于默认值/白名单/界面，
 // 没有任何一行代码读它。这个文件守住「现在有人读了，而且行为对得上说法」。
 
-function tmpRoot() {
-  return fs.mkdtempSync(path.join(os.tmpdir(), 'dsh-fish-keep-'))
+function tmpRoot(t) {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'dsh-fish-keep-'))
+  t.after(() => fs.rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 }))
+  return root
 }
 
-test('日记留多久：超期的删掉，没超期的留着', async () => {
-  const root = tmpRoot()
+test('日记留多久：超期的删掉，没超期的留着', async (t) => {
+  const root = tmpRoot(t)
   const dir = paths(root).diaryDir
   fs.mkdirSync(dir, { recursive: true })
   for (const d of ['2026-11-08', '2026-10-10', '2026-09-01']) {
@@ -27,8 +29,8 @@ test('日记留多久：超期的删掉，没超期的留着', async () => {
   assert.deepEqual(left, ['2026-10-10.md', '2026-11-08.md'])
 })
 
-test('日记留多久：0 = 永久保留，一个都不删', async () => {
-  const root = tmpRoot()
+test('日记留多久：0 = 永久保留，一个都不删', async (t) => {
+  const root = tmpRoot(t)
   const dir = paths(root).diaryDir
   fs.mkdirSync(dir, { recursive: true })
   fs.writeFileSync(path.join(dir, '2020-01-01.md'), '很久以前\n', 'utf8')
@@ -37,10 +39,10 @@ test('日记留多久：0 = 永久保留，一个都不删', async () => {
   assert.deepEqual(fs.readdirSync(dir), ['2020-01-01.md'])
 })
 
-test('日记留多久：填了小数点（0.5）也不许把历史全删掉', async () => {
+test('日记留多久：填了小数点（0.5）也不许把历史全删掉', async (t) => {
   // 设置页是数字输入框，有人会填 0.5「留半天」。不夹取的话 Math.floor(0.5) = 0 天，
   // cutoff 变成今天，历史日记一条不剩（2026-12-07，审查报告 P0-4）。
-  const root = tmpRoot()
+  const root = tmpRoot(t)
   const dir = paths(root).diaryDir
   fs.mkdirSync(dir, { recursive: true })
   fs.writeFileSync(path.join(dir, '2020-01-01.md'), '很久以前\n', 'utf8')
@@ -48,8 +50,8 @@ test('日记留多久：填了小数点（0.5）也不许把历史全删掉', as
   assert.deepEqual(fs.readdirSync(dir), ['2020-01-01.md'])
 })
 
-test('日记留多久：只动顶层 YYYY-MM-DD.md，archive/ 与别的文件不碰', async () => {
-  const root = tmpRoot()
+test('日记留多久：只动顶层 YYYY-MM-DD.md，archive/ 与别的文件不碰', async (t) => {
+  const root = tmpRoot(t)
   const dir = paths(root).diaryDir
   fs.mkdirSync(path.join(dir, 'archive'), { recursive: true })
   fs.writeFileSync(path.join(dir, 'archive', '2020-01-01.md'), '旧稿\n', 'utf8')

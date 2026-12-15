@@ -28,7 +28,11 @@ import { join } from 'node:path'
 import { attachIdentity, TOOLS_SECTION, resetIdentityCache } from '../lib/identity.js'
 import { registerToolRestrict, PRESET_TOOLS, HER_TOOLS } from '../lib/restrict.js'
 
-const tmp = () => fs.mkdtempSync(join(os.tmpdir(), 'fish-preset-'))
+const tmp = (t) => {
+  const root = fs.mkdtempSync(join(os.tmpdir(), 'fish-preset-'))
+  t.after(() => fs.rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 }))
+  return root
+}
 
 /** 够用的假 ctx（只需要 on('agent/created')）。 */
 function fakeCtx() {
@@ -62,9 +66,9 @@ function surfaceNames(text) {
   return m ? m[1].split('、').map((s) => s.trim()).filter(Boolean) : []
 }
 
-test('preset 那几件这条会话没有时：提示词不念它们（白名单里写着也不念）', () => {
+test('preset 那几件这条会话没有时：提示词不念它们（白名单里写着也不念）', (t) => {
   resetIdentityCache()
-  const root = tmp()
+  const root = tmp(t)
   const herDir = join(root, 'home')
   fs.mkdirSync(herDir, { recursive: true })
   fs.writeFileSync(join(herDir, '她的身份.md'), '我是她', 'utf8')
@@ -88,9 +92,9 @@ test('preset 那几件这条会话没有时：提示词不念它们（白名单�
   assert.ok(names.includes('growth_commit'), `她自己的工具要在里面：${names.join('、')}`)
 })
 
-test('preset 那几件都在时：提示词照常念（白名单 ∩ 看得见）', () => {
+test('preset 那几件都在时：提示词照常念（白名单 ∩ 看得见）', (t) => {
   resetIdentityCache()
-  const root = tmp()
+  const root = tmp(t)
   const herDir = join(root, 'home')
   fs.mkdirSync(herDir, { recursive: true })
   fs.writeFileSync(join(herDir, '她的身份.md'), '我是她', 'utf8')
@@ -109,9 +113,9 @@ test('preset 那几件都在时：提示词照常念（白名单 ∩ 看得见�
   }
 })
 
-test('看得见的比白名单多（别的插件塞进来的）时：只念白名单里的那部分', () => {
+test('看得见的比白名单多（别的插件塞进来的）时：只念白名单里的那部分', (t) => {
   resetIdentityCache()
-  const root = tmp()
+  const root = tmp(t)
   const herDir = join(root, 'home')
   fs.mkdirSync(herDir, { recursive: true })
   fs.writeFileSync(join(herDir, '她的身份.md'), '我是她', 'utf8')
@@ -129,9 +133,9 @@ test('看得见的比白名单多（别的插件塞进来的）时：只念白�
   assert.ok(names.includes('growth_commit'))
 })
 
-test('一件都对不上时：退回白名单那份，不擅自说成「一样都没有」', () => {
+test('一件都对不上时：退回白名单那份，不擅自说成「一样都没有」', (t) => {
   resetIdentityCache()
-  const root = tmp()
+  const root = tmp(t)
   const herDir = join(root, 'home')
   fs.mkdirSync(herDir, { recursive: true })
   fs.writeFileSync(join(herDir, '她的身份.md'), '我是她', 'utf8')

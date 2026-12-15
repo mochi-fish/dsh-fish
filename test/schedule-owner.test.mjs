@@ -14,7 +14,7 @@
 
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { mkdtemp, mkdir, writeFile } from 'node:fs/promises'
+import { mkdtemp, mkdir, writeFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
@@ -25,14 +25,15 @@ import {
 import { rememberHerSession, resetHerSessions, isHerSessionId, registerToolRestrict } from '../lib/restrict.js'
 import { paths } from '../lib/store.js'
 
-async function tempRoot() {
+async function tempRoot(t) {
   const root = await mkdtemp(join(tmpdir(), 'fish-sched-'))
+  t.after(() => rm(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 }))
   await mkdir(paths(root).root, { recursive: true })
   return root
 }
 
-test('归属本子：记过才认，坏了当空', async () => {
-  const root = await tempRoot()
+test('归属本子：记过才认，坏了当空', async (t) => {
+  const root = await tempRoot(t)
   assert.equal(ledgerSessionOf(root, 'schedule-a'), undefined)
   rememberSchedule(root, 'schedule-a', 'session-her-1')
   assert.equal(ledgerSessionOf(root, 'schedule-a'), 'session-her-1')
@@ -42,8 +43,8 @@ test('归属本子：记过才认，坏了当空', async () => {
   assert.deepEqual(readScheduleLedger(root), {}, '读坏了当空，不抛')
 })
 
-test('判据：本子 / target / 读不到', async () => {
-  const root = await tempRoot()
+test('判据：本子 / target / 读不到', async (t) => {
+  const root = await tempRoot(t)
   const her = paths(root).herDir
   const isMine = (sid) => sid === 'session-her-1'
   const svc = (entries) => ({ catalog: async () => entries })
@@ -92,9 +93,9 @@ test('会话 id 只认她的台账；他没被写进别的家', () => {
   resetHerSessions()
 })
 
-test('她真去改别人的闹钟：pre-execute 直接挡住', async () => {
+test('她真去改别人的闹钟：pre-execute 直接挡住', async (t) => {
   resetHerSessions()
-  const root = await tempRoot()
+  const root = await tempRoot(t)
   const her = paths(root).herDir
   rememberHerSession('session-her-1', her)
 

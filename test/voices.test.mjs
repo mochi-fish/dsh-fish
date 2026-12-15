@@ -8,7 +8,7 @@ import { deriveSelf, DAY_MS } from '../lib/derive.js'
 import { personaLine } from '../lib/persona.js'
 import { CATALOG, availableFor } from '../lib/events.js'
 import { validateEvent } from '../lib/schema.js'
-import { mkdtemp, readFile } from 'node:fs/promises'
+import { mkdtemp, readFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
@@ -234,8 +234,9 @@ test('someone_said：只有读到还没认下的评论时才出，问的是「�
 
 // ------------------------------------------------------------------- 落盘
 
-test('一轮浏览只留一条；关掉开关就一条都不留', async () => {
+test('一轮浏览只留一条；关掉开关就一条都不留', async (t) => {
   const root = await mkdtemp(join(tmpdir(), 'fish-voice-'))
+  t.after(() => rm(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 }))
   const packs = [pack('BV1', [{ text: '这个剪辑真的绝了', like: 9999 }])]
   const v = await recordVoice({ packs, events: [], model: { day: 2, stage: 1 }, root, cfg: {}, rng: () => 0.99 })
   assert.equal(v.why, 'liked')
@@ -244,6 +245,7 @@ test('一轮浏览只留一条；关掉开关就一条都不留', async () => {
   assert.match(raw, /这个剪辑真的绝了/)
 
   const root2 = await mkdtemp(join(tmpdir(), 'fish-voice-off-'))
+  t.after(() => rm(root2, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 }))
   const off = await recordVoice({ packs, events: [], model: { day: 2, stage: 1 }, root: root2, cfg: { browse: { voices: false } }, rng: () => 0.99 })
   assert.equal(off, null)
 })

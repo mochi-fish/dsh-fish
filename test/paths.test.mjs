@@ -19,10 +19,14 @@ import { readObserveSourceSync } from '../test-support/observe-source.mjs'
 const CLIENT = fs.readFileSync(new URL('../lib/client.js', import.meta.url), 'utf8')
 const OBSERVE = readObserveSourceSync()
 
-const tmp = () => fs.mkdtempSync(join(os.tmpdir(), 'fish-paths-'))
+const tmp = (t) => {
+  const root = fs.mkdtempSync(join(os.tmpdir(), 'fish-paths-'))
+  t.after(() => fs.rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 }))
+  return root
+}
 
-test('readme：缺了就写一份，带着版本标记', () => {
-  const root = tmp()
+test('readme：缺了就写一份，带着版本标记', (t) => {
+  const root = tmp(t)
   const r = ensureDataReadme(root)
   assert.equal(r.wrote, true)
   const text = fs.readFileSync(join(root, README_NAME), 'utf8')
@@ -32,8 +36,8 @@ test('readme：缺了就写一份，带着版本标记', () => {
   assert.equal(text, README_TEXT)
 })
 
-test('readme：已经是当前版本就不覆盖（用户改过的内容不许被冲掉）', () => {
-  const root = tmp()
+test('readme：已经是当前版本就不覆盖（用户改过的内容不许被冲掉）', (t) => {
+  const root = tmp(t)
   ensureDataReadme(root)
   const file = join(root, README_NAME)
   fs.writeFileSync(file, `${README_MARK}\n我自己的笔记\n`, 'utf8')
@@ -43,8 +47,8 @@ test('readme：已经是当前版本就不覆盖（用户改过的内容不许�
   assert.ok(fs.readFileSync(file, 'utf8').includes('我自己的笔记'))
 })
 
-test('readme：版本标记落后就重写', () => {
-  const root = tmp()
+test('readme：版本标记落后就重写', (t) => {
+  const root = tmp(t)
   const file = join(root, README_NAME)
   fs.writeFileSync(file, '<!-- fish-docs:v0 -->\n旧的说明\n', 'utf8')
   const r = ensureDataReadme(root)
@@ -52,9 +56,9 @@ test('readme：版本标记落后就重写', () => {
   assert.ok(fs.readFileSync(file, 'utf8').startsWith(README_MARK))
 })
 
-test('readme：写不进去也不抛（观测台顺手调它，不该拖垮整页）', () => {
+test('readme：写不进去也不抛（观测台顺手调它，不该拖垮整页）', (t) => {
   // 拿一个「父级是文件」的路径：mkdir 会 ENOTDIR，ensureDataReadme 必须吞掉它。
-  const base = tmp()
+  const base = tmp(t)
   const file = join(base, 'not-a-dir')
   fs.writeFileSync(file, 'x', 'utf8')
   const r = ensureDataReadme(join(file, 'sub'))

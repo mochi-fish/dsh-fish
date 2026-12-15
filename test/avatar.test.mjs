@@ -27,7 +27,11 @@ const CLIENT = fs.readFileSync(new URL('../lib/client.js', import.meta.url), 'ut
 const OBSERVE = readObserveSourceSync()
 const AVATAR = fs.readFileSync(new URL('../lib/avatar.js', import.meta.url), 'utf8')
 
-const tmp = () => fs.mkdtempSync(join(os.tmpdir(), 'fish-avatar-'))
+const tmp = (t) => {
+  const root = fs.mkdtempSync(join(os.tmpdir(), 'fish-avatar-'))
+  t.after(() => fs.rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 }))
+  return root
+}
 
 // 1×1 透明 PNG
 const PNG = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8AAAwAB/gGkY8H1AAAAAElFTkSuQmCC'
@@ -37,16 +41,16 @@ const JPEG = Buffer.from([
   0x01, 0x00, 0x00, 0x01, 0x00, 0x01, 0x00, 0x00, 0xff, 0xd9,
 ]).toString('base64')
 
-test('没有头像时：present=false，avatarFile 返回 null', () => {
-  const root = tmp()
+test('没有头像时：present=false，avatarFile 返回 null', (t) => {
+  const root = tmp(t)
   assert.equal(avatarFile(root), null)
   const info = avatarInfo(root)
   assert.equal(info.present, false)
   assert.equal(info.bytes, 0)
 })
 
-test('存一张 png：落盘成 avatar.png，info 能读出大小', () => {
-  const root = tmp()
+test('存一张 png：落盘成 avatar.png，info 能读出大小', (t) => {
+  const root = tmp(t)
   const r = saveAvatar(root, { data: PNG, mime: 'image/png' })
   assert.equal(r.ok, true)
   assert.equal(r.mime, 'image/png')
@@ -59,15 +63,15 @@ test('存一张 png：落盘成 avatar.png，info 能读出大小', () => {
   assert.ok(info.bytes > 0)
 })
 
-test('带 data URL 前缀也认', () => {
-  const root = tmp()
+test('带 data URL 前缀也认', (t) => {
+  const root = tmp(t)
   const r = saveAvatar(root, { data: `data:image/png;base64,${PNG}`, mime: 'image/png' })
   assert.equal(r.ok, true)
   assert.ok(fs.existsSync(join(root, 'avatar.png')))
 })
 
-test('只认四种图片格式：别的类型直接拒，不落盘', () => {
-  const root = tmp()
+test('只认四种图片格式：别的类型直接拒，不落盘', (t) => {
+  const root = tmp(t)
   for (const mime of ['text/plain', 'image/bmp', 'application/pdf', 'image/svg+xml']) {
     const r = saveAvatar(root, { data: PNG, mime })
     assert.equal(r.ok, false, `${mime} 应该被拒`)
@@ -77,8 +81,8 @@ test('只认四种图片格式：别的类型直接拒，不落盘', () => {
   assert.equal(avatarFile(root), null)
 })
 
-test('超过 2MB 拒收，并说清多大', () => {
-  const root = tmp()
+test('超过 2MB 拒收，并说清多大', (t) => {
+  const root = tmp(t)
   const big = Buffer.alloc(AVATAR_MAX_BYTES + 1024, 1).toString('base64')
   const r = saveAvatar(root, { data: big, mime: 'image/png' })
   assert.equal(r.ok, false)
@@ -86,8 +90,8 @@ test('超过 2MB 拒收，并说清多大', () => {
   assert.equal(avatarFile(root), null)
 })
 
-test('换格式时旧文件被清掉（/avatar 不会读到两张里的旧那张）', () => {
-  const root = tmp()
+test('换格式时旧文件被清掉（/avatar 不会读到两张里的旧那张）', (t) => {
+  const root = tmp(t)
   saveAvatar(root, { data: PNG, mime: 'image/png' })
   assert.ok(fs.existsSync(join(root, 'avatar.png')))
   saveAvatar(root, { data: JPEG, mime: 'image/jpeg' })
@@ -95,8 +99,8 @@ test('换格式时旧文件被清掉（/avatar 不会读到两张里的旧那张
   assert.ok(!fs.existsSync(join(root, 'avatar.png')), '旧 png 必须清掉')
 })
 
-test('格式与文件头对不上就拒：改个 mime 混不进来（审查报告 P1-12）', () => {
-  const root = tmp()
+test('格式与文件头对不上就拒：改个 mime 混不进来（审查报告 P1-12）', (t) => {
+  const root = tmp(t)
   // PNG 的字节、说自己是 jpeg
   const r = saveAvatar(root, { data: PNG, mime: 'image/jpeg' })
   assert.equal(r.ok, false)
@@ -109,8 +113,8 @@ test('格式与文件头对不上就拒：改个 mime 混不进来（审查报�
   assert.equal(avatarFile(root), null)
 })
 
-test('移除：第一次真删，第二次就算没有也不报错', () => {
-  const root = tmp()
+test('移除：第一次真删，第二次就算没有也不报错', (t) => {
+  const root = tmp(t)
   saveAvatar(root, { data: PNG, mime: 'image/png' })
   const a = removeAvatar(root)
   assert.deepEqual([a.ok, a.removed], [true, true])
@@ -119,8 +123,8 @@ test('移除：第一次真删，第二次就算没有也不报错', () => {
   assert.deepEqual([b.ok, b.removed], [true, false])
 })
 
-test('空输入不抛，只回 why', () => {
-  const root = tmp()
+test('空输入不抛，只回 why', (t) => {
+  const root = tmp(t)
   for (const bad of [null, undefined, {}, { data: '', mime: 'image/png' }, { data: PNG }]) {
     const r = saveAvatar(root, bad)
     assert.equal(r.ok, false)

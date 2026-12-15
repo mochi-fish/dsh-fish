@@ -10,14 +10,15 @@
 
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { mkdtemp, readFile, writeFile } from 'node:fs/promises'
+import { mkdtemp, readFile, writeFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { SLOW_DERIVE_MS, slowDeriveNote } from '../lib/selfdoc.js'
 import { logFile } from '../lib/log.js'
 
-test('慢派生：没到阈值不写，到了写一行', async () => {
+test('慢派生：没到阈值不写，到了写一行', async (t) => {
   const root = await mkdtemp(join(tmpdir(), 'fish-slow-'))
+  t.after(() => rm(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 }))
   assert.equal(slowDeriveNote(root, { ms: SLOW_DERIVE_MS - 1, events: 10, beliefs: 3 }), false)
   await assert.rejects(readFile(logFile(root), 'utf8'))
 
@@ -29,20 +30,23 @@ test('慢派生：没到阈值不写，到了写一行', async () => {
   assert.match(text, /"beliefs":40/)
 })
 
-test('慢派生：恰好等于阈值也算慢（>= 而不是 >）', async () => {
+test('慢派生：恰好等于阈值也算慢（>= 而不是 >）', async (t) => {
   const root = await mkdtemp(join(tmpdir(), 'fish-slow-eq-'))
+  t.after(() => rm(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 }))
   assert.equal(slowDeriveNote(root, { ms: SLOW_DERIVE_MS }), true)
 })
 
-test('慢派生：只记数，不带任何文本字段', async () => {
+test('慢派生：只记数，不带任何文本字段', async (t) => {
   const root = await mkdtemp(join(tmpdir(), 'fish-slow-notext-'))
+  t.after(() => rm(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 }))
   slowDeriveNote(root, { ms: 800, events: 5, beliefs: 2, text: '她说过的那句话' })
   const text = await readFile(logFile(root), 'utf8')
   assert.doesNotMatch(text, /她说过的那句话/)
 })
 
-test('慢派生：写不进去也不抛', async () => {
+test('慢派生：写不进去也不抛', async (t) => {
   const dir = await mkdtemp(join(tmpdir(), 'fish-slow-bad-'))
+  t.after(() => rm(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 }))
   const fakeRoot = join(dir, 'not-a-dir')
   await writeFile(fakeRoot, 'x', 'utf8')
   assert.equal(slowDeriveNote(fakeRoot, { ms: 9999, events: 1, beliefs: 0 }), false)
