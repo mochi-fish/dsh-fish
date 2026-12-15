@@ -2,10 +2,13 @@
 
 这里只放近期面向使用者的摘要。逐版说明见 [发布记录索引](https://github.com/mochi-fish/dsh-fish/blob/main/docs/releases/README.md)，完整历史与迁移细节见 [历史变更记录](https://github.com/mochi-fish/dsh-fish/blob/main/docs/releases/CHANGELOG.md)。历史记录里的日期、测试数量与性能数据属于当时版本，不代表当前验证结果。
 
-## 未发布
+## 1.3.9 — 2026-12-16
 
+- **分开记录翻阅、尝试和做成。** 翻日记和列作品不算创作，工具返回失败时不记成功。观察器核对写日记的时间，减少把别人的动作当成自己的情况。[#190](https://github.com/mochi-fish/dsh-fish/issues/190)
 - **修正说法的回执不再像被拒绝。** 用 `revise` 换个说法时，回执明确说「新的说法已经记下；旧说法退到背后，只给这句撑腰，不再单独算一条」，不再写容易误读的「不是改口」；判断与记忆方式不变。
 - **翻自己的原文档案不再算作动手证据。** `her_archive` 归为只读工具；旧记录里被误记为动作的复核结果也按只读处理，不再为「我做过」背书。
+
+[1.3.9 更新说明](https://github.com/mochi-fish/dsh-fish/blob/main/docs/releases/RELEASE-NOTES-1.3.9.md)
 
 ## 1.3.8 — 2026-12-16
 

@@ -4,6 +4,7 @@
 
 ## 1.3.x
 
+- [1.3.9](RELEASE-NOTES-1.3.9.md)
 - [1.3.8](RELEASE-NOTES-1.3.8.md)
 - [1.3.7](RELEASE-NOTES-1.3.7.md)
 - [1.3.6](RELEASE-NOTES-1.3.6.md)
