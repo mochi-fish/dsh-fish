@@ -1,5 +1,7 @@
 # dsh-fish 1.3.10 更新说明
 
+[← 全部版本](https://github.com/mochi-fish/dsh-fish/blob/main/docs/releases/README.md)
+
 2026-12-16
 
 ## 回看当时做了什么
@@ -12,11 +14,21 @@
 
 已写入的旧档案保持原样。升级不会启用原本关闭的档案，也不会重建书房。
 
+复核报表会把同一段回答里的几件事分别指回对应原句，不再整段共用开头一句。
+
 ## 有想问的才问
 
 提问卡改为让她自己决定是否接着问以前留过的事。没有想问的可以留空，隔一段时间再次抽到这张卡，也不用解释上次为什么没问。抽卡条件和每日提问上限不变。
 
 核对第一人称经历时，观察器能识别带出门或请神标记的日记。她陈述一件事后又问了一句，前面的陈述仍会参与核对。这项观察不会代写她的回复。[跟进 #190](https://github.com/mochi-fish/dsh-fish/issues/190)
+
+## 按日子翻记忆
+
+回忆日常记忆时，问某一天不会再翻出同月别的日子。标题或正文里写明的日期才用于筛选；写了年份要原文也有相同年份，没写年份可以跨年。其他关键词只用来给同一天的候选排序。[trillion-context #12](https://github.com/mochi-fish/trillion-context/issues/12)
+
+## 回复里不再漏出定位标记
+
+宿主偶尔会在回复正文里漏出上下文消息定位标记。现在这些标记会被清理干净，跨行写出的、流式分块到一半的也会处理；代码块里作为示例写的、以及 Markdown 引用行仍保持原样。[#260](https://github.com/mochi-fish/dsh-fish/issues/260)
 
 ## 升级
 
@@ -25,5 +37,3 @@
 ```bash
 dsh plugin --profile desktop add "@ssamurias/dsh-fish@1.3.10"
 ```
-
-[全部版本](https://github.com/mochi-fish/dsh-fish/blob/main/docs/releases/README.md)

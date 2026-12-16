@@ -1,3 +1,33 @@
+## 1.3.10 — 2026-12-16
+
+- **原文档案按调用编号核对工具结果（#190）。** `archive.js` 新增 `PASSIVE_TOOLS`、`isArchiveAction`（只读工具和列作品不算动手）与 `archiveToolStatus`（`isError` / `value.ok === false` / `ok:false` 记失败，`value.ok:true` / `ok:true` 记成功，`value.queued:true` 或只有正常返回标记时记 `null`）；`archive-import.js` 导入旧会话按同一边界只保留动手工具；`archive.js` 渲染工具行改为 `ok` / `失败` / `未确认`，`turns.js` 用 `archiveToolStatus` 写入实时结果；`doing.js` 导出 `sessionOf` / `argsOf` / `isWorkList`。旧档案不重算。
+- **工具回执缺 callId 时按唯一同名调用核对（#190）。** `turns.js` 监听 `tools/pre-execute` 把 `callId`/name 放进待定表（入队串行，避免与读盘赛跑）；`tools/result` 没有编号且当前只剩一笔同名调用（非列作品）时补上编号；多笔同名不猜；有编号回执按原路径。`turns.js` 的清理函数也解绑该监听。
+- **出门/请神的日记标记按真实日记核对。** `didclaim.js` 把 `diary:YYYY-MM-DD` 放宽为 `/^diary:\d{4}-\d{2}-\d{2}(?: |$)/`；陈述后接问句时只跳过问句最后一个小句，前面陈述仍参与核对。
+- **复核报表按句指回原话。** `didclaim.js` 的 `claimSentence` 按 `(state, verb, object)` 在每句定位原句，`claim-report` 的引用与证据不再共用段落开头；整句提问不记。
+- **提问卡可留空。** `events.js` 提问卡去掉「憋了几天」预设，`repeatNote: false`，提示为以前留过、现在还想问就问，没有就空着。
+- **日常记忆按完整日期筛选（trillion-context #12）。** `memory-portable.js` 新增 `mentionedDays` 解析 `YYYY-MM-DD` / `YYYY年M月D日` 的标题和正文日期；写年份要求原文同年，未写年份可跨年，其他词只排序；`memory-transaction` 测试新增用例。
+- **回复正文上下文定位标记清洗（#260）。** `scrub.js` 只认带 `tokens=` 的 `<cp tokens=...>` 定位标记，围栏内代码保留；`hasLeakedToolSyntax` / `stripLeakedToolSyntax` 处理闭合、未闭合残标和流式未写完标记（`looksPartialMarker` 认 `cp`）；`stripContextRefs` 移除围栏外标记。后续修复（#261/#262/#263）：长标记、比较式、跨行 `>`、CRLF、残标/跨行闭合与 Markdown 引用；只有编号+闭标签或 `/>` 才连下一行删除，避免吃掉 Markdown 引用 `>`；`scrub.test.mjs` 新增用例。
+- **测试与说明修正：** `test/restrict-boot.test.mjs` 覆盖 `her_archive` / 只读工具分类等；更正 1.3.7 说明中 `her_archive` 误判从 1.3.9 起修复。`node --test` 4531 条 / 315 个测试文件全绿；`doc-check` 4531/315、`pack-check`、`build-client --check`、`build-map-html --check`、`tsc --noEmit` 全过。
+
+## 1.3.9 — 2026-12-16
+
+- **修正说法的回执更清楚（01eaf5b）。** `capture.js` 的 `revise` 回执不再写容易误读的「不是改口」，明确说明新说法已记下、旧说法退到背后只给这句撑腰、不再单独算一条；判断与记忆方式不变。
+- **翻原文档案归只读（41926136）。** `her_archive` 归为只读工具／self，旧 `effect` 证据不再为「我做过」背书；`doing.js` / `didclaim.js` 同步。
+- **完成动作核对与日记时间匹配（3b0b812）。** `didclaim.js` 核对「我做了」时区分真实完成；观察器按本地日期匹配日记时间；`claim-report` 同步只读复核口径。
+- 测试基线 **4523 条（315 个测试文件）**。
+
+## 1.3.8 — 2026-12-16
+
+- **切换日常记忆后端时保留暂停期间的新经历（#242，1343c28）。** `memory-portable.js` / `memory-provider.js` / `memory-transaction.js`：迁出从已核验的原生快照之后继续，迁回时保留暂停前的本地位置；重试和从备份恢复都能接上新事件，旧迁移不自动重算；记忆后端协议文档同步更新。
+- 测试基线 **4521 条（315 个测试文件）**。
+
+## 1.3.7 — 2026-12-15
+
+- **换房后优先查上一间书房（trillion-context #2，4d00318）。** 启用 `her_archive` 并选用 trillion 时，显式跨房检索和统计会沿换房记录查上一间，即使它没有本地索引；只取直接上一间，群房的不同编号写法统一排除，并区分部分响应与 8 间上限。
+- **观看和制作的证据分开（#190，009b9c5）。** 修正工具回执把观看和制作失败算作动手的情况；只读复核报表按本地日期筛选、排除后来才有的证据，遇到损坏的作品表也保留原文件。1.3.7 / 1.3.8 的动手回合 `her_archive` 误判到 1.3.9 修复。
+- **排查手册补充（84d43a5）。** 长会话缓存变化、上下文超限和命令里的方括号问题。
+- 测试基线 **4520 条（315 个测试文件）**。
+
 ## 1.3.6 — 2026-12-15
 
 - **长时间养着不再越跑越卡。** `derive` 的大句相似度在派生窗口里按 FIFO 复用语料 bigram、按排序后的整型 gram 数组比较；兴趣聚簇按窗口 memo，不再每分钟整份重聚；`soulCard` 不再用精确到毫秒的时间戳绕缓存；`derivecache` 数据目录已不在时不再为缓存重建目录；只查当前这一阵的判断不再因毫秒时间戳反复全量重算。
