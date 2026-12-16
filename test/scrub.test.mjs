@@ -676,3 +676,50 @@ test('hasLeakedToolSyntax：没闭合的残标也判脏，别让账本原样收�
   // 她在讲这个标签、后面没有属性名，不算脏
   assert.equal(hasLeakedToolSyntax('那个标签是 <her_note 这样的。'), false)
 })
+
+/* ---------------------------------------------------------------------------
+ * issue #260（2026-12-16）：上下文层的消息定位标记漏进正文
+ *
+ * 模型会把 `<cp tokens="1" text="2026-12-16 18:01:14">m01287</cp>` 这种
+ * 定位标记当正文抄出来。它既不是 DSML，也不是注册过的工具名，所以原来的
+ * 只认 DSML + 工具名的清洗看不到它。
+ * ------------------------------------------------------------------------- */
+
+test('上下文层的 cp 定位标记整段删掉（issue #260）', () => {
+  const raw = '你过了就好——先恭喜。\n舍友要再一轮，那还得再紧张一次。是什么复试？\n\n'
+    + '<cp tokens="1" text="2026-12-16 18:01:14">m01287</cp>'
+  assert.equal(stripLeakedToolSyntax(raw), '你过了就好——先恭喜。\n舍友要再一轮，那还得再紧张一次。是什么复试？')
+  assert.equal(hasLeakedToolSyntax(raw), true)
+  assert.equal(stripLeakedToolSyntax('前文。<cp tokens="1" text="x">m00001</cp>后文。'), '前文。后文。')
+  // 属性先后、单引号、别的编号也一样认
+  assert.equal(stripLeakedToolSyntax('a<cp text="x" tokens=\'2\'>m12</cp>b'), 'ab')
+  // 没有 tokens 的普通 cp 标签不是这条标记
+  const plain = '他在讲 <cp> 标签和 </cp>。'
+  assert.equal(stripLeakedToolSyntax(plain), plain)
+  assert.equal(hasLeakedToolSyntax(plain), false)
+  // 代码块里的示例要保持原样
+  const fenced = '```\n<cp tokens="1" text="x">m00001</cp>\n```'
+  assert.equal(stripLeakedToolSyntax(fenced), fenced)
+  assert.equal(hasLeakedToolSyntax(fenced), false)
+  // 提到一半的标记也判脏
+  assert.equal(hasLeakedToolSyntax('话。<cp tokens="1"'), true)
+})
+
+test('llm/stream：cp 定位标记被拆进多个 chunk 时也不漏出来（issue #260）', async () => {
+  let handler = null
+  const agent = { ctx: { on: (evt, fn) => { if (evt === 'llm/stream') handler = fn; return () => {} } }, session: { header: { id: 's1' } } }
+  attachStreamScrub(agent, { log: () => {} })
+  const full = '先恭喜。\n\n<cp tokens="1" text="2026-12-16 18:01:14">m01287</cp>'
+  const chunks = [
+    { type: 'block-start', index: 0, blockType: 'text' },
+    { type: 'text-delta', index: 0, text: '先恭喜。\n\n<cp tokens="1" text="2026-12-16 18:01:14">' },
+    { type: 'text-delta', index: 0, text: 'm01287</c' },
+    { type: 'text-delta', index: 0, text: 'p>' },
+    { type: 'block-end', index: 0, block: { type: 'text', text: full } },
+    { type: 'finish', reason: 'stop' },
+  ]
+  const out = await collect(handler({ sessionId: 's1' }, () => streamOf(chunks)))
+  const deltas = out.filter((c) => c.type === 'text-delta').map((c) => c.text).join('')
+  assert.equal(deltas, '先恭喜。\n\n')
+  assert.equal(out.find((c) => c.type === 'block-end').block.text, '先恭喜。')
+})

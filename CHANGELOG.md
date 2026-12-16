@@ -2,6 +2,11 @@
 
 这里只放近期面向使用者的摘要。逐版说明见 [发布记录索引](https://github.com/mochi-fish/dsh-fish/blob/main/docs/releases/README.md)，完整历史与迁移细节见 [历史变更记录](https://github.com/mochi-fish/dsh-fish/blob/main/docs/releases/CHANGELOG.md)。历史记录里的日期、测试数量与性能数据属于当时版本，不代表当前验证结果。
 
+## 未发布
+
+- **回忆日常记忆时，问某一天不会再翻出同月别的日子。** 标题或正文里写明的日期才用于筛选；写了年份要求原文也有相同年份，没写年份可跨年。其他关键词只用于给同一天的候选排序。[trillion-context #12](https://github.com/mochi-fish/trillion-context/issues/12)
+- **回复正文里偶尔漏出的上下文消息定位标记会被洗掉。** 代码块里作为示例写的仍保持原样。[#260](https://github.com/mochi-fish/dsh-fish/issues/260)
+
 ## 1.3.10 — 2026-12-16
 
 - **原文档案按调用编号核对工具结果。** 保存空稿被拒会记为失败，列作品和翻日记不算动手。缺少明确结果时显示「未确认」，从旧会话导入也按这个规则处理。已写入的旧档案不重算。[#190](https://github.com/mochi-fish/dsh-fish/issues/190)
