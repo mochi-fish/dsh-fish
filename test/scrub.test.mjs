@@ -737,6 +737,7 @@ test('llm/stream：cp 定位标记被拆进多个 chunk 时也不漏出来（iss
     ['前文。<cp tokens="1"\n type="tool:search_context">m00142</cp>后文。', '前文。后文。'],
     ['前文。<cp tokens="2.1K"\n type="tool:search_context" time="2026-10-04 17:21:14" mode="time">m00142</cp>后文。', '前文。后文。'],
     ['前文。<cp tokens="1"\r\n下一段写 3 > 2。', '前文。\r\n下一段写 3 > 2。'],
+    ['前文。<cp tokens="1"\n> 引用\n后文。', '前文。\n> 引用\n后文。'],
     ['行内 `引用' + tag + '`，正文' + tag + '。', '行内 `引用' + tag + '`，正文。'],
     ['```\n' + tag + '\n```\n正文' + tag + '。', '```\n' + tag + '\n```\n正文。'],
   ]) {

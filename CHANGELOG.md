@@ -5,7 +5,7 @@
 ## 未发布
 
 - **回忆日常记忆时，问某一天不会再翻出同月别的日子。** 标题或正文里写明的日期才用于筛选；写了年份要求原文也有相同年份，没写年份可跨年。其他关键词只用于给同一天的候选排序。[trillion-context #12](https://github.com/mochi-fish/trillion-context/issues/12)
-- **回复正文里偶尔漏出的上下文消息定位标记会被洗掉。** 代码块里作为示例写的仍保持原样。[#260](https://github.com/mochi-fish/dsh-fish/issues/260)
+- **回复正文里偶尔漏出的上下文消息定位标记会被洗掉。** 代码块里作为示例写的、以及紧跟在残标后下一行以 `>` 开头的引用块仍保持原样。[#260](https://github.com/mochi-fish/dsh-fish/issues/260)
 
 ## 1.3.10 — 2026-12-16
 
