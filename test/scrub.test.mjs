@@ -697,6 +697,9 @@ test('上下文层的 cp 定位标记整段删掉（issue #260）', () => {
   const plain = '他在讲 <cp> 标签和 </cp>。'
   assert.equal(stripLeakedToolSyntax(plain), plain)
   assert.equal(hasLeakedToolSyntax(plain), false)
+  const xml = '普通标签 <cp-test tokens="1">原文</cp-test> 和 <cp data-tokens="1">示例</cp>。'
+  assert.equal(stripLeakedToolSyntax(xml), xml)
+  assert.equal(hasLeakedToolSyntax(xml), false)
   // 代码块里的示例要保持原样
   const fenced = '```\n<cp tokens="1" text="x">m00001</cp>\n```'
   assert.equal(stripLeakedToolSyntax(fenced), fenced)
@@ -722,4 +725,26 @@ test('llm/stream：cp 定位标记被拆进多个 chunk 时也不漏出来（iss
   const deltas = out.filter((c) => c.type === 'text-delta').map((c) => c.text).join('')
   assert.equal(deltas, '先恭喜。\n\n')
   assert.equal(out.find((c) => c.type === 'block-end').block.text, '先恭喜。')
+
+  // 逐字到达时，定位标记里的换行、代码的边界和长属性都可能正好被切开。
+  const tag = '<cp tokens="1" text="x">m00142</cp>'
+  for (const [text, want] of [
+    ['前文。<cp tokens="1">\nm00142\n</cp>后文。', '前文。后文。'],
+    ['<cp tokens="1">\nm00142\n</cp>后文。', '后文。'],
+    ['前文。\r\n  ' + tag + '  \r\n后文。', '前文。\r\n后文。'],
+    ['行内 `示例`' + tag + '\n后文。', '行内 `示例`\n后文。'],
+    ['前文。<cp tokens="1" type="tool:search_context" time="2026-10-04 17:21:14" mode="time">m00142</cp>后文。', '前文。后文。'],
+    ['行内 `引用' + tag + '`，正文' + tag + '。', '行内 `引用' + tag + '`，正文。'],
+    ['```\n' + tag + '\n```\n正文' + tag + '。', '```\n' + tag + '\n```\n正文。'],
+  ]) {
+    const pieces = [
+      { type: 'block-start', index: 0, blockType: 'text' },
+      ...Array.from(text, (s) => ({ type: 'text-delta', index: 0, text: s })),
+      { type: 'block-end', index: 0, block: { type: 'text', text } },
+      { type: 'finish', reason: 'stop' },
+    ]
+    const result = await collect(handler({ sessionId: 's1' }, () => streamOf(pieces)))
+    assert.equal(result.filter((c) => c.type === 'text-delta').map((c) => c.text).join(''), want)
+    assert.equal(result.find((c) => c.type === 'block-end').block.text, want)
+  }
 })
