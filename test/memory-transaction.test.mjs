@@ -94,3 +94,22 @@ for (const recovery of ['retry', 'abandon']) test(`activation failure after sour
     assert.equal((await recallNativePortable(root, seed.id, 'telescope', { channelId: 'group:1' })).found, false)
   } finally { await rm(root, { recursive: true, force: true }) }
 })
+
+test('日常记忆按正文或标题里完整的一天匹配，不把共享年月或更新时间当命中', async t => {
+  const root = await mkdtemp(join(tmpdir(), 'fish-transfer-date-'))
+  t.after(() => rm(root, { recursive: true, force: true }))
+  const entries = [
+    { id: 'mem-a', entry: { content: '发生日 2026-11-06 桥边 蓝风筝', updatedAt: '2026-11-08' } },
+    { id: 'mem-b', entry: { title: '2026年11月7日', content: '河岸 蓝风筝', updatedAt: '2026-11-09' } },
+  ]
+  await writeFile(join(root, 'daily-memory.json'), JSON.stringify({ ownerId: 'fish', snapshot: { entries } }))
+  const find = query => recallNativePortable(root, 'fish', query, { channelId: 'owner:desk' })
+  for (const query of ['2026-11-06', '11月6日', '11月6日蓝风筝', '11月6号去了哪里？']) {
+    const result = await find(query)
+    assert.match(result.text, /mem-a/)
+    assert.doesNotMatch(result.text, /mem-b/)
+  }
+  assert.match((await find('2026-11-07')).text, /mem-b/)
+  for (const query of ['2026-11-09', '2025-11-06', '11月16日蓝风筝']) assert.equal((await find(query)).found, false)
+  assert.match((await find('桥边蓝风筝')).text, /mem-a[\s\S]*mem-b/)
+})
