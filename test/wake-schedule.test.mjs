@@ -97,6 +97,24 @@ test('改完时段：旧落点在新窗口外，当天就重抽', async () => {
   }
 })
 
+test('多段窗口里重抽：落点只进空档之后的窗口，不落进两段之间（审计 G13-01）', async () => {
+  const root = await tmpRoot()
+  try {
+    const dk = '2026-10-29'
+    const config = { windows: [['08:00', '09:00'], ['21:00', '21:30']] }
+    const now = new Date(2026, 9, 29, 10, 0, 0)
+    for (let i = 0; i < 12; i++) {
+      // 传空 events 强制每次重抽；旧实现从 21:30 之前的整段时间均匀抽，
+      // 十个小时的空档里每个点都会抽中，落在空档就过不了 inWindow。
+      const { at } = await ensureSchedule(root, config, [], dk, now)
+      assert.ok(at >= now.getTime(), `重抽落点不能在过去：${new Date(at)}`)
+      assert.ok(inWindow(config, new Date(at)), `重抽落点应落在未来窗口内，不能落进空档：${new Date(at)}`)
+    }
+  } finally {
+    await cleanup(root)
+  }
+})
+
 test('重抽的落点不早于现在：不会一开应用就补醒', async () => {
   const root = await tmpRoot()
   try {

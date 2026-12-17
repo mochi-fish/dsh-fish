@@ -462,6 +462,28 @@ test('scheduler.tick 在时间窗外不唤醒', async () => {
   })
 })
 
+test('scheduler.tick 在两段窗口之间的空档不补写 sched: 标记（审计 G13-01）', async () => {
+  await withRoot(async (root) => {
+    const now = new Date()
+    const cur = now.getHours() * 60 + now.getMinutes()
+    const hm = (m) => `${String(Math.floor((m % 1440) / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`
+    // 两段窗口都避开当前这一分钟：现在在空档里，tick 不该再往前抽一个「落点」写盘。
+    const windows = [[hm(cur + 120), hm(cur + 180)], [hm(cur + 240), hm(cur + 300)]]
+    await writeConfig(normalizeConfig({ windows, browse: { enabled: false } }), root)
+
+    const { ctx } = fakeCtx()
+    const s = startScheduler(ctx, { root, log: () => {} })
+    await s.tick()
+    s.dispose()
+    const { events } = await readEvents(root)
+    assert.equal(
+      events.filter((e) => e.type === 'meta' && String(e.text).startsWith('sched:')).length,
+      0,
+      '空档里不该写 sched: 标记（否则每次 tick 都会覆盖一个落点）',
+    )
+  })
+})
+
 // 回归（2026-10-23 用户报「她会话里有一大块隐藏提示词」→ 2026-10-25 晚再次报
 // 「自动刷 B 站把她推醒了，对话框里又出现提示词」）：
 // 唤醒会作为一条 user message 留在她的会话里，用户点开就看得见。
