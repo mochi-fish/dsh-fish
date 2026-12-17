@@ -22,7 +22,7 @@ import {
   targetsToday, commentCountToday, replyCountToday, herComments, herCommentsRecent,
   seenReplies, scanReplies, renderReplies, postComment, postReply,
   readMyReplies, renderMyReplies, repliesScanDue, markRepliesSeen,
-  REPLY_LOOKBACK_DAYS, MAX_SCAN_ROOTS, REPLY_SHOW_MAX,
+  REPLY_LOOKBACK_DAYS, REPLY_SHOW_MAX,
 } from '../lib/comment.js'
 import { speakOnce, registerSpeak, noteSpeakEnabled } from '../lib/speak.js'
 import { normalizeConfig, dateKey } from '../lib/settings.js'
@@ -436,7 +436,7 @@ test('隔天有人回她，她也能收到（旧实现只扫当天，那条回�
   })
 })
 
-test('评论楼再多，一次唤醒也最多扫 MAX_SCAN_ROOTS 个（窗口变长不能把 IP 刷红）', async () => {
+test('评论楼再多也全部扫完（审计 G17-10：固定 6 楼会把更早的回复永远漏掉）', async () => {
   await withRoot(async (root) => {
     const dk = dateKey()
     for (let i = 0; i < 10; i++) {
@@ -445,11 +445,10 @@ test('评论楼再多，一次唤醒也最多扫 MAX_SCAN_ROOTS 个（窗口变�
     const client = fakeClient({ view: async () => ({ ok: true, data: { aid: 1001 } }) })
     await scanReplies({ root, client, dateKey: dk })
 
-    assert.equal(MAX_SCAN_ROOTS, 6)
-    assert.equal(client.calls.filter((c) => c[0] === 'subReplies').length, MAX_SCAN_ROOTS)
-    // 扫的是「新的在前」的前 6 个：BV9..BV4
+    assert.equal(client.calls.filter((c) => c[0] === 'subReplies').length, 10)
+    // 扫的是「新的在前」的全部 10 个：BV9..BV0
     const bvids = client.calls.filter((c) => c[0] === 'view').map((c) => c[1])
-    assert.deepEqual(bvids, ['BV9', 'BV8', 'BV7', 'BV6', 'BV5', 'BV4'])
+    assert.deepEqual(bvids, ['BV9', 'BV8', 'BV7', 'BV6', 'BV5', 'BV4', 'BV3', 'BV2', 'BV1', 'BV0'])
   })
 })
 
