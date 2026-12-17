@@ -36,8 +36,12 @@ test('登记的原文来源能被选中，dispose 后不再冒充内置档', asy
 
   dispose()
   const after = await resolveArchiveProvider('', { archive: { provider: 'demo-archive' } })
-  assert.equal(after.id === 'demo-archive', false)
+  // 来源插件被卸载/禁用后不能悄悄退回本地，也不能假装还能读（2026-12-17，审计 G15-04）。
+  assert.equal(after.id, 'demo-archive')
+  assert.equal(after.available, false)
+  assert.equal(after.needsChoice, false)
   assert.equal(after.source, undefined)
+  assert.match(after.reason, /没有登记/)
   resetCapabilitiesForTest()
 })
 
