@@ -405,3 +405,96 @@ test('issue #213：上一轮的 turn/end 先到，不代表她这次说完了', 
     assert.doesNotMatch(String(r.herReply ?? ''), /上一轮/)
   } finally { await rm(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }) }
 })
+
+test('审计 G12-01：现代宿主的上一轮迟到正文不算这次的回复', async () => {
+  const root = await tmpRoot()
+  try {
+    await appendEvent({ type: 'seed', text: '起点。' }, { day: 1, stage: 1, source: 'system' }, root)
+    const ctx = fakeCtx()
+    const handlers = new Map()
+    ctx.on = (name, fn) => {
+      handlers.set(name, fn)
+      return () => handlers.delete(name)
+    }
+    const emit = (event) => handlers.get('session/event')?.({ header: { id: 's-house' } }, event)
+    ctx.sessionController.prompt = async (req) => {
+      // 上一轮（turn 1）在我们排队期间收尾，正文先到、随后才是我们这一轮。
+      emit({
+        type: 'assistant/message',
+        data: { turn: 1, message: { id: 'm-old', content: [{ type: 'text', text: '上一轮的正文' }] } },
+      })
+      emit({ type: 'turn/end', data: { turn: 1, reason: 'done' } })
+      emit({ type: 'turn/start', data: { turn: 2 } })
+      emit({
+        type: 'user/message',
+        data: { id: 'u-2', role: 'user', source: { kind: 'user', rpcId: req.requestId }, content: req.content },
+      })
+      emit({
+        type: 'assistant/message',
+        data: { turn: 2, message: { id: 'm-new', content: [{ type: 'text', text: '这一句才是回你的。' }] } },
+      })
+      emit({ type: 'turn/end', data: { turn: 2, reason: 'done' } })
+    }
+
+    const r = await sayToHer(ctx, '在吗', { root, waitMs: 5_000 })
+    assert.equal(r.ok, true)
+    assert.equal(r.herReply, '这一句才是回你的。')
+    assert.equal(r.said.length, 1)
+    assert.equal(r.said[0].text, '这一句才是回你的。')
+  } finally { await rm(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }) }
+})
+
+test('审计 G12-01：同一会话并发 /say 各等各的轮，不串话', async () => {
+  const root = await tmpRoot()
+  try {
+    await appendEvent({ type: 'seed', text: '起点。' }, { day: 1, stage: 1, source: 'system' }, root)
+    const ctx = fakeCtx()
+    const handlers = new Map()
+    ctx.on = (name, fn) => {
+      handlers.set(name, fn)
+      return () => handlers.delete(name)
+    }
+    const emit = (event) => handlers.get('session/event')?.({ header: { id: 's-house' } }, event)
+    const prompts = []
+    let turnNo = 0
+    ctx.sessionController.prompt = async (req) => {
+      prompts.push(req)
+      const myTurn = ++turnNo
+      const said = String(req.content?.[0]?.text ?? '')
+      const reply = said.includes('第一句') ? '回复：第一句' : '回复：第二句'
+      setTimeout(() => {
+        emit({ type: 'turn/start', data: { turn: myTurn } })
+        emit({
+          type: 'user/message',
+          data: { id: `u-${myTurn}`, role: 'user', source: { kind: 'user', rpcId: req.requestId }, content: req.content },
+        })
+        emit({
+          type: 'assistant/message',
+          data: {
+            turn: myTurn,
+            message: { id: `m-${myTurn}`, content: [{ type: 'text', text: reply }] },
+          },
+        })
+        emit({ type: 'turn/end', data: { turn: myTurn, reason: 'done' } })
+      }, 20)
+    }
+
+    const [r1, r2] = await Promise.all([
+      sayToHer(ctx, '第一句', { root, waitMs: 5_000 }),
+      sayToHer(ctx, '第二句', { root, waitMs: 5_000 }),
+    ])
+    assert.equal(r1.ok, true)
+    assert.equal(r2.ok, true)
+    assert.equal(r1.herReply, '回复：第一句')
+    assert.equal(r2.herReply, '回复：第二句')
+    assert.equal(prompts.length, 2)
+    assert.notEqual(prompts[0].requestId, prompts[1].requestId)
+
+    const { events } = await readEvents(root)
+    const written = events
+      .filter((e) => e.type === 'utterance' && Array.isArray(e.flags) && e.flags.includes('uncommitted'))
+      .map((e) => e.text)
+      .sort()
+    assert.deepEqual(written, ['回复：第一句', '回复：第二句'])
+  } finally { await rm(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }) }
+})

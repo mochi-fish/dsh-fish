@@ -143,3 +143,31 @@ test('盘上那份的桶按本地自然日换，不跟 UTC 走（2026-12-07 复�
   deriveSelf([], { growthDays: 30 })
   assert.notEqual(keys.at(-1), first, '跨过本地零点就该换键（UTC 日这时还没翻页）')
 })
+
+test('盘上那份的桶也含 growthDay：同一本地日跨过 24h 边界必须换键（审计 G10-01）', (t) => {
+  const keys = []
+  t.after(() => {
+    setDeriveDiskCache(null)
+    resetDeriveCache()
+    t.mock.timers.reset()
+  })
+  setDeriveDiskCache({
+    load: (k) => { keys.push(k); return null },
+    save: (k) => { keys.push(k) },
+  })
+  resetDeriveCache()
+  const start = new Date(2026, 11, 16, 20, 0).getTime()
+  const events = [{ type: 'meta', text: `start:${start}` }]
+
+  t.mock.timers.enable({ apis: ['Date'], now: new Date(2026, 11, 17, 8, 0) })
+  const day1 = deriveSelf(events, { growthDays: 30 })
+  const first = keys.at(-1)
+  assert.equal(day1.day, 1)
+  assert.ok(first)
+
+  // 同一本地自然日（12-17）的 20:30：距起点已满 24 小时，成长日变 2
+  t.mock.timers.setTime(new Date(2026, 11, 17, 20, 30).getTime())
+  const day2 = deriveSelf(events, { growthDays: 30 })
+  assert.notEqual(keys.at(-1), first, '成长日跨过边界就该换键，不能继续读 day1 的盘')
+  assert.equal(day2.day, 2)
+})

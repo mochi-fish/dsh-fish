@@ -90,6 +90,14 @@ test('摆料那一轮不摆世界：只有 think 和普通叫醒才看 B 站、�
   assert.equal(keepWorldOnWake(null), true)
 })
 
+test('调度器两处世界材料都先过 keepWorldOnWake（2026-12-18，审计 G11a-01）', () => {
+  const here = dirname(fileURLToPath(import.meta.url))
+  const src = readFileSync(join(here, '..', 'lib', 'scheduler.js'), 'utf8')
+  // 摆料轮不摆 B 站便条、不摆桌子；其余轮次照旧。
+  assert.match(src, /if \(keepWorldOnWake\(free\) && config\?\.browse\?\.enabled && biliOn\(config\)\)/)
+  assert.match(src, /if \(keepWorldOnWake\(free\) && config\?\.interest\?\.enabled !== false\)/)
+})
+
 test('叫醒拼装处：不再整段摆世界，只留一行「今天又翻到了什么」，常驻工具句已经撤掉', () => {
   const here = dirname(fileURLToPath(import.meta.url))
   const src = readFileSync(join(here, '..', 'lib', 'scheduler.js'), 'utf8')

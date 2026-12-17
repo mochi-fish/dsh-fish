@@ -68,6 +68,7 @@ test('fish discovers a capability provider, delegates one confirmed connection a
     rememberHerSession('fish-desk', paths(root).herDir)
     const projections = []
     let descriptor, during, connected = false
+    let recallCalls = 0
     let snapshot
     const hash = value => crypto.createHash('sha256').update(JSON.stringify(value)).digest('hex')
     const manifest = { protocol: 'dsh.memory-integration', version: 1, provider: 'example.memory',
@@ -75,7 +76,7 @@ test('fish discovers a capability provider, delegates one confirmed connection a
     const service = { manifest, registerConsumer(value) {
       descriptor = value
       return { manifest, status: () => ({ connected }), bindSession: async () => {}, releaseSession() {},
-        read: async () => ({}), write: async () => ({}), update: async () => ({}), ingest: async () => ({}), consolidate: async () => ({}),
+        read: async (args) => args?.id === 'mem-missing' ? null : ({}), write: async () => ({}), update: async () => ({}), ingest: async () => ({}), consolidate: async () => ({}),
         transfer: { exportSnapshot: () => snapshot, backup: async () => 'provider-backup', freeze: async () => { connected = false },
           stage: async value => { snapshot = value; return { hash: hash(value), count: value.entries.length } },
           activate: async () => {
@@ -85,7 +86,7 @@ test('fish discovers a capability provider, delegates one confirmed connection a
           }, removeSource: async () => { snapshot = null } },
         async setConnection({ enabled, confirmed }) { if (enabled && !confirmed) throw new Error('confirmation required'); await descriptor.setEnabled(enabled); connected = enabled },
         async project(row) { projections.push(row); return { id: 'mem-example', status: 'active' } },
-        async recall() { return { files: [{ name: 'mem-example', entry: { title: 'Brass telescope', content: 'Stored in the cabinet.' } }] } },
+        async recall() { recallCalls += 1; return { files: [{ name: 'mem-example', entry: { title: 'Brass telescope', content: 'Stored in the cabinet.' } }] } },
         dispose() { connected = false } }
     } }
     const ctx = { get: name => name === 'memoryIntegration' ? service : null, on: () => () => {} }
@@ -101,6 +102,11 @@ test('fish discovers a capability provider, delegates one confirmed connection a
     const recalled = await recallMemory(root, { query: 'telescope' }, { agent: { session: { header: { id: 'fish-desk' } } } })
     assert.equal(recalled.found, true)
     assert.match(recalled.text, /mem-example/)
+    assert.equal(recallCalls, 1)
+    // 2026-12-18（审计 G16-02）：点名的 id 读不到时不能拿空 query 去 recall 凑一条。
+    const missed = await recallMemory(root, { id: 'mem-missing' }, { agent: { session: { header: { id: 'fish-desk' } } } })
+    assert.equal(missed, null)
+    assert.equal(recallCalls, 1, '带 id 时不该调用 recall')
     assert.deepEqual(projections.map(row => row.eventId), [during.id, event.id])
     assert.deepEqual(projections.at(-1), { sessionId: 'fish-desk', context: { channelId: 'owner:desk' }, eventId: event.id,
       refs: [], kind: 'utterance', occurredAt: event.ts, text: event.text, title: `utterance ${event.text}`,

@@ -202,3 +202,28 @@ test('名字短的那个不许把长名的人顶掉（issue #213）', async () =
     await rm(root, { recursive: true, force: true, maxRetries: 20, retryDelay: 50 })
   }
 })
+
+test('登记超过 50 个人时，后登记的也能在 her_people 里翻到（审计 G19-01）', async () => {
+  const events = Array.from({ length: 60 }, (_, i) => ({
+    id: `ev_01MANY${String(i).padStart(20, '0')}`,
+    type: 'person_add',
+    ts: T1,
+    pid: `p_friend${String(i + 1).padStart(2, '0')}`,
+    name: `朋友${i + 1}`,
+    nature: 'friend',
+    text: `第 ${i + 1} 个认识的人`,
+  }))
+  const root = await tmpRoot(events, { people: { others: { enabled: true } } })
+  try {
+    const t = toolFor(root)
+    const list = await t.execute({ list: true })
+    assert.equal(list.found, true)
+    assert.match(list.text, /你现在认识 60 个人/, '名单不能只数到前 50 个')
+    assert.match(list.text, /朋友60/, '第 60 个人要在名单里')
+    const one = await t.execute({ name: '朋友60' })
+    assert.equal(one.found, true, '第 60 个人也要能按名字翻到')
+    assert.match(one.text, /朋友60/)
+  } finally {
+    await rm(root, { recursive: true, force: true, maxRetries: 20, retryDelay: 50 })
+  }
+})

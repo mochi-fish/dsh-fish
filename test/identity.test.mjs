@@ -493,6 +493,35 @@ test('catalogText：改了称呼，目录段当场按新称呼念（issue #213�
   assert.match(catalogText(root), /和她/, '换称呼后目录段要跟着换')
 })
 
+test('notesTailText：便条里的 {T} 按称呼填，换称呼后缓存跟着换（审计 G08-01）', (t) => {
+  const root = tmp(t)
+  fs.mkdirSync(join(root, 'home'), { recursive: true })
+  const cfg = paths(root).config
+  fs.writeFileSync(cfg, JSON.stringify({ owner: { pronoun: '他' } }), 'utf8')
+  fs.writeFileSync(notesPath(root), JSON.stringify([
+    { id: 'n1', text: '问{T}回话', waiting: '等{T}回话', created: '2026-12-17T09:00:00Z', status: 'open' },
+    { id: 'n2', text: '提醒{T}吃药', created: '2026-12-17T08:00:00Z', status: 'open' },
+  ]), 'utf8')
+
+  const first = notesTailText(root)
+  assert.match(first, /问他回话/)
+  assert.match(first, /提醒他吃药/)
+  assert.doesNotMatch(first, /\{T\}/, '便条里不许留占位符')
+
+  fs.writeFileSync(cfg, JSON.stringify({ owner: { pronoun: '她' } }), 'utf8')
+  const later = new Date(Date.now() + 5000)
+  fs.utimesSync(cfg, later, later)
+  const second = notesTailText(root)
+  assert.match(second, /问她回话/, '换称呼后便条按新称呼念')
+  assert.match(second, /提醒她吃药/)
+  assert.doesNotMatch(second, /\{T\}/)
+
+  // 别把模块级称呼缓存留给后面的用例
+  fs.writeFileSync(cfg, JSON.stringify({ owner: { pronoun: '他' } }), 'utf8')
+  const back = new Date(Date.now() + 10000)
+  fs.utimesSync(cfg, back, back)
+})
+
 test('attachIdentity：没有 systemPrompt 时返回 ok:false，不抛', (t) => {
   const r = attachIdentity({ ctx: {} }, tmp(t))
   assert.equal(r.ok, false)
