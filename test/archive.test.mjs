@@ -3,8 +3,10 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import os from 'node:os'
 import { join } from 'node:path'
-import { appendFrame, archiveDoctor, archiveExportManifest, archivePaths, archiveReadScope, archiveUsage, archiveWriterPath, clearArchive, disposeArchive, ensureArchiveWriter, entityTable, framePath, loadIndex, migrateArchive, noteArchiveSkip, readBatches, readSkips, rebuildIndex, registerArchive, releaseArchiveWriter, relatedChain, renderArchive, roomTitleMap, searchFrames, setBatchStatus } from '../lib/archive.js'
+import { appendFrame, archiveDoctor, archiveExportManifest, archiveLockPath, archivePaths, archiveReadScope, archiveUsage, archiveWriterPath, clearArchive, disposeArchive, ensureArchiveWriter, entityTable, framePath, loadIndex, migrateArchive, noteArchiveSkip, readBatches, readSkips, rebuildIndex, registerArchive, releaseArchiveWriter, relatedChain, renderArchive, roomTitleMap, searchFrames, setBatchStatus } from '../lib/archive.js'
+import { channelsPath } from '../lib/channels.js'
 import { mutateJson, readJson, writeAtomic } from '../lib/store.js'
+import { withFileLock } from '../lib/tenant.js'
 
 async function tmpRoot(t) {
   const root = fs.mkdtempSync(join(os.tmpdir(), 'fish-archive-'))
@@ -722,7 +724,10 @@ test('关掉群聊存档后，不在 channels 里的群帧也搜不到', async (
   const root = await tmpRoot(t)
   const ts = Date.parse('2026-12-07T10:00:00+08:00')
   // 群房已经从 channels.json 里消失/改名，只剩帧自己记着 scene=group。
+  // 先按开群聊存档时留下的历史数据来造（关着的时候现在本来就不让写群帧）。
+  await writeAtomic(join(root, 'config.json'), JSON.stringify({ archive: { enabled: true, includeGroup: true } }))
   await appendFrame(root, { sessionId: 'gone-group', scene: 'group', ts, text: '群里说过的秘密。' })
+  await writeAtomic(join(root, 'config.json'), JSON.stringify({ archive: { enabled: true, includeGroup: false } }))
   await appendFrame(root, { sessionId: 's-desk', scene: 'desk', ts, text: '书房里的普通一句。' })
   const open = await searchFrames(root, { query: '秘密' })
   assert.equal(open.rows.length, 1)
@@ -878,4 +883,86 @@ test('清空档案库删原文与派生状态，保留配置、锁，且可重�
   const again = await clearArchive(root)
   assert.equal(again.ok, true)
   assert.equal(again.frames, 0)
+})
+
+async function holdArchiveLock(root, fn) {
+  let release
+  const held = new Promise((resolve) => { release = resolve })
+  let acquired
+  const ready = new Promise((resolve) => { acquired = resolve })
+  const running = withFileLock(archiveLockPath(root), async () => {
+    acquired()
+    await held
+  }, { timeout: 1000, ttl: 5000 })
+  await ready
+  try {
+    return await fn()
+  } finally {
+    release()
+    await running
+  }
+}
+
+test('doctor 修复重复 id 时，重复行更长也保留两条原文和字段', async (t) => {
+  const root = await tmpRoot(t)
+  const ts = Date.parse('2026-12-07T08:00:00+08:00')
+  const file = framePath(root, 's-dup-long', ts)
+  fs.mkdirSync(join(file, '..'), { recursive: true })
+  const short = { v: 2, id: 'ar_s-dup-long_000001', ts, day: '2026-12-07', sessionId: 's-dup-long', seq: 1, scene: 'desk', speaker: '他', identity: 'owner', text: '短的。', turns: [{ role: 'owner', text: '短的。' }], tools: [], refs: [], source: 'settle', batch: '' }
+  const long = { ...short, text: '这是更完整的那一句原话。', turns: [{ role: 'owner', text: '这是更完整的那一句原话。' }] }
+  fs.writeFileSync(file, JSON.stringify(short) + '\n' + JSON.stringify(long) + '\n')
+  await writeAtomic(archivePaths(root).state, JSON.stringify({ v: 1, seq: { 's-dup-long': 1 }, imported: {}, frames: 2, lastAt: ts }))
+  const fixed = await archiveDoctor(root, { repair: true })
+  assert.equal(fixed.repaired?.duplicatesFixed, 1)
+  const lines = fs.readFileSync(file, 'utf8').trim().split(/\r?\n/).map((line) => JSON.parse(line))
+  assert.equal(lines.length, 2)
+  assert.equal(new Set(lines.map((f) => f.id)).size, 2)
+  const shortFrame = lines.find((f) => f.text === '短的。')
+  const longFrame = lines.find((f) => f.text === '这是更完整的那一句原话。')
+  assert.ok(shortFrame && longFrame)
+  assert.equal(shortFrame.scene, 'desk')
+  assert.equal(shortFrame.turns[0].text, '短的。')
+  assert.equal(longFrame.id, 'ar_s-dup-long_000001')
+})
+
+test('群聊存档关着时，带前缀/索引里记着的群房与 channel 同挡', async (t) => {
+  const root = await tmpRoot(t)
+  const ts = Date.parse('2026-12-07T10:00:00+08:00')
+  await writeAtomic(channelsPath(root), JSON.stringify({ list: [{ key: 'g1', scene: 'group', sessionId: 'session-g1' }] }))
+  assert.deepEqual(await appendFrame(root, { sessionId: 'g1', ts, text: '群里的秘密。' }), [])
+  assert.equal((await searchFrames(root, { query: '秘密' })).total, 0)
+
+  const root2 = await tmpRoot(t)
+  await writeAtomic(join(root2, 'config.json'), JSON.stringify({ archive: { enabled: true, includeGroup: true } }))
+  await appendFrame(root2, { sessionId: 'session-g2', scene: 'group', ts, text: '开群聊时写下的旧消息。' })
+  await writeAtomic(join(root2, 'config.json'), JSON.stringify({ archive: { enabled: true, includeGroup: false } }))
+  assert.deepEqual(await appendFrame(root2, { sessionId: 'g2', ts: ts + 1000, text: '关掉后的独有短语。' }), [])
+  assert.equal((await searchFrames(root2, { query: '独有短语' })).total, 0)
+})
+
+test('home 带 session- 前缀时仍认成书房，不被群聊闸门误挡', async (t) => {
+  const root = await tmpRoot(t)
+  const ts = Date.parse('2026-12-07T10:00:00+08:00')
+  await writeAtomic(join(root, 'home.json'), JSON.stringify({ sessionId: 'session-home' }))
+  const [frame] = await appendFrame(root, { sessionId: 'home', ts, text: '书房里的一句。' })
+  assert.equal(frame?.scene, 'desk')
+  assert.equal(frame?.identity, 'owner')
+})
+
+test('档案锁被占时 doctor 修复与清空不伪装成功', async (t) => {
+  const root = await tmpRoot(t)
+  const ts = Date.parse('2026-12-07T10:00:00+08:00')
+  await appendFrame(root, { sessionId: 's-lock', ts, text: '先写一句。' })
+  const file = framePath(root, 's-lock', ts)
+  fs.appendFileSync(file, `${fs.readFileSync(file, 'utf8').trim()}\n{"broken"\n`, 'utf8')
+  await holdArchiveLock(root, async () => {
+    const doc = await archiveDoctor(root, { repair: true, lockTimeout: 40 })
+    assert.equal(doc.repaired?.ok, false)
+    assert.match(String(doc.repaired?.why), /占用|稍后/)
+    assert.equal(fs.readFileSync(file, 'utf8').includes('{"broken"'), true)
+    const cleared = await clearArchive(root, { timeout: 40 })
+    assert.equal(cleared.ok, false)
+    assert.equal(cleared.locked, true)
+    assert.equal(fs.existsSync(archivePaths(root).frames), true)
+  })
 })

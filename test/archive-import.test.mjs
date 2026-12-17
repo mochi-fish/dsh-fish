@@ -22,10 +22,11 @@ import {
   archiveProviderInfo,
 } from '../lib/archive-provider.js'
 import { importSession, importSessions, startImportJob, getImportJob, cancelImportJob, listImportCandidates, importClosedRoom } from '../lib/archive-import.js'
-import { appendFrame, listFrameFiles, readBatches, roomTable, searchFrames } from '../lib/archive.js'
+import { appendFrame, archiveLockPath, listFrameFiles, readBatches, roomTable, searchFrames } from '../lib/archive.js'
 import { repairArchive } from '../lib/archive-repair.js'
 import { hasSayTask, unwrapSayTask } from '../lib/archive-say-task.js'
 import { loadConfig } from '../lib/settings.js'
+import { withFileLock } from '../lib/tenant.js'
 
 const execFileAsync = promisify(execFile)
 const CLI = fileURLToPath(new URL('../scripts/archive-import.mjs', import.meta.url))
@@ -53,6 +54,90 @@ test('provider：native 明确可用；trillion 只读，没找到代理时说�
     assert.match(trillion.reason, /trillion|代理/)
     if (trillion.available) assert.match(trillion.reason, /只读|账本/)
     else assert.match(trillion.reason, /没找到|代理/)
+  } finally {
+    await fsp.rm(root, { recursive: true, force: true })
+  }
+})
+
+async function holdArchiveLock(root, fn) {
+  let release
+  const held = new Promise((resolve) => { release = resolve })
+  let acquired
+  const ready = new Promise((resolve) => { acquired = resolve })
+  const running = withFileLock(archiveLockPath(root), async () => {
+    acquired()
+    await held
+  }, { timeout: 1000, ttl: 5000 })
+  await ready
+  try {
+    return await fn()
+  } finally {
+    release()
+    await running
+  }
+}
+
+test('档案锁被占时 importSession 停在这一轮，不把锁超时当成功，释放后可重试', { skip: ZSTD_SKIP }, async () => {
+  const root = await tempRoot()
+  try {
+    await writeConfig(root, { archive: { enabled: true, provider: 'native' } })
+    const file = join(root, 'two-turns.zstd')
+    const raw = [
+      { type: 'turn/start', time: 1764700000000 },
+      {
+        type: 'user/message',
+        time: 1764700000001,
+        data: { message: { source: { kind: 'user', scene: 'desk' }, content: [{ type: 'text', text: '第一句。' }] } },
+      },
+      { type: 'turn/end', time: 1764700000002, seq: 7 },
+      { type: 'turn/start', time: 1764700001000 },
+      {
+        type: 'user/message',
+        time: 1764700001001,
+        data: { message: { source: { kind: 'user', scene: 'desk' }, content: [{ type: 'text', text: '第二句。' }] } },
+      },
+      { type: 'turn/end', time: 1764700001002, seq: 8 },
+    ].map((x) => JSON.stringify(x)).join('\n') + '\n'
+    await fsp.writeFile(file, zstdCompressSync(Buffer.from(raw)))
+    const progress = []
+    await holdArchiveLock(root, async () => {
+      const blocked = await importSession(root, 'sess-locked', {
+        file,
+        lockTimeout: 40,
+        onProgress: (p) => { if (p.phase === 'turn') progress.push(p) },
+      })
+      assert.equal(blocked.ok, false)
+      assert.equal(blocked.locked, true)
+      assert.equal(blocked.imported, 0)
+      assert.match(String(blocked.error), /锁|稍后重试/)
+      assert.equal(progress.length, 0)
+    })
+    const retried = await importSession(root, 'sess-locked', { file })
+    assert.equal(retried.ok, true)
+    assert.equal(retried.imported, 2)
+  } finally {
+    await fsp.rm(root, { recursive: true, force: true })
+  }
+})
+
+test('档案锁被占时 repairArchive apply 不改盘并报锁，释放后可正常修', { skip: ZSTD_SKIP }, async () => {
+  const root = await tempRoot()
+  try {
+    await writeConfig(root, { archive: { enabled: true, provider: 'native' } })
+    const wrapped = ['## 这次', '', '## 他跟你说话了', '', '该保留的正文。', '', '先把话回给他。'].join('\n')
+    await appendFrame(root, { sessionId: 'sess-repair-lock', ts: 1764700000000, text: wrapped, source: 'import' })
+    const frames = await listFrameFiles(root)
+    const before = await fsp.readFile(frames[0], 'utf8')
+    await holdArchiveLock(root, async () => {
+      const blocked = await repairArchive(root, { dryRun: false, unwrap: true, scene: 'desk', source: 'import', lockTimeout: 40 })
+      assert.equal(blocked.ok, false)
+      assert.equal(blocked.locked, true)
+      assert.match(String(blocked.error), /占用|稍后/)
+      assert.equal(await fsp.readFile(frames[0], 'utf8'), before)
+    })
+    const applied = await repairArchive(root, { dryRun: false, unwrap: true, scene: 'desk', source: 'import' })
+    assert.equal(applied.ok, true)
+    assert.equal(applied.changed, 1)
   } finally {
     await fsp.rm(root, { recursive: true, force: true })
   }
