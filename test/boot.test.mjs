@@ -336,6 +336,7 @@ test('请求体里的中文即使被 TCP 切断也要完整还原（跨 chunk �
     await route.handler({
       method: 'POST',
       url: '/dsh-fish/config',
+      headers: { 'content-type': 'application/json', 'x-fish-webui': '1' },
       on(ev, cb) {
         if (ev === 'data') for (const p of parts) cb(p)
         if (ev === 'end') cb()
@@ -801,6 +802,7 @@ function reqWithBody(method, body) {
   return {
     method,
     url: '/dsh-fish/config',
+    headers: { 'content-type': 'application/json', 'x-fish-webui': '1' },
     on(ev, cb) {
       if (ev === 'data') for (const c of chunks) cb(c)
       if (ev === 'end') cb()

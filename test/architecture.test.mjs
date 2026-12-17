@@ -117,7 +117,7 @@ test('回归：POST /dsh-fish/cloud/target 保存文件夹目标回 200 且落�
       const req = {
         method: 'POST',
         url: '/dsh-fish/cloud/target',
-        headers: { 'content-type': 'application/json' },
+        headers: { 'content-type': 'application/json', 'x-fish-webui': '1' },
         on(ev, fn) {
           if (ev === 'data') fn(Buffer.from(body, 'utf8'))
           if (ev === 'end') fn()
@@ -169,7 +169,7 @@ test('回归：POST /dsh-fish/risk 传 {"clear":true} 真能解冻风控，且 d
       const req = {
         method: 'POST',
         url: '/dsh-fish/risk',
-        headers: { 'content-type': 'application/json' },
+        headers: { 'content-type': 'application/json', 'x-fish-webui': '1' },
         on(ev, fn) {
           if (ev === 'data') fn(Buffer.from(body, 'utf8'))
           if (ev === 'end') fn()

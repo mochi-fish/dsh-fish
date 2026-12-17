@@ -489,7 +489,7 @@ async function backupServer(root, restoreLimit) {
   await new Promise((ok) => server.listen(0, '127.0.0.1', ok))
   const port = server.address().port
   const request = (method, path, body) => new Promise((ok, bad) => {
-    const headers = body ? { 'content-type': 'application/json', 'content-length': Buffer.byteLength(body) } : {}
+    const headers = body ? { 'content-type': 'application/json', 'x-fish-webui': '1', 'content-length': Buffer.byteLength(body) } : { 'x-fish-webui': '1' }
     const req = http.request({ host: '127.0.0.1', port, method, path, headers }, (res) => {
       const chunks = []
       res.on('data', (c) => chunks.push(c))

@@ -205,7 +205,7 @@ test('POST /move 成功后占用状态原地变只读，理由说的是搬家', 
       const route = routes.find((r) => r.path === '/dsh-fish/move')
       assert.ok(route, '必须有 /move 路由')
       const req = Readable.from([Buffer.from(JSON.stringify({ target: dst }))])
-      Object.assign(req, { method: 'POST', url: '/dsh-fish/move', headers: { 'content-type': 'application/json' } })
+      Object.assign(req, { method: 'POST', url: '/dsh-fish/move', headers: { 'content-type': 'application/json', 'x-fish-webui': '1' } })
       let status = 0
       let text = ''
       const res = {

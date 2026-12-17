@@ -556,7 +556,7 @@ async function callRoute(route, method = 'GET') {
     setHeader: () => {},
     end: (s) => { body = String(s ?? '') },
   }
-  await route.handler({ method, url: route.path, headers: {} }, res)
+  await route.handler({ method, url: route.path, headers: { 'content-type': 'application/json', 'x-fish-webui': '1' } }, res)
   return { status, body }
 }
 
@@ -755,7 +755,7 @@ async function postRoute(route, body) {
   const req = Readable.from([Buffer.from(JSON.stringify(body), 'utf8')])
   req.method = 'POST'
   req.url = route.path
-  req.headers = { 'content-type': 'application/json' }
+  req.headers = { 'content-type': 'application/json', 'x-fish-webui': '1' }
   await route.handler(req, res)
   return { status, body: out }
 }

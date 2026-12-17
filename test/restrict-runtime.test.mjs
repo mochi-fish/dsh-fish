@@ -147,7 +147,7 @@ async function hit(routes, path, method = 'GET', body) {
   await route.handler({
     method,
     url: `/dsh-fish${path}`,
-    headers: { 'content-type': 'application/json' },
+    headers: { 'content-type': 'application/json', 'x-fish-webui': '1' },
     on: (ev, fn) => { if (ev === 'data' && raw) fn(Buffer.from(raw, 'utf8')); if (ev === 'end') fn() },
   }, {
     writeHead: (s) => { status = s },

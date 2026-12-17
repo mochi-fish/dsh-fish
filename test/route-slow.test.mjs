@@ -126,7 +126,7 @@ test('handler 抛错时耗时照样记', async () => {
       throw Object.assign(new Error('boom'), { statusCode: 500 })
     })
     const res = fakeRes()
-    await h({ method: 'POST', url: '/dsh-fish/state' }, res)
+    await h({ method: 'POST', url: '/dsh-fish/state', headers: { 'content-type': 'application/json', 'x-fish-webui': '1' } }, res)
     const log = await logText(root)
     assert.match(log, /处理这条请求时抛错/)
     assert.match(log, /route slow/, '抛错了也要知道自己慢')

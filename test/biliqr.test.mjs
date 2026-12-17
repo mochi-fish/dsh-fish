@@ -293,7 +293,7 @@ function callRoute(routes, path, method, body) {
   const req = Readable.from(chunks)
   req.method = method
   req.url = full
-  req.headers = { 'content-type': 'application/json' }
+  req.headers = { 'content-type': 'application/json', 'x-fish-webui': '1' }
   let out = null
   const res = {
     statusCode: 0,

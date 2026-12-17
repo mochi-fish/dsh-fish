@@ -602,7 +602,7 @@ test('设置保存与开关：/config 保存不丢 privacy.sharedSession；没�
         {
           method: 'POST',
           url: '/dsh-fish/config',
-          headers: { 'content-type': 'application/json' },
+          headers: { 'content-type': 'application/json', 'x-fish-webui': '1' },
           on(ev, fn) {
             if (ev === 'data') fn(Buffer.from(raw, 'utf8'))
             if (ev === 'end') fn()

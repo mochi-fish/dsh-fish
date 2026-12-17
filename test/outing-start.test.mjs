@@ -103,8 +103,8 @@ function harness(root, { create = async () => fakeAgent('session-new', root), re
     const handler = routes.get(path)
     assert.ok(handler, `路由 ${path} 要注册上`)
     const req = method === 'POST'
-      ? Object.assign(Readable.from([Buffer.from(JSON.stringify(body ?? {}), 'utf8')]), { method, headers: {} })
-      : Object.assign(Readable.from([]), { method, headers: {} })
+      ? Object.assign(Readable.from([Buffer.from(JSON.stringify(body ?? {}), 'utf8')]), { method, headers: { 'content-type': 'application/json', 'x-fish-webui': '1' } })
+      : Object.assign(Readable.from([]), { method, headers: { 'content-type': 'application/json', 'x-fish-webui': '1' } })
     let status = 0
     let text = ''
     const res = {

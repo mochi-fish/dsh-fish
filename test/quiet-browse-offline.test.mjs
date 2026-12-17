@@ -175,7 +175,7 @@ function postBrowse(routes) {
   const req = Readable.from([Buffer.from('{}', 'utf8')])
   req.method = 'POST'
   req.url = full
-  req.headers = { 'content-type': 'application/json' }
+  req.headers = { 'content-type': 'application/json', 'x-fish-webui': '1' }
   let out = null
   const res = {
     statusCode: 0,

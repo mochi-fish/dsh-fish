@@ -50,8 +50,8 @@ function harness(root, { agents = {} } = {}) {
 
   async function call(method, body) {
     const req = method === 'POST'
-      ? Object.assign(Readable.from([Buffer.from(JSON.stringify(body ?? {}), 'utf8')]), { method, headers: {} })
-      : Object.assign(Readable.from([]), { method, headers: {} })
+      ? Object.assign(Readable.from([Buffer.from(JSON.stringify(body ?? {}), 'utf8')]), { method, headers: { 'content-type': 'application/json', 'x-fish-webui': '1' } })
+      : Object.assign(Readable.from([]), { method, headers: { 'content-type': 'application/json', 'x-fish-webui': '1' } })
     let status = 0
     let text = ''
     const res = {

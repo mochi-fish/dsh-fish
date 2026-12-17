@@ -194,8 +194,8 @@ test('观测台 /ask：GET 带列表与配额，POST 能补答', async () => wit
     const handler = routes.get('/dsh-fish/ask')
     assert.ok(handler, '/ask 路由要注册上')
     const req = method === 'POST'
-      ? Object.assign(Readable.from([Buffer.from(JSON.stringify(body), 'utf8')]), { method, headers: {} })
-      : Object.assign(Readable.from([]), { method, headers: {} })
+      ? Object.assign(Readable.from([Buffer.from(JSON.stringify(body), 'utf8')]), { method, headers: { 'content-type': 'application/json', 'x-fish-webui': '1' } })
+      : Object.assign(Readable.from([]), { method, headers: { 'content-type': 'application/json', 'x-fish-webui': '1' } })
     let status = 0
     let text = ''
     const res = {

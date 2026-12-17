@@ -2120,7 +2120,9 @@ let pbSpeed = 1;         // 回放倍速：0.5 / 1 / 2
   function standTipHtml(n) {
     const why = (n.why || '').trim();
     const cut = why.length > 64 ? why.slice(0, 64) + '…' : why;
-    return `<b>${STAND_TEXT[standOf(n)]}</b>${cut ? `\n${cut}` : ''}\n<span class="dim">${dt(n.at)}</span>`;
+    // 2026-12-17 审计 G15-01：why 来自判断事件原文，提示层用 innerHTML 嵌入；
+    // 只截断不转义，导入的恶意 why 会在悬停时执行脚本。这里统一走 escAttr。
+    return `<b>${escAttr(STAND_TEXT[standOf(n)] ?? '')}</b>${cut ? `\n${escAttr(cut)}` : ''}\n<span class="dim">${escAttr(dt(n.at))}</span>`;
   }
 
   function posOf(n) {

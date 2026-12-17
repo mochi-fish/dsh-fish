@@ -38,8 +38,8 @@ function harness(root, { sessionController } = {}) {
     const handler = routes.get(`/dsh-fish${base}`)
     assert.ok(handler, `${base} 要注册上`)
     const req = method === 'POST'
-      ? Object.assign(Readable.from([Buffer.from(JSON.stringify(body ?? {}), 'utf8')]), { method, headers: {}, url: `/dsh-fish${path}` })
-      : Object.assign(Readable.from([]), { method, headers: {}, url: `/dsh-fish${path}` })
+      ? Object.assign(Readable.from([Buffer.from(JSON.stringify(body ?? {}), 'utf8')]), { method, headers: { 'content-type': 'application/json', 'x-fish-webui': '1' }, url: `/dsh-fish${path}` })
+      : Object.assign(Readable.from([]), { method, headers: { 'content-type': 'application/json', 'x-fish-webui': '1' }, url: `/dsh-fish${path}` })
     let status = 0
     let buf = Buffer.alloc(0)
     const res = {

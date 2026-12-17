@@ -317,7 +317,7 @@ async function boot(root) {
   const post = async (path, body) => {
     const route = f.routes.find((r) => r.path === path)
     assert.ok(route, `${path} 要注册`)
-    const req = Object.assign(Readable.from([Buffer.from(JSON.stringify(body))]), { method: 'POST', url: path, headers: {} })
+    const req = Object.assign(Readable.from([Buffer.from(JSON.stringify(body))]), { method: 'POST', url: path, headers: { 'content-type': 'application/json', 'x-fish-webui': '1' } })
     const out = { status: 0, text: '' }
     const res = {
       writableEnded: false,

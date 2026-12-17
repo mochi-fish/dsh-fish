@@ -157,7 +157,7 @@ test('/config 白名单收下观测台提交的全部环境键（含 chat 与 me
     const req = {
       method: 'POST',
       url: '/dsh-fish/config',
-      headers: { 'content-type': 'application/json' },
+      headers: { 'content-type': 'application/json', 'x-fish-webui': '1' },
       on: (ev, fn) => { if (ev === 'data') fn(Buffer.from(body, 'utf8')); if (ev === 'end') fn() },
     }
     let status = 0
@@ -194,7 +194,7 @@ test('/config 拒收起止相同的时段，并把是哪一段说清楚', async 
       const req = {
         method: 'POST',
         url: '/dsh-fish/config',
-        headers: { 'content-type': 'application/json' },
+        headers: { 'content-type': 'application/json', 'x-fish-webui': '1' },
         on: (ev, fn) => { if (ev === 'data') fn(Buffer.from(body, 'utf8')); if (ev === 'end') fn() },
       }
       let status = 0
@@ -255,7 +255,7 @@ test('白名单仍然挡得住"指向她本人"的键', async () => {
     const req = {
       method: 'POST',
       url: '/dsh-fish/config',
-      headers: { 'content-type': 'application/json' },
+      headers: { 'content-type': 'application/json', 'x-fish-webui': '1' },
       on: (ev, fn) => { if (ev === 'data') fn(Buffer.from(body, 'utf8')); if (ev === 'end') fn() },
     }
     let status = 0
@@ -286,7 +286,7 @@ test('/config 收得下主人的代词，取值越界就退回「他」（issue 
       const req = {
         method: 'POST',
         url: '/dsh-fish/config',
-        headers: { 'content-type': 'application/json' },
+        headers: { 'content-type': 'application/json', 'x-fish-webui': '1' },
         on: (ev, fn) => { if (ev === 'data') fn(Buffer.from(body, 'utf8')); if (ev === 'end') fn() },
       }
       await route.handler(req, res)
@@ -324,7 +324,7 @@ test('/config 收得下自动备份的三个设置项（用户 m00002）', async
     const req = {
       method: 'POST',
       url: '/dsh-fish/config',
-      headers: { 'content-type': 'application/json' },
+      headers: { 'content-type': 'application/json', 'x-fish-webui': '1' },
       on: (ev, fn) => { if (ev === 'data') fn(Buffer.from(body, 'utf8')); if (ev === 'end') fn() },
     }
     await route.handler(req, res)
@@ -337,7 +337,7 @@ test('/config 收得下自动备份的三个设置项（用户 m00002）', async
     const req2 = {
       method: 'POST',
       url: '/dsh-fish/config',
-      headers: { 'content-type': 'application/json' },
+      headers: { 'content-type': 'application/json', 'x-fish-webui': '1' },
       on: (ev, fn) => { if (ev === 'data') fn(Buffer.from(body2, 'utf8')); if (ev === 'end') fn() },
     }
     await route.handler(req2, res)
@@ -367,7 +367,7 @@ test('/config 收得下「一天最多几版」（用户 m01320）', async () =>
     const req = {
       method: 'POST',
       url: '/dsh-fish/config',
-      headers: { 'content-type': 'application/json' },
+      headers: { 'content-type': 'application/json', 'x-fish-webui': '1' },
       on: (ev, fn) => { if (ev === 'data') fn(Buffer.from(body, 'utf8')); if (ev === 'end') fn() },
     }
     await route.handler(req, res)
@@ -378,7 +378,7 @@ test('/config 收得下「一天最多几版」（用户 m01320）', async () =>
     const req2 = {
       method: 'POST',
       url: '/dsh-fish/config',
-      headers: { 'content-type': 'application/json' },
+      headers: { 'content-type': 'application/json', 'x-fish-webui': '1' },
       on: (ev, fn) => { if (ev === 'data') fn(Buffer.from(body2, 'utf8')); if (ev === 'end') fn() },
     }
     await route.handler(req2, res)
@@ -391,7 +391,7 @@ test('/config 收得下「一天最多几版」（用户 m01320）', async () =>
     const req3 = {
       method: 'POST',
       url: '/dsh-fish/config',
-      headers: { 'content-type': 'application/json' },
+      headers: { 'content-type': 'application/json', 'x-fish-webui': '1' },
       on: (ev, fn) => { if (ev === 'data') fn(Buffer.from(body3, 'utf8')); if (ev === 'end') fn() },
     }
     await route.handler(req3, res)
@@ -421,7 +421,7 @@ test('/config 收得下「没查就说查过」的观察开关（阿留的请示
     const req = {
       method: 'POST',
       url: '/dsh-fish/config',
-      headers: { 'content-type': 'application/json' },
+      headers: { 'content-type': 'application/json', 'x-fish-webui': '1' },
       on: (ev, fn) => { if (ev === 'data') fn(Buffer.from(body, 'utf8')); if (ev === 'end') fn() },
     }
     await route.handler(req, res)
@@ -565,7 +565,7 @@ test('own 层的 ops_* 能存进白名单，且 /tools 会说明「收窄挡不�
     const req = {
       method: 'POST',
       url: '/dsh-fish/config',
-      headers: { 'content-type': 'application/json' },
+      headers: { 'content-type': 'application/json', 'x-fish-webui': '1' },
       on: (ev, fn) => { if (ev === 'data') fn(Buffer.from(body, 'utf8')); if (ev === 'end') fn() },
     }
     let status = 0
@@ -587,7 +587,7 @@ test('own 层的 ops_* 能存进白名单，且 /tools 会说明「收窄挡不�
     const req2 = {
       method: 'POST',
       url: '/dsh-fish/config',
-      headers: { 'content-type': 'application/json' },
+      headers: { 'content-type': 'application/json', 'x-fish-webui': '1' },
       on: (ev, fn) => { if (ev === 'data') fn(Buffer.from(body, 'utf8')); if (ev === 'end') fn() },
     }
     await config.handler(req2, {
@@ -621,7 +621,7 @@ test('config 里留着一个早就不存在的工具名，不该让整页设置�
       const req = {
         method: 'POST',
         url: '/dsh-fish/config',
-        headers: { 'content-type': 'application/json' },
+        headers: { 'content-type': 'application/json', 'x-fish-webui': '1' },
         on: (ev, fn) => { if (ev === 'data') fn(Buffer.from(body, 'utf8')); if (ev === 'end') fn() },
       }
       let status = 0
@@ -663,7 +663,7 @@ test('整张表全是坏名字时也只是白名单清空，不报错', async ()
     const req = {
       method: 'POST',
       url: '/dsh-fish/config',
-      headers: { 'content-type': 'application/json' },
+      headers: { 'content-type': 'application/json', 'x-fish-webui': '1' },
       on: (ev, fn) => { if (ev === 'data') fn(Buffer.from(body, 'utf8')); if (ev === 'end') fn() },
     }
     let status = 0

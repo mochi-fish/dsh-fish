@@ -159,7 +159,7 @@ async function postConfig(routes, patch) {
   const req = {
     method: 'POST',
     url: '/dsh-fish/config',
-    headers: { 'content-type': 'application/json' },
+    headers: { 'content-type': 'application/json', 'x-fish-webui': '1' },
     on: (ev, fn) => { if (ev === 'data') fn(Buffer.from(body, 'utf8')); if (ev === 'end') fn() },
   }
   let status = 0
