@@ -9,6 +9,7 @@ const source = await readFile(new URL('../lib/webui/ui/app.js', import.meta.url)
 function app(fetch, confirm = () => true) {
   const injected = source.replace(';(function init() {', `
     globalThis.fixture = { state, api, buildPatch, doSave, confirmModal, changeMemoryProvider,
+      loadArchiveUsage, pollArchiveJob, loadMemoryProvider, memoryProviderHtml,
       clearCache: function () { cache = {} },
       cached: function (key) { return cache[key] && cache[key].value } };
     return;
@@ -111,4 +112,92 @@ test('并发读取共用请求，清空缓存后旧响应不回填', async () =>
   resolvers[0](response('old'))
   await Promise.all([first, shared])
   assert.equal(fixture.cached('overview').version, 'fresh')
+})
+
+const tick = () => new Promise((resolve) => setImmediate(resolve))
+
+test('G22：档案占用读取失败留下原因，重试成功后清掉', async () => {
+  let fail = true
+  const fixture = app(async (url) => {
+    if (url.endsWith('/archive/usage')) {
+      if (fail) return { status: 500, ok: false, json: async () => ({ error: '磁盘忙' }) }
+      return { status: 200, ok: true, json: async () => ({ bytes: 10, frames: 3, sessions: 1 }) }
+    }
+    return { status: 200, ok: true, json: async () => ({ ok: true }) }
+  })
+  fixture.state.route = 'overview'
+  fixture.loadArchiveUsage()
+  await tick()
+  assert.match(fixture.state.archiveUsageError, /磁盘忙/)
+  fail = false
+  fixture.loadArchiveUsage()
+  await tick()
+  assert.equal(fixture.state.archiveUsageError, '')
+  assert.equal(fixture.state.archiveUsage.frames, 3)
+})
+
+test('G22：部分完成的导入任务把失败会话数列出来', async () => {
+  const fixture = app(async (url) => {
+    if (url.endsWith('/archive/import/j1')) {
+      return {
+        status: 200,
+        ok: true,
+        json: async () => ({
+          ok: true,
+          job: {
+            id: 'j1',
+            status: 'partial',
+            imported: 3,
+            failed: [{ sessionId: 's1', error: '坏行' }, { sessionId: 's2', error: '读不出来' }],
+            error: '有会话没导进去',
+          },
+        }),
+      }
+    }
+    if (url.endsWith('/archive/candidates')) return { status: 200, ok: true, json: async () => ({ ok: true, candidates: [] }) }
+    if (url.endsWith('/archive/usage')) return { status: 200, ok: true, json: async () => ({ bytes: 0, frames: 0, sessions: 0 }) }
+    return { status: 200, ok: true, json: async () => ({ ok: true }) }
+  })
+  fixture.state.route = 'overview'
+  fixture.state.archiveImport = {
+    job: { id: 'j1', status: 'running' },
+    busy: true,
+    result: '',
+    error: '',
+    candidates: [],
+  }
+  fixture.pollArchiveJob('j1')
+  await tick()
+  await tick()
+  assert.match(fixture.state.archiveImport.result, /部分完成：已导入 3 轮，失败 2 个会话/)
+  assert.equal(fixture.state.archiveImport.error, '有会话没导进去')
+  assert.equal(fixture.state.archiveImport.busy, false)
+})
+
+test('G22：记忆后端读取失败有提示和重试按钮，成功后恢复', async () => {
+  let fail = true
+  const fixture = app(async (url) => {
+    if (url.endsWith('/memory-provider')) {
+      if (fail) return { status: 503, ok: false, json: async () => ({ error: '桥不在' }) }
+      return {
+        status: 200,
+        ok: true,
+        json: async () => ({ backend: 'native', connected: true, provider: 'native', providers: [] }),
+      }
+    }
+    return { status: 200, ok: true, json: async () => ({ ok: true }) }
+  })
+  fixture.state.route = 'overview'
+  fixture.loadMemoryProvider()
+  await tick()
+  assert.equal(fixture.state.memoryProviderLoading, false)
+  assert.match(fixture.state.memoryProviderError, /桥不在/)
+  const bad = fixture.memoryProviderHtml()
+  assert.match(bad, /读不到记忆后端状态：桥不在/)
+  assert.match(bad, /data-action="memory-provider-reload"/)
+  fail = false
+  fixture.loadMemoryProvider()
+  await tick()
+  assert.equal(fixture.state.memoryProviderError, '')
+  assert.match(fixture.memoryProviderHtml(), /已连接 native/)
 })
