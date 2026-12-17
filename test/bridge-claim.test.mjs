@@ -116,7 +116,7 @@ test('bridge.dirs 里的会话：建时不挂，点名才挂身份并收窄', as
   assert.ok(Array.isArray(calls[0].deny) && calls[0].deny.length > 0, '遮罩要给 deny 名单')
   assert.equal(sections.length, 0, '建会话时身份一段都不挂')
 
-  const r = claimBridgeSession({ root, sessionId: 'session-qq-new-1', herDir: her })
+  const r = await claimBridgeSession({ root, sessionId: 'session-qq-new-1', herDir: her })
   assert.equal(r.ok, true, JSON.stringify(r))
   assert.equal(r.code, 'ok')
   assert.equal(isHerSessionId('qq-new-1', her), true)
@@ -124,7 +124,7 @@ test('bridge.dirs 里的会话：建时不挂，点名才挂身份并收窄', as
   assert.ok(guards.length >= 1, '认领后挂上兜底守卫')
   assert.ok(sections.length >= 7, `认领后补挂身份段（实挂 ${sections.length}）`)
 
-  const again = claimBridgeSession({ root, sessionId: 'session-qq-new-1', herDir: her })
+  const again = await claimBridgeSession({ root, sessionId: 'session-qq-new-1', herDir: her })
   assert.equal(again.code, 'already', '同一条会话再点名一次是 already，不重复挂')
 
   const rec = readBridgeRecord(root)
@@ -144,22 +144,22 @@ test('不满足闸门的点名叫不动：不在这一趟 / 太旧 / 本来就�
   registerToolRestrict(ctx, { root, herDir: her, log: () => {}, bridgeDirs: [root] })
   registerIdentity(ctx, { root, herDir: her, log: () => {}, bridgeDirs: [root] })
 
-  const missing = claimBridgeSession({ root, sessionId: 'session-not-here-1', herDir: her })
+  const missing = await claimBridgeSession({ root, sessionId: 'session-not-here-1', herDir: her })
   assert.equal(missing.code, 'not_live')
 
   const stale = agentOf('session-old-bridge-1', her, Date.now() - CLAIM_MAX_AGE_MS - 1)
   ctx.emit('agent/created', { agent: stale.agent })
-  const tooOld = claimBridgeSession({ root, sessionId: 'session-old-bridge-1', herDir: her })
+  const tooOld = await claimBridgeSession({ root, sessionId: 'session-old-bridge-1', herDir: her })
   assert.equal(tooOld.code, 'too_old')
   assert.equal(isHerSessionId('old-1', her), false)
 
-  const weird = claimBridgeSession({ root, sessionId: '../etc/passwd', herDir: her })
+  const weird = await claimBridgeSession({ root, sessionId: '../etc/passwd', herDir: her })
   assert.equal(weird.code, 'unknown_session', '不是宿主形状的 id 直接拒')
 
   // release：拆身份段、摘台账；同一 agent 的工具面收不回来（文档写清）。
   const { agent, sections } = agentOf('session-qq-new-2', her)
   ctx.emit('agent/created', { agent })
-  assert.equal(claimBridgeSession({ root, sessionId: 'session-qq-new-2', herDir: her }).ok, true)
+  assert.equal((await claimBridgeSession({ root, sessionId: 'session-qq-new-2', herDir: her })).ok, true)
   const rel = await releaseBridgeSession({ root, sessionId: 'session-qq-new-2', herDir: her })
   assert.equal(rel.ok, true, JSON.stringify(rel))
   assert.ok(rel.removed >= 1, '身份段要拆掉')
@@ -203,5 +203,4 @@ test('重启认回：/release 过的不灌回来，/claim 的 via 不被当成�
   assert.equal(Number(readBridgeRecord(root).sessions['released-bridge-3'].releasedAt), 0)
   assert.equal(bridgeSessions(root).some((r) => r.sessionId === 'released-bridge-3'), true)
 })
-
 
