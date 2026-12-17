@@ -195,7 +195,6 @@ export type FishConfig = Omit<RawDefaults, 'window' | 'owner' | 'self' | 'tools'
   proactive: Omit<RawDefaults['proactive'], 'sendTools' | 'toolKinds'> & {
     sendTools: string[]
     toolKinds: Record<string, ToolKind>
-    minIdleHours?: number
   }
   match: {
     cooldownDays: number
