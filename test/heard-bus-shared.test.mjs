@@ -30,6 +30,7 @@ import {
   isSharedSessionSync,
   noteScene,
   sceneOf,
+  sharedNow,
   withoutRejectedHeard,
 } from '../lib/shared.js'
 import {
@@ -1157,8 +1158,16 @@ test('sceneOf：channels.json 是 {version,list} 时也要读出场次', async (
     }), 'utf8')
     assert.equal(sceneOf(root, 'session-9a7b6c5d'), 'group', '带 session- 的 id 认得出')
     assert.equal(sceneOf(root, '9a7b6c5d'), 'group', '不带前缀也认得出')
-    // 登记表里没有这间房：正常退回书房（'desk'），不装成群聊
-    assert.equal(sceneOf(root, 'session-nobody-here'), 'desk')
+    // 2026-12-18（审计 G20-01）：登记表里没有这间房是「不知道在哪」，不能再当成
+    // 明确的书房放行；未知场次返回空串，hideOnlyInGroup 时按 fail-closed 藏。
+    assert.equal(sceneOf(root, 'session-nobody-here'), '')
+    const strict = normalizeConfig({ privacy: { sharedSession: true, hideOnlyInGroup: true } })
+    assert.equal(sharedNow(strict, [], 'group'), true, '群聊要藏')
+    assert.equal(sharedNow(strict, [], ''), true, '未知场次要藏（fail-closed）')
+    assert.equal(sharedNow(strict, [], 'desk'), false, '明确书房不藏')
+    assert.equal(sharedNow(strict, [], 'private'), false, '明确私聊不藏')
+    noteScene('sess-scene-desk-1', 'desk')
+    assert.equal(sceneOf(root, 'sess-scene-desk-1'), 'desk', '书房也是明确场次，要能记下')
   } finally {
     await rm(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 })
   }
