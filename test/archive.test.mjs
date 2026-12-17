@@ -4,6 +4,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import { join } from 'node:path'
 import { appendFrame, archiveDoctor, archiveExportManifest, archiveLockPath, archivePaths, archiveReadScope, archiveUsage, archiveWriterPath, clearArchive, disposeArchive, ensureArchiveWriter, entityTable, framePath, loadIndex, migrateArchive, noteArchiveSkip, readBatches, readSkips, rebuildIndex, registerArchive, releaseArchiveWriter, relatedChain, renderArchive, roomTitleMap, searchFrames, setBatchStatus } from '../lib/archive.js'
+import { repairArchive } from '../lib/archive-repair.js'
 import { channelsPath } from '../lib/channels.js'
 import { mutateJson, readJson, writeAtomic } from '../lib/store.js'
 import { withFileLock } from '../lib/tenant.js'
@@ -605,6 +606,12 @@ test('doctor 能看见坏行/重复 id，repair 只重建派生索引不删原�
   assert.equal(fixed.repaired.ok, true)
   assert.equal(fixed.frames, 1)
   assert.ok(fs.existsSync(file))
+  const found = await searchFrames(root, { query: '第一句' })
+  const row = found.rows.find((r) => r.text === '第一句。')
+  assert.ok(row, '修复后正文必须还能检索到')
+  assert.equal(row.sessionId, 's-doc')
+  assert.equal(row.seq, 1)
+  assert.ok(row.id, '修复后的帧要带完整 id')
 })
 
 test('migrate 备份旧索引并重建到当前版本', async (t) => {
@@ -921,8 +928,13 @@ test('doctor 修复重复 id 时，重复行更长也保留两条原文和字段
   const longFrame = lines.find((f) => f.text === '这是更完整的那一句原话。')
   assert.ok(shortFrame && longFrame)
   assert.equal(shortFrame.scene, 'desk')
+  assert.equal(shortFrame.sessionId, 's-dup-long')
+  assert.equal(shortFrame.seq, 2)
   assert.equal(shortFrame.turns[0].text, '短的。')
   assert.equal(longFrame.id, 'ar_s-dup-long_000001')
+  assert.equal(longFrame.sessionId, 's-dup-long')
+  assert.equal(longFrame.seq, 1)
+  assert.equal(longFrame.scene, 'desk')
 })
 
 test('群聊存档关着时，带前缀/索引里记着的群房与 channel 同挡', async (t) => {
@@ -938,6 +950,32 @@ test('群聊存档关着时，带前缀/索引里记着的群房与 channel 同�
   await writeAtomic(join(root2, 'config.json'), JSON.stringify({ archive: { enabled: true, includeGroup: false } }))
   assert.deepEqual(await appendFrame(root2, { sessionId: 'g2', ts: ts + 1000, text: '关掉后的独有短语。' }), [])
   assert.equal((await searchFrames(root2, { query: '独有短语' })).total, 0)
+})
+
+test('群聊前缀反过来也认：channels 记短号、写入用 session- 前缀也挡住', async (t) => {
+  const root = await tmpRoot(t)
+  const ts = Date.parse('2026-12-07T10:00:00+08:00')
+  await writeAtomic(channelsPath(root), JSON.stringify({ list: [{ key: 'g1', scene: 'group', sessionId: 'g1' }] }))
+  assert.deepEqual(await appendFrame(root, { sessionId: 'session-g1', ts, text: '反向前缀也不该落盘。' }), [])
+  assert.equal((await searchFrames(root, { query: '反向前缀' })).total, 0)
+})
+
+test('repairArchive 扫描期间并发追加的帧不会被旧快照覆盖（审计 G14-03 / G15-02）', async (t) => {
+  const root = await tmpRoot(t)
+  const ts = Date.parse('2026-12-07T08:00:00+08:00')
+  const wrapped = ['## 这次', '', '## 他跟你说话了', '', '该保留的正文。', '', '先把话回给他。'].join('\n')
+  for (let i = 0; i < 30; i++) {
+    await appendFrame(root, { sessionId: `s-rep-${i}`, ts, text: wrapped, source: 'import' })
+  }
+  const running = repairArchive(root, { dryRun: false, unwrap: true, scene: 'desk', source: 'import' })
+  const appending = appendFrame(root, { sessionId: 's-rep-new', ts: ts + 1000, text: '并发追加的新帧。', scene: 'desk' })
+  const [fixed, frames] = await Promise.all([running, appending])
+  assert.equal(fixed.ok, true)
+  assert.equal(fixed.changed, 30)
+  assert.equal(frames.length, 1)
+  const found = await searchFrames(root, { query: '并发追加的新帧' })
+  assert.equal(found.total, 1)
+  assert.equal(found.rows[0].text, '并发追加的新帧。')
 })
 
 test('home 带 session- 前缀时仍认成书房，不被群聊闸门误挡', async (t) => {

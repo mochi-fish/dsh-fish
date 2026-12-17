@@ -10,8 +10,8 @@
   - 记忆星图（`lib/mapserve.js`，默认 17322）：一整页都是她的记忆。地址里带着每次启动随机生成的口令（32 字节，只在内存里，`timingSafeEqual` 比对），没带、带错一律 403，带 `Origin` 的浏览器请求也一律 403；口令只经 `/dsh-fish/memory-map` 交给设置页，那条路由在上面说的信任栅栏后面。插件重启就换一个口令。挡不住的：能读宿主进程内存、或者能以宿主信任的身份调 `/dsh-fish/memory-map` 的程序；浏览器历史里也会留下带口令的地址，直到插件下次重启。
   - 桥接投递口（`lib/bridgeserve.js`）：默认不开（`config.bridge.port = 0`）。开了以后本机程序都能以主人的名义让她听见话（浏览器发来的不认），见 `docs/桥接契约.md` §7.1。
 - **零依赖，不引第三方包。** `dependencies` / `peerDependencies` / `devDependencies` 永远是 `{}`（`test/agents-rules.test.mjs` 和 CI 查），所以没有供应链这一层。
-- **子进程只有 ffmpeg / ffprobe**（`lib/video.js`、`lib/media.js`），参数由插件自己拼，不经过 shell。**不用 yt-dlp，不下载整段视频。**
-- **出站只有两处**：B 站接口（`lib/bili.js`，`https://api.bilibili.com`）与自更新时的 npm registry（`lib/selfupdate.js`，`registry.npmjs.org` / `registry.npmmirror.com`）。除此之外不往外发任何东西。
+- **子进程**：视频取帧 / 转码只运行 `ffmpeg` / `ffprobe`（`lib/video.js`、`lib/media.js`），参数由插件自己拼，不经过 shell；不用 yt-dlp，不下载整段视频。云备份若配置了 `command` 出口（`lib/clouddrive.js`），会按设置用 `execFile` 运行主人指定的本机程序（如 `rclone`），参数数组直传、不经过 shell；云备份探测可执行文件时用 `where.exe`（Windows）或 `/bin/sh -c 'command -v "$1"'`（POSIX，程序名作为参数传入，不拼进脚本）。
+- **出站**：默认只有 B 站接口（`lib/bili.js`，`https://api.bilibili.com`；扫码登录时向 `passport.bilibili.com` 交换 `qrcode_key`）与自更新时的 npm registry（`lib/selfupdate.js`，`registry.npmjs.org` / `registry.npmmirror.com`）。只有主人主动配置并开启云备份后，插件才会把备份包发到所选目的地（`folder` 本机目录、`git`、WebDAV、SMTP 邮件、HTTP 模板地址或 `command` 指定的本机程序）；不会往别处发。
 
 ## 你的东西存在哪
 
@@ -22,7 +22,7 @@
 - `owner.json` —— 主人身份，**以及 B 站登录 cookie（明文）**。这点别意外：备份卡的说明里写的就是「包里原样带着 `owner.json`」，所以**把备份包发给别人，等于把 B 站登录凭证也发出去**。
 - `diary/`、`out/` —— 她写的日记、她产出的文件。
 
-这些都不上传到任何地方。要清理就删数据目录；包目录里不含你的数据。
+默认都不上传；只有主人主动配置并开启云备份后，备份包会按所选方式发到对应目的地（自动备份与云备份默认擦空凭据）。要清理就删数据目录；包目录里不含你的数据。
 
 ## 她说出去的话
 

@@ -22,7 +22,7 @@ import {
   ledgerSessionOf, readScheduleLedger, rememberSchedule, scheduleIdOf,
   targetSessionOf, isHerSchedule, scheduleLedgerFile,
 } from '../lib/schedules.js'
-import { rememberHerSession, resetHerSessions, isHerSessionId, registerToolRestrict } from '../lib/restrict.js'
+import { rememberHerSession, resetHerSessions, isHerSessionId, registerToolRestrict, refreshToolRestrict } from '../lib/restrict.js'
 import { paths } from '../lib/store.js'
 
 async function tempRoot(t) {
@@ -140,5 +140,69 @@ test('她真去改别人的闹钟：pre-execute 直接挡住', async (t) => {
   const untouched = await pre[0]({ name: 'schedule_create', arguments: {}, agent }, next)
   assert.equal(untouched?.kind, 'continue', '建任务不经过这道门')
   assert.equal(nexted, 2)
+  resetHerSessions()
+})
+
+test('先建会话、后在设置页放行 schedule_*：归属校验与台账钩子当场补上（G02-03）', async (t) => {
+  resetHerSessions()
+  const root = await tempRoot(t)
+  const her = paths(root).herDir
+  rememberHerSession('session-her-1', her)
+
+  const listeners = new Map()
+  const ctx = {
+    on(ev, fn) {
+      if (!listeners.has(ev)) listeners.set(ev, [])
+      listeners.get(ev).push(fn)
+      return () => {}
+    },
+    emit(ev, ...args) { for (const fn of listeners.get(ev) ?? []) fn(...args) },
+    get(name) {
+      if (name !== 'schedule') return undefined
+      return { catalog: async () => [{ id: 'schedule-other', target: { kind: 'session', sessionId: 'session-other' } }] }
+    },
+  }
+  registerToolRestrict(ctx, { root, herDir: her, extra: [], log: () => {} })
+
+  const pre = []
+  const results = []
+  const agent = {
+    session: { header: { id: 'session-her-1', cwd: her } },
+    ctx: {
+      tools: { restrict: () => () => {}, guard: () => () => {}, view: () => null },
+      on(ev, fn) {
+        if (ev === 'tools/pre-execute') pre.push(fn)
+        if (ev === 'tools/result') results.push(fn)
+        return () => {}
+      },
+      effect: () => {},
+    },
+  }
+  ctx.emit('agent/created', { agent })
+  assert.equal(pre.length, 0, '创建时白名单里没有 schedule_*，还没挂')
+  assert.equal(results.length, 0)
+
+  const r = refreshToolRestrict({ extra: ['schedule_edit', 'schedule_create'] })
+  assert.equal(r.ok, true)
+  assert.equal(pre.length, 1, '热放行后补挂 pre-execute')
+  assert.equal(results.length, 1, '热放行后补挂 tools/result')
+  assert.equal(typeof results[0], 'function', 'tools/result 钩子是可调用的')
+
+  // 再保存一次不能叠第二条——否则每次存设置都会多挡一次。
+  refreshToolRestrict({ extra: ['schedule_edit', 'schedule_create'] })
+  assert.equal(pre.length, 1, '重复对名册不重复挂')
+  assert.equal(results.length, 1)
+
+  let nexted = 0
+  const next = () => { nexted += 1; return { kind: 'continue' } }
+  const denied = await pre[0]({ name: 'schedule_edit', arguments: { id: 'schedule-other' }, agent }, next)
+  assert.equal(denied?.kind, 'deny', '热放行后也能挡住别家的闹钟')
+  assert.equal(nexted, 0)
+
+  results[0]({ name: 'schedule_create', arguments: {} }, {
+    isError: false,
+    value: { id: 'schedule-hot', target: { kind: 'new_once', sessionId: 'session-her-1' } },
+  })
+  assert.equal(ledgerSessionOf(root, 'schedule-hot'), 'session-her-1', '热放行后新建的任务要进她的台账')
   resetHerSessions()
 })
