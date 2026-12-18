@@ -18,6 +18,12 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
 const tmp = mkdtempSync(join(tmpdir(), 'fish-speech-'))
+const OLD_ENV = {
+  HOME: process.env.HOME,
+  USERPROFILE: process.env.USERPROFILE,
+  DSH_FISH_HOMES: process.env.DSH_FISH_HOMES,
+  DSH_FISH_LOCATION: process.env.DSH_FISH_LOCATION,
+}
 process.env.HOME = tmp
 process.env.USERPROFILE = tmp
 process.env.DSH_FISH_HOMES = join(tmp, 'homes.json')
@@ -38,7 +44,15 @@ const HOUR = 3_600_000
 const realNow = Date.now
 let offset = 0
 before(() => { Date.now = () => realNow() + offset })
-after(() => { Date.now = realNow; rmSync(tmp, { recursive: true, force: true }) })
+after(() => {
+  Date.now = realNow
+  // 模块顶层为了动态 import 改过进程 env；同进程复用/不隔离运行时必须还原（审计 G29-13）。
+  for (const [key, value] of Object.entries(OLD_ENV)) {
+    if (value === undefined) delete process.env[key]
+    else process.env[key] = value
+  }
+  rmSync(tmp, { recursive: true, force: true })
+})
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 /** 等到条件成立；并行负载下比固定 sleep 稳（上限 3 秒，超时照旧往下走，把失败交给断言）。 */
 async function until(cond, ms = 8000) {

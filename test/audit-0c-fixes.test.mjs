@@ -153,9 +153,17 @@ test('写边界：/owner 无写边界头不落盘，带齐同源头才放行', (
   }
 }))
 
-test('记忆图判断悬停提示：why 进 innerHTML 前要转义', () => {
+test('记忆图判断悬停提示：why 进 innerHTML 前要转义（行为测试）', () => {
   const h = Buffer.from(MEMORY_MAP_HTML_B64, 'base64').toString('utf8')
-  const body = h.match(/function standTipHtml\(n\)\s*\{[\s\S]*?\n  \}/)?.[0] ?? ''
-  assert.ok(body, '找不到 standTipHtml')
-  assert.match(body, /escAttr\(cut\)/, 'why 的截断文本没有走 escAttr')
+  const src = h.match(/function standTipHtml\(n\)\s*\{[\s\S]*?\n  \}/)?.[0] ?? ''
+  assert.ok(src, '找不到 standTipHtml')
+  const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]))
+  const build = new Function('escAttr', 'STAND_TEXT', 'standOf', 'dt', `${src}\nreturn standTipHtml`)(
+    esc, { view: '她的看法', hold: '她认可的', guess: '她的猜测' }, () => 'view', () => '2026-12-18',
+  )
+  const payload = '"><img src=x onerror=alert(1)><script>alert(2)</script>'
+  const out = build({ why: payload, at: 1 })
+  assert.ok(out.includes('&lt;img'), `why 里的标签必须实体化：${out}`)
+  assert.ok(!out.includes('<img'), `why 里的裸标签不能进 innerHTML：${out}`)
+  assert.ok(!out.includes('<script>'), `why 里的脚本标签不能进 innerHTML：${out}`)
 })
