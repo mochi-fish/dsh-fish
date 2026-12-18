@@ -152,6 +152,7 @@ test('her_recall：kind 的说明不再暗示「只看他说过的话」', async
     const desc = tool.parameters.properties.kind.description
     assert.ok(!desc.includes('只听他说过的话'))
     assert.match(desc, /不填就是两边一起翻/)
+    assert.match(desc, /日记.*kind:diary/)
   })
 })
 
