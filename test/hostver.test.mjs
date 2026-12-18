@@ -61,7 +61,8 @@ test('readHostVersion：坏 json 跳过、继续往上找', (t) => {
 
 test('parseRange：>=X <Y 两头都认', () => {
   assert.deepEqual(parseRange('>=0.2.0-rc.1 <0.3.0-0'), { min: '0.2.0-rc.1', max: '0.3.0-0' })
-  assert.deepEqual(parseRange('^0.2.0-rc.1'), { min: '0.2.0-rc.1', max: '' })
+  // ^ 语义要推出上限（审计 G01-06）：旧断言锁的正是「只取下限」这个 bug。
+  assert.deepEqual(parseRange('^0.2.0-rc.1'), { min: '0.2.0-rc.1', max: '0.3.0' })
   assert.deepEqual(parseRange('乱写'), { min: '', max: '' })
 })
 
