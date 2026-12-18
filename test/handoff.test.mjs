@@ -25,7 +25,7 @@ import {
 import { writeNotes } from '../lib/note.js'
 import { writeAppointments } from '../lib/appoint.js'
 import { addExchange } from '../lib/talkmem.js'
-import { paths } from '../lib/store.js'
+import { appendEvent, paths } from '../lib/store.js'
 
 async function withRoot(fn) {
   const root = await mkdtemp(join(tmpdir(), 'fish-handoff-'))
@@ -376,4 +376,78 @@ test('交接页 v2：carry=0 不带原话，也不出现“再往前”', () => 
   assert.match(text, /买猫粮/)
 })
 
+// 2026-12-19（issue #267）：同一轮里她亲手写下的判断，挂到对应原话下面。
+test('交接页 v2：同一轮她写下的话挂在原话下面，只取最新一句，不复读原话', () => {
+  const now = Date.parse('2026-12-19T12:00:00+08:00')
+  const text = renderHandoffV2({
+    now,
+    exchanges: [
+      {
+        at: '2026-12-19T10:00:00+08:00',
+        me: '你这两天是不是在躲我',
+        her: '没有啦……',
+        refs: ['ev_u1', 'ev_u2', 'ev_raw', 'ev_raw2', 'ev_dream'],
+      },
+      {
+        at: '2026-12-19T10:05:00+08:00',
+        me: '那就好',
+        her: '嗯',
+        refs: ['ev_raw2'],
+      },
+    ],
+    events: [
+      { id: 'ev_u1', type: 'utterance', text: '早一点写的那句', ts: '2026-12-19T10:00:01+08:00' },
+      { id: 'ev_u2', type: 'utterance', text: '后来写的那句', ts: '2026-12-19T10:01:00+08:00' },
+      { id: 'ev_raw', type: 'utterance', text: '嘴上说的另一句', flags: ['uncommitted'], ts: '2026-12-19T10:02:00+08:00' },
+      { id: 'ev_raw2', type: 'utterance', text: '没有啦……', flags: ['uncommitted'], ts: '2026-12-19T10:02:30+08:00' },
+      { id: 'ev_dream', type: 'dream', text: '昨天梦里的事', ts: '2026-12-19T10:03:00+08:00' },
+    ],
+  })
+  assert.match(text, /出处：事件 ev_u1\n  你还写过：「后来写的那句」/, '挂在原话行的出处下面')
+  assert.ok(!text.includes('早一点写的那句'), '同一句原话只挂最新一句')
+  assert.ok(!text.includes('嘴上说的另一句'), '说出口自动补记的 utterance 是原话本身，不复读')
+  assert.ok(!text.includes('昨天梦里的事'), '梦不算她写下的判断')
+  assert.doesNotMatch(text, /你当时还写过/, '这一步只认同一轮，措辞不能说成「当时」')
+  assert.equal(text.match(/你还写过/g)?.length, 1)
+})
 
+test('交接页 v2：写下的判断和原话一字不差时不再挂一遍', () => {
+  const text = renderHandoffV2({
+    exchanges: [{ at: '2026-12-19T10:00:00+08:00', me: '怎么了', her: '我不是躲他', refs: ['ev_u'] }],
+    events: [{ id: 'ev_u', type: 'utterance', text: '我不是躲他', ts: '2026-12-19T10:00:01+08:00' }],
+  })
+  assert.doesNotMatch(text, /你还写过/)
+})
+
+test('交接页 v2：「你还写过」超 2000 字时先撤它，不挤掉原话', () => {
+  const now = Date.parse('2026-12-19T12:00:00+08:00')
+  const long = '甲'.repeat(120)
+  const herLong = '乙'.repeat(120)
+  const exchanges = Array.from({ length: 6 }, (_, i) => ({
+    at: `2026-12-19T0${i + 1}:00:00+08:00`,
+    me: long,
+    her: herLong,
+    refs: [`ev_${i}`],
+  }))
+  const events = Array.from({ length: 6 }, (_, i) => ({
+    id: `ev_${i}`,
+    type: 'utterance',
+    text: `写下的判断${i}`.padEnd(40, '字'),
+    ts: `2026-12-19T0${i + 1}:00:01+08:00`,
+  }))
+  const text = renderHandoffV2({ now, exchanges, events, carry: 6 })
+  assert.ok(text.length <= HANDOFF_V2_LIMIT, `实际 ${text.length}`)
+  assert.equal(text.match(/甲/g)?.length, 6 * 120, '原话一条都不能被挤掉')
+  assert.ok((text.match(/你还写过/g)?.length || 0) < 6, '超限时先撤添头')
+})
+
+test('buildHandoff 把同一轮她写下的那句也挂上（从盘上读事件流）', () => withRoot(async (root) => {
+  const ev = await appendEvent(
+    { type: 'utterance', text: '我不是躲他，只是他靠得太近时我会慌', stand: 'guess' },
+    { source: 'tool' },
+    root,
+  )
+  await addExchange(root, { me: '你这两天是不是在躲我', her: '没有啦……', refs: [ev.id] })
+  const text = await buildHandoff(root, { turns: 4 })
+  assert.match(text, /你还写过：「我不是躲他，只是他靠得太近时我会慌」/)
+}))
