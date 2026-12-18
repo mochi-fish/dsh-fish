@@ -4,9 +4,11 @@
 // 1.1.8 起逐版发布说明搬进 docs/releases/，这几条测试跟着递归、跟着查索引。
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { readFileSync, readdirSync, existsSync } from 'node:fs'
+import { readFileSync, readdirSync, existsSync, mkdtempSync, mkdirSync, writeFileSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
 import { dirname, join, relative, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { versionProblems } from '../.github/doc-check.mjs'
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..')
 const read = (p) => readFileSync(join(root, p), 'utf8')
@@ -82,5 +84,35 @@ test('全量 md 的相对链接都能落到真实文件（行内代码与代码�
         assert.ok(existsSync(resolve(base, link)), `${file}: 相对链接 ${link} 找不到文件`)
       }
     }
+  }
+})
+
+test('当前仓库的版本号前后一致（doc-check 的版本检查）', () => {
+  assert.deepEqual(versionProblems(root), [])
+})
+
+test('版本一致性检查抓得出 README 与 package.json 不一致、缺少逐版说明链接', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'fish-doc-version-'))
+  try {
+    mkdirSync(join(dir, 'lib'), { recursive: true })
+    mkdirSync(join(dir, 'docs', 'releases'), { recursive: true })
+    const write = (rel, content) => writeFileSync(join(dir, rel), content, 'utf8')
+    write('package.json', JSON.stringify({ version: '1.2.3' }))
+    write('lib/index.js', "export const VERSION = '1.2.3'\n")
+    write('README.md', '> **当前版本 1.2.3**（2026-01-01）\n')
+    write('README_en.md', '> **Current Version: `1.2.3`** (2026-01-01)\n')
+    write('CHANGELOG.md', '## 1.2.3 — 2026-01-01\n[notes](https://example.invalid/RELEASE-NOTES-1.2.3.md)\n')
+    write('docs/releases/CHANGELOG.md', '## 1.2.3 — 2026-01-01\n')
+    write('docs/releases/README.md', '- [1.2.3](RELEASE-NOTES-1.2.3.md)\n')
+    write('docs/releases/RELEASE-NOTES-1.2.3.md', '# notes\n')
+    assert.deepEqual(versionProblems(dir), [])
+
+    write('README.md', '> **当前版本 1.2.4**（2026-01-01）\n')
+    write('docs/releases/README.md', '')
+    const problems = versionProblems(dir)
+    assert.ok(problems.some((p) => p.includes('README.md') && p.includes('1.2.4')))
+    assert.ok(problems.some((p) => p.includes('docs/releases/README.md') && p.includes('逐版说明链接')))
+  } finally {
+    rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 })
   }
 })

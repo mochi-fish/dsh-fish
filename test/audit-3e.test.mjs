@@ -3,7 +3,7 @@
 // （注释口径、registerObserve 里的单条路由）、才退回读源码断言。
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { mkdtempSync, rmSync, writeFileSync, readFileSync, mkdirSync, existsSync, chmodSync } from 'node:fs'
+import { mkdtempSync, rmSync, writeFileSync, readFileSync, mkdirSync, existsSync, chmodSync, openSync } from 'node:fs'
 import { join, resolve, dirname } from 'node:path'
 import { tmpdir } from 'node:os'
 import { execFile } from 'node:child_process'
@@ -24,7 +24,7 @@ import { buildHomeRoutes } from '../lib/observe-home.js'
 import { buildBiliRoutes } from '../lib/observe-bili.js'
 import { buildOutingRoutes } from '../lib/observe-outing.js'
 import { avatarInfo } from '../lib/avatar.js'
-import { recordBridgeClaim, bridgeRecordFile, bridgeSessions } from '../lib/bridgeclaim.js'
+import { recordBridgeClaim, bridgeRecordFile, bridgeSessions, withBridgeLock } from '../lib/bridgeclaim.js'
 import { setRetiredSessions, isRetiredSession, markBridgeSession, isBridgeSessionId, seedBridgeSessions } from '../lib/claim.js'
 import { noteImOwnerDelivery, resetHeardBusState } from '../lib/hearin.js'
 import { logFile } from '../lib/log.js'
@@ -429,6 +429,61 @@ test('G20-15 bridge.json 并发认领不丢记录；写失败返回 false、留 
     assert.ok(!existsSync(`${bridgeRecordFile(root)}.lock`))
     const logs = readFileSync(logFile(root), 'utf8')
     assert.match(logs, /桥台账 bridge\.json 没写成/)
+  })
+})
+
+test('G20-15（确定性）写锁遇到 EPERM/EACCES/EBUSY 按忙锁重试，非预期错误立即失败', () => {
+  withRoot((root) => {
+    const codes = ['EPERM', 'EACCES', 'EBUSY']
+    let opens = 0
+    let clock = 0
+    const value = withBridgeLock(root, () => 'body-ok', {
+      open(p, flags) {
+        const code = codes[opens++]
+        if (code) {
+          const e = new Error(code)
+          e.code = code
+          throw e
+        }
+        return openSync(p, flags)
+      },
+      now: () => clock,
+      sleep: (ms) => { clock += ms },
+      waitMs: 1000,
+    })
+    assert.equal(value, 'body-ok')
+    assert.equal(opens, 4, '前三次被当忙锁重试，第四次成功')
+    assert.equal(existsSync(`${bridgeRecordFile(root)}.lock`), false, '成功路径照常解锁')
+
+    const bad = withBridgeLock(root, () => 'should-not-run', {
+      open() {
+        const e = new Error('disk gone')
+        e.code = 'EIO'
+        throw e
+      },
+      now: () => 0,
+    })
+    assert.equal(bad.ok, false)
+    assert.match(bad.why, /建不了写锁/)
+    assert.match(readFileSync(logFile(root), 'utf8'), /桥台账 bridge\.json 没写成/)
+
+    const timeout = withBridgeLock(root, () => 'never', {
+      open() {
+        const e = new Error('lock busy')
+        e.code = 'EEXIST'
+        throw e
+      },
+      stat() {
+        const e = new Error('no lock')
+        e.code = 'ENOENT'
+        throw e
+      },
+      now: () => clock,
+      sleep: (ms) => { clock += ms },
+      waitMs: 25,
+    })
+    assert.equal(timeout.ok, false)
+    assert.equal(timeout.why, '等 bridge.json 写锁超时')
   })
 })
 

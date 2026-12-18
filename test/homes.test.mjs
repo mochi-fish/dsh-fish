@@ -54,22 +54,26 @@ test('换了 root 就记一次换家，老位置留在清单里', async () => {
   } finally { await rm(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }) }
 })
 
-test('同一个家的不同写法不算换家（大小写、尾斜杠）', async () => {
+test('平台语义显式参数化：Windows 折叠大小写、POSIX 保留，尾斜杠都不算换家', async () => {
   const dir = await tmpDir()
   try {
-    const file = join(dir, 'homes.json')
     const a = join(dir, 'Home')
-    await noteRoot(a, { file })
-    const r1 = await noteRoot(a + '\\', { file })
-    const r2 = await noteRoot(a.toUpperCase(), { file })
-    assert.equal(r1.changed, false)
-    if (process.platform === 'win32') {
-      assert.equal(r2.changed, false, 'Windows 路径大小写不敏感')
-      assert.equal(readHomesSync(file).homes.length, 1, '同一个家只留一条')
-    } else {
-      assert.equal(r2.changed, true, 'POSIX 路径大小写敏感')
-      assert.equal(readHomesSync(file).homes.length, 2, 'POSIX 上大小写不同是两间屋')
-    }
+    const winFile = join(dir, 'homes-win.json')
+    await noteRoot(a, { file: winFile, platform: 'win32' })
+    assert.equal((await noteRoot(a + '\\', { file: winFile, platform: 'win32' })).changed, false)
+    assert.equal((await noteRoot(a.toUpperCase(), { file: winFile, platform: 'win32' })).changed, false,
+      'Windows 路径大小写不敏感')
+    assert.equal(readHomesSync(winFile).homes.length, 1, 'Windows 上大小写不同仍是同一个家')
+
+    const posixFile = join(dir, 'homes-posix.json')
+    await noteRoot(a, { file: posixFile, platform: 'linux' })
+    assert.equal((await noteRoot(a + '\\', { file: posixFile, platform: 'linux' })).changed, false)
+    assert.equal((await noteRoot(a.toUpperCase(), { file: posixFile, platform: 'linux' })).changed, true,
+      'POSIX 路径大小写敏感')
+    assert.equal(readHomesSync(posixFile).homes.length, 2, 'POSIX 上大小写不同是两间屋')
+
+    assert.equal(normRoot(a, { platform: 'win32' }), normRoot(a.toUpperCase(), { platform: 'win32' }))
+    assert.notEqual(normRoot(a, { platform: 'linux' }), normRoot(a.toUpperCase(), { platform: 'linux' }))
   } finally { await rm(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }) }
 })
 

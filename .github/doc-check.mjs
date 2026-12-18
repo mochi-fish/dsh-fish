@@ -19,6 +19,8 @@
  *   node .github/doc-check.mjs              # 跑一遍全量测试，拿实际条数来比
  *   node .github/doc-check.mjs --actual 2521 # 已知条数时跳过跑测试（本地快查）
  *   node .github/doc-check.mjs --write       # 对不上时直接把文档里的数字改成实际值
+ *   同时校 version：package.json / lib/index.js / 两个 README 的当前版本 /
+ *   CHANGELOG 与 docs/releases 的顶部版本 / 逐版说明与索引链接必须一致。
  */
 import { execFileSync } from 'node:child_process'
 import fs from 'node:fs'
@@ -97,57 +99,141 @@ function actualFiles() {
   return fs.readdirSync(path.join(ROOT, 'test')).filter((f) => /\.test\.(mjs|cjs|js)$/.test(f)).length
 }
 
-const cases = actualCases()
-const files = actualFiles()
-console.log(`实际：${cases} 条测试 / ${files} 个测试文件\n`)
-
-const problems = []
-for (const rel of FILES) {
-  const abs = path.join(ROOT, rel)
-  if (!fs.existsSync(abs)) {
-    problems.push(`${rel}：文件不存在（FILES 表要不要更新？）`)
-    continue
+/**
+ * 版本一致性：发版准备、README 横幅、两个 CHANGELOG 的顶部版本、逐版说明和索引
+ * 必须指向同一个版本。返回问题列表（不 console、不退出），便于测试直接导入。
+ */
+export function versionProblems(root = ROOT) {
+  const problems = []
+  const read = (rel) => {
+    try {
+      return fs.readFileSync(path.join(root, rel), 'utf8')
+    } catch {
+      problems.push(`${rel}：文件不存在`)
+      return ''
+    }
   }
-  const lines = fs.readFileSync(abs, 'utf8').split('\n')
-  lines.forEach((line, i) => {
-    const where = `${rel}:${i + 1}`
-    for (const { re, what } of CASE_PATTERNS) {
-      re.lastIndex = 0
-      for (const m of line.matchAll(re)) {
-        if (Number(m[1]) !== cases) problems.push(`${where}  ${what} = ${m[1]}，实际 ${cases}`)
-      }
-    }
-    FILE_COUNT_RE.lastIndex = 0
-    for (const m of line.matchAll(FILE_COUNT_RE)) {
-      if (Number(m[1]) !== files) problems.push(`${where}  测试文件数 = ${m[1]}，实际 ${files}`)
-    }
-  })
+  let pkgVersion = ''
+  try {
+    const pkg = JSON.parse(read('package.json'))
+    pkgVersion = String(pkg?.version ?? '')
+  } catch {
+    problems.push('package.json：读不出 JSON 或 version')
+    return problems
+  }
+  if (!/^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/.test(pkgVersion)) {
+    problems.push(`package.json：version=${JSON.stringify(pkgVersion)} 不是合法版本号`)
+    return problems
+  }
+  const expect = (rel, got, what) => {
+    if (got !== pkgVersion) problems.push(`${rel}：${what}=${JSON.stringify(got)}，package.json 是 ${pkgVersion}`)
+  }
+
+  const index = read('lib/index.js')
+  const idx = /export const VERSION = ['"]([^'"]+)['"]/.exec(index)
+  if (!idx) problems.push('lib/index.js：找不到 VERSION 常量')
+  else expect('lib/index.js', idx[1], 'VERSION')
+
+  const zh = /^\s*>\s*\*\*当前版本\s+([^\s*]+)\*\*/m.exec(read('README.md'))
+  if (!zh) problems.push('README.md：找不到「**当前版本 X**」')
+  else expect('README.md', zh[1], '当前版本')
+
+  const en = /^\s*>\s*\*\*Current Version:\s*`([^`]+)`\*\*/m.exec(read('README_en.md'))
+  if (!en) problems.push('README_en.md：找不到「**Current Version: `X`**」')
+  else expect('README_en.md', en[1], 'Current Version')
+
+  const checkHeading = (rel, doc) => {
+    const m = /^##\s+([0-9]+\.[0-9]+\.[0-9]+(?:-[0-9A-Za-z.-]+)?)\s+—\s+\d{4}-\d{2}-\d{2}/m.exec(doc)
+    if (!m) problems.push(`${rel}：找不到「## X.Y.Z — YYYY-MM-DD」形式的顶部版本`)
+    else expect(rel, m[1], '顶部版本')
+  }
+  const rootLog = read('CHANGELOG.md')
+  checkHeading('CHANGELOG.md', rootLog)
+  checkHeading('docs/releases/CHANGELOG.md', read('docs/releases/CHANGELOG.md'))
+
+  const notes = `docs/releases/RELEASE-NOTES-${pkgVersion}.md`
+  if (!fs.existsSync(path.join(root, notes))) problems.push(`${notes}：当前版本的逐版说明不存在`)
+  if (!rootLog.includes(`RELEASE-NOTES-${pkgVersion}.md`)) {
+    problems.push('CHANGELOG.md：缺少当前版本 RELEASE-NOTES 的链接')
+  }
+  const indexDoc = read('docs/releases/README.md')
+  if (!indexDoc.includes(`[${pkgVersion}](RELEASE-NOTES-${pkgVersion}.md)`)) {
+    problems.push('docs/releases/README.md：缺少当前版本的逐版说明链接')
+  }
+  return problems
 }
 
-// `--write`：直接把这几份文件里的数字改成实际值（只动匹配到的那几个数，别的字不碰）。
-// 加了测试以后跑一次 `node .github/doc-check.mjs --write`，比手改五处可靠。
-if (problems.length && process.argv.includes('--write')) {
+function main() {
+  const cases = actualCases()
+  const files = actualFiles()
+  console.log(`实际：${cases} 条测试 / ${files} 个测试文件\n`)
+
+  const baselineProblems = []
   for (const rel of FILES) {
     const abs = path.join(ROOT, rel)
-    if (!fs.existsSync(abs)) continue
-    const before = fs.readFileSync(abs, 'utf8')
-    let after = before
-    for (const { re } of CASE_PATTERNS) after = after.replace(re, (all, n) => all.replace(n, String(cases)))
-    after = after.replace(FILE_COUNT_RE, (all, n) => all.replace(n, String(files)))
-    if (after !== before) {
-      fs.writeFileSync(abs, after)
-      console.log(`改了 ${rel}`)
+    if (!fs.existsSync(abs)) {
+      baselineProblems.push(`${rel}：文件不存在（FILES 表要不要更新？）`)
+      continue
     }
+    const lines = fs.readFileSync(abs, 'utf8').split('\n')
+    lines.forEach((line, i) => {
+      const where = `${rel}:${i + 1}`
+      for (const { re, what } of CASE_PATTERNS) {
+        re.lastIndex = 0
+        for (const m of line.matchAll(re)) {
+          if (Number(m[1]) !== cases) baselineProblems.push(`${where}  ${what} = ${m[1]}，实际 ${cases}`)
+        }
+      }
+      FILE_COUNT_RE.lastIndex = 0
+      for (const m of line.matchAll(FILE_COUNT_RE)) {
+        if (Number(m[1]) !== files) baselineProblems.push(`${where}  测试文件数 = ${m[1]}，实际 ${files}`)
+      }
+    })
   }
-  console.log(`✔ 已改成 ${cases} 条 / ${files} 个测试文件。`)
-  process.exit(0)
+
+  // `--write`：只自动改测试基线数字（只动匹配到的那几个数，别的字不碰）；
+  // 版本号属于发版决定，不能由 `--write` 顺手改，必须人工对齐。
+  if (baselineProblems.length && process.argv.includes('--write')) {
+    for (const rel of FILES) {
+      const abs = path.join(ROOT, rel)
+      if (!fs.existsSync(abs)) continue
+      const before = fs.readFileSync(abs, 'utf8')
+      let after = before
+      for (const { re } of CASE_PATTERNS) after = after.replace(re, (all, n) => all.replace(n, String(cases)))
+      after = after.replace(FILE_COUNT_RE, (all, n) => all.replace(n, String(files)))
+      if (after !== before) {
+        fs.writeFileSync(abs, after)
+        console.log(`改了 ${rel}`)
+      }
+    }
+    console.log(`✔ 已改成 ${cases} 条 / ${files} 个测试文件。`)
+    const versionIssues = versionProblems()
+    if (versionIssues.length) {
+      console.error('版本一致性还有问题（--write 不改版本号）：')
+      for (const p of versionIssues) console.error(`  ✖ ${p}`)
+      process.exit(1)
+    }
+    console.log('✔ 版本号一致。')
+    process.exit(0)
+  }
+
+  const problems = [...baselineProblems, ...versionProblems()]
+  if (problems.length) {
+    if (baselineProblems.length) {
+      console.error('文档里的基线数字和实际对不上：')
+      for (const p of baselineProblems) console.error(`  ✖ ${p}`)
+      console.error(`\n改法：把上面这些数字改成 ${cases} 条 / ${files} 个测试文件，或者加上 --write 让脚本直接改。`)
+      console.error('如果只是加了几条测试，动文档就够；如果数字差得远，先确认测试真的跑全了。')
+    }
+    const versionIssues = problems.filter((p) => !baselineProblems.includes(p))
+    if (versionIssues.length) {
+      console.error('版本一致性有问题：')
+      for (const p of versionIssues) console.error(`  ✖ ${p}`)
+    }
+    process.exit(1)
+  }
+  console.log('✔ 文档里的基线数字都对得上，版本号一致。')
 }
 
-if (problems.length) {
-  console.error('文档里的基线数字和实际对不上：')
-  for (const p of problems) console.error(`  ✖ ${p}`)
-  console.error(`\n改法：把上面这些数字改成 ${cases} 条 / ${files} 个测试文件，或者加上 --write 让脚本直接改。`)
-  console.error('如果只是加了几条测试，动文档就够；如果数字差得远，先确认测试真的跑全了。')
-  process.exit(1)
-}
-console.log('✔ 文档里的基线数字都对得上。')
+const invokedDirectly = process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToPath(import.meta.url))
+if (invokedDirectly) main()
