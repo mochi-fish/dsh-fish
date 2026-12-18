@@ -133,10 +133,11 @@ test('反馈页：开发者 QQ + 群二维码都自带，不引外链（2026-10-
   // 二维码必须走插件自己的 /media 路由。群图挂在第三方图床上，图挂了这页就没用了。
   assert.ok(src.includes("src: `${API}/media/feedback-qr.jpg`"), '二维码要走 /media 路由')
   assert.ok(src.includes('1264518494'), '开发者 QQ 号要在页面上')
-  // 2026-12-01：换回 1 群（615628177）。这个群开着「搜群号进群」，
-  // 所以页面要同时给两种进法：扫码，或者复制群号去搜。
+  // 2026-12-19：换成 4 群（1051444742）。页面同时给两种进法：
+  // 扫码，或者复制群号去搜。
   assert.ok(!src.includes('781084960'), '页面上不许再写旧的 2 群群号')
-  assert.ok(src.includes('615628177'), '1 群的群号要在页面上')
+  assert.ok(!src.includes('615628177'), '页面上不许再写旧的 1 群群号')
+  assert.ok(src.includes('1051444742'), '4 群的群号要在页面上')
   assert.ok(src.includes('扫码进群'), '要说明可以扫码进群')
   assert.ok(src.includes('复制这个号'), '要说明也可以复制群号去搜')
   assert.ok(!/feedback-qr[^`'"]*https?:\/\//.test(src), '二维码不许改成外链')
