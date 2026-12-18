@@ -126,6 +126,9 @@ async function run(proactive, turn) {
     const rows = await metas(root)
     return logs.length > 0 && rows.some((text) => /^(?:proactive-turn|proactive-silent|proactive-fail|proactive-tool)$/.test(text))
   })
+  // appendMeta 写入文件与 scheduler 的收尾日志是同一个 await 链上的两步；
+  // 测试轮询可能先看到 meta，而日志下一拍才 push。多等一拍再断言日志。
+  await sleep(20)
   const out = { meta: await metas(root), folded: h.appended.length, section: h.followups[0].section, logs, utts: await utts(root) }
   s.dispose()
   clearWakeSection()
@@ -209,7 +212,7 @@ test('调了发送工具、到这一轮结束都没等到结果：也算没送�
     data: { message: { id: 'a', role: 'assistant', content: [{ type: 'reasoning', text: REASON }, { type: 'tool-call', id: 'c1', name: 'send_chat', arguments: { text: '你好' } }] } },
   })
   h.emit({ type: 'turn/end', seq: 12 })
-  await until(async () => (await metas(root)).includes('proactive-fail'))
+  await until(async () => (await metas(root)).includes('proactive-fail') && logs.some((l) => l.includes('没送出去')))
   const m = await metas(root)
   assert.ok(m.includes('proactive-fail'), '没有结果就是没有送达的证据')
   assert.ok(!m.includes('proactive-turn'))

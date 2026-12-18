@@ -23,7 +23,7 @@ import { saveEnvironmentConfig } from '../lib/observe-config.js'
 import { runChecks } from '../lib/selfcheck.js'
 import { writeSelfDoc } from '../lib/selfdoc.js'
 import { registerScene } from '../lib/scene.js'
-import { paths } from '../lib/store.js'
+import { appendEvent, paths } from '../lib/store.js'
 import { rememberHerSession, resetHerSessions, registerToolRestrict, refreshToolRestrict, rememberKnownTools, forgetBlockedTools } from '../lib/restrict.js'
 import { forgetRegisteredTools } from '../lib/toolreg.js'
 import { planMove, moveRoot } from '../lib/move.js'
@@ -147,6 +147,7 @@ test('G03-02 她自己的会话按 id 放行，即使 cwd 在外面', async () =
     const herDir = paths(root).herDir
     await mkdir(herDir, { recursive: true })
     await updateConfig({ scene: { enabled: true } }, root)
+    const seed = await appendEvent({ type: 'seed', text: '起点' }, { day: 1, stage: 1, source: 'system' }, root)
     resetHerSessions()
     rememberHerSession('s-home', herDir)
     try {
@@ -157,7 +158,7 @@ test('G03-02 她自己的会话按 id 放行，即使 cwd 在外面', async () =
       const outside = join(root, 'not-home')
       await mkdir(outside, { recursive: true })
       const r = await tool.execute(
-        { text: '桌上那杯水还热着，杯沿留着他刚才碰过的一点指纹，窗外的风把窗帘吹起了一角。', refs: ['ev_not_real'] },
+        { text: '桌上那杯水还热着，杯沿留着他刚才碰过的一点指纹，窗外的风把窗帘吹起了一角。', refs: [seed.id] },
         { session: { id: 's-home', header: { cwd: outside } } },
       )
       assert.equal(r.ok, true, '她自己的会话应放行：' + (r.note || ''))
