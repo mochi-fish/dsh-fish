@@ -386,6 +386,76 @@ test('postReply：回他时在 creply 里标 owner，回路人时不标', async 
   })
 })
 
+test('postReply：回领养人验证的 B 站号保留称呼，回路人仍换成「对方」', async () => {
+  await withRoot(async (root) => {
+    const dk = dateKey()
+    await seedBrowse(root, 'BV1', dk)
+    await enableComment(root, { replyPerDay: 5 })
+    await appendEvent({ type: 'meta', text: `comment:${dk} BV1 111` }, { day: 1, stage: 1, source: 'system' }, root)
+    await writeFile(paths(root).owner, JSON.stringify({ mid: 555, nickname: '他', account: { mid: 999, name: '她' } }), 'utf8')
+
+    const ownerClient = fakeClient({
+      subReplies: async () => ({
+        ok: true,
+        data: [{ rpid: 333, mid: 555, user: '他', text: '我在呢', ctime: 1 }],
+      }),
+    })
+    const toOwner = await postReply({
+      root, client: ownerClient, bvid: 'BV1', parentRpid: 333,
+      text: '时梦尘说你好', prefix: '@时梦尘 ', ownerName: '时梦尘', dateKey: dk,
+    })
+    assert.equal(toOwner.ok, true)
+    assert.equal(toOwner.sent, '@时梦尘 时梦尘说你好')
+    const sentToOwner = ownerClient.calls.find((c) => c[0] === 'replyReply')[4]
+    assert.equal(sentToOwner, '@时梦尘 时梦尘说你好')
+
+    await withRoot(async (root2) => {
+      await seedBrowse(root2, 'BV1', dk)
+      await enableComment(root2, { replyPerDay: 5 })
+      await appendEvent({ type: 'meta', text: `comment:${dk} BV1 111` }, { day: 1, stage: 1, source: 'system' }, root2)
+      await writeFile(paths(root2).owner, JSON.stringify({ mid: 555, nickname: '他', account: { mid: 999, name: '她' } }), 'utf8')
+      const strangerClient = fakeClient({
+        subReplies: async () => ({
+          ok: true,
+          data: [{ rpid: 222, mid: 777, user: '路人甲', text: '嗯', ctime: 1 }],
+        }),
+      })
+      const toStranger = await postReply({
+        root: root2, client: strangerClient, bvid: 'BV1', parentRpid: 222,
+        text: '时梦尘说你好', prefix: '@时梦尘 ', ownerName: '时梦尘', dateKey: dk,
+      })
+      assert.equal(toStranger.ok, true)
+      assert.equal(toStranger.sent, '@时梦尘 对方说你好')
+      const sentToStranger = strangerClient.calls.find((c) => c[0] === 'replyReply')[4]
+      assert.equal(sentToStranger, '@时梦尘 对方说你好')
+    })
+  })
+})
+
+test('postReply 外楼：主人顶层评论 @ 她时保留称呼，不换成「对方」', async () => {
+  await withRoot(async (root) => {
+    const dk = dateKey()
+    await seedBrowse(root, 'BV1', dk)
+    await enableComment(root, { replyPerDay: 5 })
+    await writeFile(paths(root).owner, JSON.stringify({ mid: 555, nickname: '他', account: { mid: 999, name: '她' } }), 'utf8')
+    const client = fakeClient({
+      subReplies: async () => ({
+        ok: true,
+        data: [],
+        root: { rpid: 611, mid: 555, user: '他', text: '艾特你一下', ctime: 1 },
+      }),
+    })
+    const r = await postReply({
+      root, client, bvid: 'BV1', parentRpid: 611,
+      text: '时梦尘你回来啦', prefix: '@时梦尘 ', ownerName: '时梦尘', dateKey: dk,
+    })
+    assert.equal(r.ok, true)
+    assert.equal(r.sent, '@时梦尘 时梦尘你回来啦')
+    const sent = client.calls.find((c) => c[0] === 'replyReply')[4]
+    assert.equal(sent, '@时梦尘 时梦尘你回来啦')
+  })
+})
+
 // ------------------------------------------- 回看窗口（2026-10-24：隔天的回复也要到她面前）
 
 test('renderReplies 带一句「不用辩解，也不用讨好」——防的是伤害，不是注入', () => {
