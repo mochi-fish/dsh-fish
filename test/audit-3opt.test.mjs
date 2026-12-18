@@ -81,7 +81,10 @@ test('O-04/O-10：格式不符 / key 不符 / 坏文件都重算并走 debug，�
     assert.equal(cache.load('k'), null)
     assert.ok(dbg.some((m) => m.includes('格式不符')), '旧格式要留 debug 线索')
 
-    await writeFile(file, JSON.stringify({ fmt: DERIVE_CACHE_FORMAT, key: 'k', model: { day: 1, name: 'ok' } }), 'utf8')
+    await writeFile(file, JSON.stringify({
+      fmt: DERIVE_CACHE_FORMAT, key: 'k',
+      model: { day: 1, growthDays: 1, name: 'ok', beliefs: [], beliefsHistory: [], facts: {} },
+    }), 'utf8')
     assert.equal(cache.load('k').name, 'ok')
     const before = dbg.length
     assert.equal(cache.load('k').name, 'ok')
