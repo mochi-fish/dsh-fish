@@ -40,6 +40,7 @@ test('不给日期：给最近那一篇', async () => {
     await writeDaily('diaryDir', '2026-10-27', '昨天写的', root)
     await writeDaily('diaryDir', '2026-10-28', '今天写的', root)
     const t = toolFor(root)
+    assert.doesNotMatch(t.description, /her_recall 翻不到|只有这里能看/)
     const out = await t.execute({})
     assert.equal(out.found, true)
     assert.match(out.text, /2026-10-28 那天你写的/)
