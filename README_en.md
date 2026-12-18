@@ -39,7 +39,7 @@
 - 🌊 **[Paired Single-Session Companion Architecture: `mochi-fish/fish-sessionless`](https://github.com/mochi-fish/fish-sessionless)**
 
 > [!NOTE]
-> **Current Version: `1.3.10`** (2026-12-16). Memory searches by a mentioned day stay on that day, and leaked context message markers are cleaned from replies while code examples and Markdown quotes stay intact. Question cards can be left blank, and archive tool results are checked by call ID with "unconfirmed" shown when there is no clear result. Full notes: [1.3.10 release notes](https://github.com/mochi-fish/dsh-fish/blob/main/docs/releases/RELEASE-NOTES-1.3.10.md) (Chinese); every version, plus the index and recent summaries, is in [docs/releases](https://github.com/mochi-fish/dsh-fish/blob/main/docs/releases/README.md). Sealed docs remain in [Simplified Chinese (`README.md`)](./README.md).
+> **Current Version: `1.4.0`** (2026-12-19). This release folds in 369 fixes from a full audit, along with the parallel updates to her person list, review anchors, and handoff page: external text is sanitized before reaching her, credentials and write endpoints are stricter, archives/backups/scheduling are sturdier, and her person list remains her own management entry even when the group-memory switch is off. Full notes: [1.4.0 release notes](https://github.com/mochi-fish/dsh-fish/blob/main/docs/releases/RELEASE-NOTES-1.4.0.md) (Chinese); every version, plus the index and recent summaries, is in [docs/releases](https://github.com/mochi-fish/dsh-fish/blob/main/docs/releases/README.md). Sealed docs remain in [Simplified Chinese (`README.md`)](./README.md).
 
 ---
 
