@@ -151,7 +151,7 @@ test('G19-02/G19-04 别名认人，并把 drop 掉的旧 id 记回来', async (t
   assert.match(reList.note, /小周（也叫「周哥」）/)
 })
 
-test('G19-02 her_people 名单与查询都认别名', async (t) => {
+test('G19-02 her_people 名单与查询都认别名和 id', async (t) => {
   const root = tmp(t)
   writeFileSync(join(root, 'events.jsonl'), [
     { id: 'ev_01PERSON000000000000000A', type: 'person_add', ts: '2026-11-01T10:00:00.000Z', text: '他朋友，嘴硬', pid: 'p_zhou001', name: '小周', nature: 'real' },
@@ -166,6 +166,11 @@ test('G19-02 her_people 名单与查询都认别名', async (t) => {
   const one = await tool.execute({ name: '周哥' })
   assert.equal(one.found, true)
   assert.match(one.text, /小周/)
+  const byId = await tool.execute({ name: 'p_zhou001' })
+  assert.equal(byId.found, true, '名单里给出的 id 也要能查到')
+  assert.match(byId.text, /小周/)
+  assert.match(tool.description, /名单里给出的 id/)
+  assert.match(tool.parameters.properties.name.description, /p_ 开头 id/)
 })
 
 test('G19-03 弹卡失败不留 ask-pronoun，之后还能再问', async (t) => {
