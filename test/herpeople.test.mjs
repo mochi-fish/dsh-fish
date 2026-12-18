@@ -154,6 +154,8 @@ test('名字对上好几个人时摆候选，不替她挑（2026-11-29，用户 
   const events = [
     { id: 'ev_01PLAIN00000000000000000A', type: 'person_add', ts: T1, pid: 'p_xiao01', name: '小周', nature: 'real', text: '楼下那个小周，做木工的' },
     { id: 'ev_01PLAIN00000000000000000B', type: 'person_add', ts: T1, pid: 'p_xiao02', name: '小周明', nature: 'real', text: '公司里的小周明，爱讲冷笑话' },
+    { id: 'ev_01SAY00000000000000000001', type: 'utterance', ts: T2, about: 'p_xiao01', text: '他做木工很耐心。' },
+    { id: 'ev_01SAY00000000000000000002', type: 'utterance', ts: T2, about: 'p_xiao02', text: '他爱讲冷笑话。' },
   ]
   const root = await tmpRoot(events, { people: { others: { enabled: true } } })
   try {
@@ -166,6 +168,10 @@ test('名字对上好几个人时摆候选，不替她挑（2026-11-29，用户 
     assert.match(two.text, /都对得上/)
     assert.match(two.text, /p_xiao01/)
     assert.match(two.text, /p_xiao02/)
+    const byId = await tool.execute({ name: 'p_xiao02' })
+    assert.equal(byId.found, true, '候选里给出的 id 应能直接查回本人')
+    assert.match(byId.text, /爱讲冷笑话/)
+    assert.doesNotMatch(byId.text, /做木工/)
   } finally {
     await rm(root, { recursive: true, force: true, maxRetries: 20, retryDelay: 50 })
   }
@@ -181,6 +187,12 @@ test('登记过的人就算还没写过判断，也要在名单里（2026-11-29�
     const list = await tool.execute({ list: true })
     assert.equal(list.found, true)
     assert.match(list.text, /只登记过的人/)
+    await writeFile(join(root, 'config.json'), '{}')
+    const hidden = await tool.execute({ list: true })
+    assert.equal(hidden.found, false)
+    assert.match(hidden.text, /只列.*her_person/)
+    assert.doesNotMatch(hidden.text, /只登记过的人|p_only01|还没往谁名下/)
+    assert.equal((await tool.execute({ name: 'p_only01' })).found, false)
   } finally {
     await rm(root, { recursive: true, force: true, maxRetries: 20, retryDelay: 50 })
   }
