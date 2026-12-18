@@ -232,6 +232,9 @@ test('dsh-fish/heard：hearEvery 间隔、0 关停、dry 独立计数不写事�
     memory: { hearEvery: 3 },
   })
   try {
+    // G20-16 后 isHerMainSessionSync 对「没有 home.json、也没给 cwd」必须 fail-closed；
+    // 这几条用例本来测的是计数/区间，先明确造出她的主会话身份（sess-main）。
+    await writeFile(join(root, 'home.json'), JSON.stringify({ sessionId: 'sess-main' }), 'utf8')
     const ctx = makeBusCtx()
     const dispose = registerHeardBus(ctx, { root, deliveryTimeoutMs: 40 })
 
@@ -321,6 +324,7 @@ test('dsh-fish/heard：hearEvery 间隔、0 关停、dry 独立计数不写事�
 test('桥递进来的话先过 guard：冒充系统的行丢掉，明确要求照原样留着', async () => {
   const root = await makeTmpRoot({ privacy: { sharedSession: true }, memory: { hearEvery: 1 } })
   try {
+    await writeFile(join(root, 'home.json'), JSON.stringify({ sessionId: 'sess-main' }), 'utf8')
     const ctx = makeBusCtx()
     const dispose = registerHeardBus(ctx, { root, deliveryTimeoutMs: 40 })
     const send = (i) => {
@@ -380,6 +384,7 @@ test('防抖批次去重：共享同一个已送达 rpcId 且 batchIndex 为 0/1
     memory: { hearEvery: 3 },
   })
   try {
+    await writeFile(join(root, 'home.json'), JSON.stringify({ sessionId: 'sess-main' }), 'utf8')
     const ctx = makeBusCtx()
     const dispose = registerHeardBus(ctx, { root, deliveryTimeoutMs: 60 })
 
