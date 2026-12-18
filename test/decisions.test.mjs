@@ -17,7 +17,9 @@ import {
 const tempRoot = () => mkdtemp(join(tmpdir(), 'fish-decisions-'))
 
 test('原因码：中文原因压成稳定码，改了文案也不散', () => {
-  assert.deepEqual(DECISION_KINDS, ['human', 'continuation', 'proactive', 'wake'])
+  // 2026-12-18（审计 3C G11B-13）：recordDecision 对未知 kind 的回退值就是 'other'，
+  // 这个集合原先漏了它，旧断言锁的正是这个不一致。现在 'other' 是合法取值。
+  assert.deepEqual(DECISION_KINDS, ['human', 'continuation', 'proactive', 'wake', 'other'])
   assert.equal(decisionCodeOf('主动性关着'), 'off')
   assert.equal(decisionCodeOf('这半天没有新东西（七天没为它起过）'), 'no_new')
   assert.equal(decisionCodeOf('你还在说话（3 分钟前）'), 'hot')

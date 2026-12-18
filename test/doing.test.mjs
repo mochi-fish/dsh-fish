@@ -171,6 +171,8 @@ test('关掉消耗额度时一律不做', () => {
   const out = checkDoing({ name: 'bili_look', args: { bvid: 'BV1' }, events: [], now: Date.now(), config: { proactive: { consumePerDay: 0 } } })
   assert.equal(out.ok, false)
   assert.equal(out.code, 'off')
+  // 日限 0 是永久关掉，不是「今天不做」：话术不能暗示明天会恢复（审计 3C G11a-08）。
+  assert.doesNotMatch(out.reason, /今天/)
 })
 
 test('动手回合标记只认那条会话，两小时后失效', () => {
