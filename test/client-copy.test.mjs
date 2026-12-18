@@ -722,6 +722,8 @@ test('第三个选项不再被记成一句空的「以后再说」：点中的�
     button(app.render(), '我来改').props.onClick()
     for (let i = 0; i < 8 && !posted.length; i += 1) await Promise.resolve()
     assert.deepEqual(posted, [{ action: 'answer', askId: 'ask_c', verdict: 'later', reason: '我来改' }])
+    // 2026-12-18（审计 3F G24-09）：补答现在有防重入，等第一次请求收尾再点第二次。
+    await new Promise((r) => setTimeout(r, 0))
     posted.length = 0
     button(app.render(), '以后再说').props.onClick()
     for (let i = 0; i < 8 && !posted.length; i += 1) await Promise.resolve()
