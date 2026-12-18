@@ -63,8 +63,13 @@ test('同一个家的不同写法不算换家（大小写、尾斜杠）', async
     const r1 = await noteRoot(a + '\\', { file })
     const r2 = await noteRoot(a.toUpperCase(), { file })
     assert.equal(r1.changed, false)
-    if (process.platform === 'win32') assert.equal(r2.changed, false, 'Windows 路径大小写不敏感')
-    assert.equal(readHomesSync(file).homes.length, 1, '同一个家只留一条')
+    if (process.platform === 'win32') {
+      assert.equal(r2.changed, false, 'Windows 路径大小写不敏感')
+      assert.equal(readHomesSync(file).homes.length, 1, '同一个家只留一条')
+    } else {
+      assert.equal(r2.changed, true, 'POSIX 路径大小写敏感')
+      assert.equal(readHomesSync(file).homes.length, 2, 'POSIX 上大小写不同是两间屋')
+    }
   } finally { await rm(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }) }
 })
 
