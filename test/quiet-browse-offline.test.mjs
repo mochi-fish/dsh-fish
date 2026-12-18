@@ -326,3 +326,29 @@ test('醒来便条：投递之前调度器已经收摊，同样不记「提过�
     assert.deepEqual(digestLines(events).map((e) => e.text), [], '没开口就不该记 digest:')
   })
 })
+
+test('审计 G13-05：并发的手动叫醒只放行一轮，另一轮明确拒绝', async () => {
+  await withRoot(async (root) => {
+    await writeConfig(cfgOf({ bili: false }), root)
+    const { ctx } = wakeCtx()
+    const original = ctx.sessionController.resolveAgent
+    let release
+    const gate = new Promise((resolve) => { release = resolve })
+    let held = false
+    ctx.sessionController.resolveAgent = async (sessionId) => {
+      if (!held) {
+        held = true
+        await gate
+      }
+      return original(sessionId)
+    }
+    const first = wakeNow(ctx, { root, force: true })
+    await new Promise((r) => setTimeout(r, 30))
+    const second = await wakeNow(ctx, { root, force: true })
+    assert.equal(second.ok, false)
+    assert.match(second.why, /正在叫醒或整理/)
+    release()
+    const r1 = await first
+    assert.equal(r1.ok, true)
+  })
+})

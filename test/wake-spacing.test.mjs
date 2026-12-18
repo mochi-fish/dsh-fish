@@ -373,3 +373,19 @@ test('消息没送进去：窗口当场关上', async () => {
     }
   })
 })
+
+test('审计 G13-04：这一轮结束收尾时立刻摘掉叫醒监听，不等 dispose', async () => {
+  await withRoot(async (root) => {
+    const h = fakeHost()
+    const s = startScheduler(h.ctx, { root, sessionId: 's-main', log: () => {} })
+    try {
+      await s.tick()
+      assert.equal(h.prompts.length, 1)
+      h.emit('turn/start')
+      h.emit('turn/end')
+      assert.equal(h.listeners.length, 1, '叫醒监听在 done 后应立即 off，只剩忙闲监听')
+    } finally {
+      s.dispose()
+    }
+  })
+})
