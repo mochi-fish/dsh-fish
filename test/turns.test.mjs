@@ -247,12 +247,12 @@ test('连续两轮的提示各自结算，旧轮结束不清掉新轮命中，�
     ctx.emit('session/event', session(), humanMsg('雪山'))
     assert.match(flashFor(HER_SESSION, { root, model }), /我想看雪山/)
     await first
-    assert.equal(shownToday(), 1)
+    assert.equal(shownToday(Date.now(), root), 1)
     const shown = async () => (await readEvents(root)).events.filter(e => e.text.startsWith('cueshown:') && e.text.includes(' belief ')).map(e => e.text.split(' ').at(-1))
     assert.deepEqual(await shown(), [shownKey(texts[0])])
     await ctx.emit('session/event', session(), TURN_END)
     assert.deepEqual(await shown(), texts.map(shownKey))
-    assert.equal(shownToday(), 1)
+    assert.equal(shownToday(Date.now(), root), 1)
   } finally {
     await settled()
     off()

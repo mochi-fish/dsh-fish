@@ -88,7 +88,7 @@ test('pickForText + recordShown：摆过一次就留 cmatch、进冷却、当日
     const after = await readEvents(root)
     assert.ok(after.events.some((e) => e.type === 'meta' && String(e.text).startsWith('cmatch:')))
     assert.equal(matchesOn(after.events, dateKey(new Date())), 1)
-    assert.equal(shownToday(), 1)
+    assert.equal(shownToday(Date.now(), root), 1)
     assert.equal(blockedCached(root).has(`${best.key}\u0000${best.materialId}`), true)
 
     // 同一对进了冷却，当天再问就是 null
@@ -104,13 +104,13 @@ test('dayMax：默认 2，代码级可调，钳 1–5', async () => {
   assert.equal(dayMax(), 2)
   await withRoot(async (root) => {
     await updateConfig({ match: { dayMax: 5 } }, root)
-    assert.equal(dayMax(), 5)
+    assert.equal(dayMax(root), 5)
     await updateConfig({ match: { dayMax: 99 } }, root)
-    assert.equal(dayMax(), 5)
+    assert.equal(dayMax(root), 5)
     await updateConfig({ match: { dayMax: 0 } }, root)
-    assert.equal(dayMax(), 1)
+    assert.equal(dayMax(root), 1)
     await updateConfig({ match: { dayMax: '' } }, root)
-    assert.equal(dayMax(), 2)
+    assert.equal(dayMax(root), 2)
   })
 })
 
@@ -118,7 +118,7 @@ test('canShowMore：到日上限就 false，seedMatch 换天会归零', async ()
   await withRoot(async (root) => {
     const now = Date.now()
     seedMatch({ root, events: [] })
-    assert.equal(canShowMore(now), true)
+    assert.equal(canShowMore(now, root), true)
     const best = {
       kind: 'note',
       id: 'n1',
@@ -130,25 +130,25 @@ test('canShowMore：到日上限就 false，seedMatch 换天会归零', async ()
     }
     await recordShown({ root, best, now })
     await recordShown({ root, best: { ...best, materialId: 'turn:y' }, now })
-    assert.equal(shownToday(now), 2)
-    assert.equal(canShowMore(now), false)
+    assert.equal(shownToday(now, root), 2)
+    assert.equal(canShowMore(now, root), false)
     // 换一天：从事件里恢复的次数是 0
     const { events } = await readEvents(root)
     seedMatch({ root, events, now: now + 86400_000 })
-    assert.equal(shownToday(now + 86400_000), 0)
-    assert.equal(canShowMore(now + 86400_000), true)
+    assert.equal(shownToday(now + 86400_000, root), 0)
+    assert.equal(canShowMore(now + 86400_000, root), true)
   })
 })
 
 test('冷却天数：config.match.cooldownDays 可调，默认 3、0 不冷却、上限 14', async () => {
   await withRoot(async (root) => {
-    assert.equal(cooldownDays(), 3)
+    assert.equal(cooldownDays(root), 3)
     await updateConfig({ match: { cooldownDays: 0 } }, root)
-    assert.equal(cooldownDays(), 0)
+    assert.equal(cooldownDays(root), 0)
     await updateConfig({ match: { cooldownDays: 99 } }, root)
-    assert.equal(cooldownDays(), 14)
+    assert.equal(cooldownDays(root), 14)
     await updateConfig({ match: { cooldownDays: '' } }, root)
-    assert.equal(cooldownDays(), 3)
+    assert.equal(cooldownDays(root), 3)
   })
 })
 

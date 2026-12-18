@@ -165,9 +165,9 @@ test('重启后第一轮前就恢复提示去重、材料冷却和当天次数',
     const h = track(apply(ctx, { root }))
     try {
       assert.ok(await waitFor(() => routes.length > 0))
-      assert.equal(recentlyShown('纸船漂到桥下'), true)
+      assert.equal(recentlyShown('纸船漂到桥下', Date.now(), root), true)
       assert.ok(blockedCached(root).has('loop1\u0000material1'))
-      assert.equal(shownToday(), dateKey(now) === dateKey(new Date()) ? 1 : 0)
+      assert.equal(shownToday(Date.now(), root), dateKey(now) === dateKey(new Date()) ? 1 : 0)
     } finally {
       h.dispose()
       resetShown()
