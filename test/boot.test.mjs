@@ -1097,3 +1097,69 @@ test('出门与请神同时开着是异常：这条每次 tick 都要说', async
     assert.equal(lines.length, 2, `冲突态不能被去重，两次 tick 该有两行，实际 ${lines.length} 行`)
   })
 })
+
+// 2026-12-19（issue #267）：到了重看日的锚，醒来那段只提一次；
+// 不改判断、不进身份段；连续记忆关着（her_soul 没注册）时一个字不提。
+test('到了重看日的锚：醒来只提一次并记 meta；soul 关着不提', async () => {
+  await withRoot(async (root) => {
+    clearWakeSection() // 前面用例可能留下没清的处境，先清掉再看这一次
+    await writeConfig(normalizeConfig({ browse: { enabled: false }, soul: { enabled: true } }), root)
+    const s = await appendEvent(
+      { type: 'utterance', text: '先把这句话放在这里当依据。' },
+      { day: 1, stage: 1, source: 'system' },
+      root,
+    )
+    const anchor = await appendEvent(
+      { type: 'utterance', text: '我认下：接活前先问清交付时间。', stand: 'hold', pin: true, refs: [s.id], reviewAt: dateKey() },
+      { day: 1, stage: 1, source: 'system' },
+      root,
+    )
+    const { ctx, prompts } = fakeCtx()
+    const r = await wakeNow(ctx, { root })
+    assert.equal(r.ok, true, JSON.stringify(r))
+    assert.equal(prompts.length, 1)
+    const wake = getWakeSection()
+    assert.match(wake, /我认下：接活前先问清交付时间。/)
+    assert.match(wake, /到了重看的日子/)
+    assert.match(wake, /her_soul/)
+    const markOf = async () => (await readEvents(root)).events.filter((e) => e.type === 'meta' && String(e.text).startsWith('areview:'))
+    const marks = await markOf()
+    assert.equal(marks.length, 1, '递进去才算一次，只记一条')
+    assert.equal(String(marks[0].text), `areview:${anchor.id}:${dateKey()}`)
+    // 标了点，这条判断本身一个字没动。
+    const stored = (await readEvents(root)).events.find((e) => e.id === anchor.id)
+    assert.equal(stored.pin, true)
+    assert.equal(stored.stand, 'hold')
+    assert.equal(stored.reviewAt, dateKey())
+    // 再叫一次：同一个重看日不再摆。
+    clearWakeSection() // fakeCtx 没有回合结束来清处境，手动清掉上一轮那条，免得读到旧的
+    const r2 = await wakeNow(ctx, { root, force: true })
+    assert.equal(r2.ok, true, JSON.stringify(r2))
+    assert.doesNotMatch(getWakeSection(), /到了重看的日子/)
+    assert.equal((await markOf()).length, 1)
+    clearWakeSection()
+  })
+
+  await withRoot(async (root) => {
+    clearWakeSection()
+    await writeConfig(normalizeConfig({ browse: { enabled: false } }), root)
+    const s = await appendEvent(
+      { type: 'utterance', text: '先把这句话放在这里当依据。' },
+      { day: 1, stage: 1, source: 'system' },
+      root,
+    )
+    await appendEvent(
+      { type: 'utterance', text: '我认下：接活前先问清交付时间。', stand: 'hold', pin: true, refs: [s.id], reviewAt: dateKey() },
+      { day: 1, stage: 1, source: 'system' },
+      root,
+    )
+    const { ctx, prompts } = fakeCtx()
+    const r = await wakeNow(ctx, { root })
+    assert.equal(r.ok, true, JSON.stringify(r))
+    assert.equal(prompts.length, 1)
+    assert.doesNotMatch(getWakeSection(), /到了重看的日子/)
+    const marks = (await readEvents(root)).events.filter((e) => e.type === 'meta' && String(e.text).startsWith('areview:'))
+    assert.equal(marks.length, 0)
+    clearWakeSection()
+  })
+})

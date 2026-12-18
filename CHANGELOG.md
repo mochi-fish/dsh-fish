@@ -2,6 +2,10 @@
 
 这里只放近期面向使用者的摘要。逐版说明见 [发布记录索引](https://github.com/mochi-fish/dsh-fish/blob/main/docs/releases/README.md)，完整历史与迁移细节见 [历史变更记录](https://github.com/mochi-fish/dsh-fish/blob/main/docs/releases/CHANGELOG.md)。历史记录里的日期、测试数量与性能数据属于当时版本，不代表当前验证结果。
 
+## 未发布
+
+- **到了重看日的锚，醒来时提一次。** 认下的锚写了 `reviewAt`，到那天（或过了那天）会在醒来那段里看到一行提醒；同一条锚同一个重看日只提一次，提过记一笔，不改判断、不搬进身份段。连续记忆关着（`her_soul` 不在）时不提。工具说明与设置页说明同步改了口径：要到某天做一件事写便条或约定，不写成 `reviewAt`。[#267](https://github.com/mochi-fish/dsh-fish/issues/267)
+
 ## 1.3.10 — 2026-12-16
 
 - **原文档案按调用编号核对工具结果。** 保存空稿被拒会记为失败，列作品和翻日记不算动手。缺少明确结果时显示「未确认」，从旧会话导入也按这个规则处理。已写入的旧档案不重算。[#190](https://github.com/mochi-fish/dsh-fish/issues/190)

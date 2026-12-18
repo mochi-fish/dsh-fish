@@ -8,7 +8,7 @@ import { registerCapture } from '../lib/capture.js'
 import { appendEvent, readEvents, writeConfig } from '../lib/store.js'
 import { normalizeConfig } from '../lib/settings.js'
 import { deriveSelf } from '../lib/derive.js'
-import { countAnchors, normalizeReviewAt, pinnedBeliefs } from '../lib/pin.js'
+import { countAnchors, normalizeReviewAt, pinnedBeliefs, pickAnchorReview, anchorReviewLine, anchorReviewMark } from '../lib/pin.js'
 import { soulCard } from '../lib/soul.js'
 import { validateEvent } from '../lib/schema.js'
 
@@ -167,5 +167,67 @@ test('her_soul mode=anchor 只摆锚，带依据与重看时间，不碰普通�
     assert.match(card.text, /重看/)
     assert.match(card.text, /2026-12-31/)
     assert.doesNotMatch(card.text, /没立锚的看法/)
+  })
+})
+
+// 2026-12-19（issue #267）：醒来那段只摆一行「到了重看日」的锚，只提一次。
+test('回看提醒只挑站着的、到重看日的、还没提过的锚', () => {
+  const model = {
+    beliefsHistory: [
+      { id: 'ev_A', text: '到期的判断', pin: true, reviewAt: '2026-12-18', status: 'active' },
+      { id: 'ev_B', text: '还没到的判断', pin: true, reviewAt: '2026-12-20', status: 'active' },
+      { id: 'ev_C', text: '没写日子的判断', pin: true, status: 'active' },
+      { id: 'ev_D', text: '已经推翻的判断', pin: true, reviewAt: '2026-12-01', status: 'refuted' },
+      { id: 'ev_E', text: '没立锚的判断', reviewAt: '2026-12-01', status: 'active' },
+      { id: 'ev_F', text: '更早到期的判断', pin: true, reviewAt: '2026-12-10', status: 'active' },
+    ],
+  }
+  // 今天之前 / 今天到期都算；没到期、没写日子、没立锚、已推翻的不算；一次只挑重看日最早的一条。
+  const first = pickAnchorReview(model, { events: [], today: '2026-12-19' })
+  assert.equal(first?.id, 'ev_F')
+  assert.equal(first.reviewAt, '2026-12-10')
+  // 提过这一条，就轮到下一条到期的。
+  const afterOne = pickAnchorReview(model, { events: [{ type: 'meta', text: 'areview:ev_F:2026-12-10' }], today: '2026-12-19' })
+  assert.equal(afterOne?.id, 'ev_A')
+  // 两条都提过，就不再有。
+  const afterBoth = pickAnchorReview(model, {
+    events: [{ type: 'meta', text: 'areview:ev_F:2026-12-10' }, { type: 'meta', text: 'areview:ev_A:2026-12-18' }],
+    today: '2026-12-19',
+  })
+  assert.equal(afterBoth, null)
+  // 换了重看日，按新日子重新提一次。
+  const changed = pickAnchorReview(
+    { beliefsHistory: [{ id: 'ev_A', text: '到期的判断', pin: true, reviewAt: '2027-01-05', status: 'active' }] },
+    { events: [{ type: 'meta', text: 'areview:ev_A:2026-12-18' }], today: '2027-01-05' },
+  )
+  assert.equal(changed?.id, 'ev_A')
+  // 今天不是合法日期就不提。
+  assert.equal(pickAnchorReview(model, { events: [], today: 'x' }), null)
+})
+
+test('回看提醒那一行只摆原话和日期，锚本身不动', async () => {
+  await withRoot(async (root) => {
+    await writeConfig(normalizeConfig({ soul: { enabled: true } }), root)
+    const ctx = fakeCtx()
+    registerCapture(ctx, { root })
+    const s = await seed(root)
+    const long = '这一条判断写得特别特别长，长到四十个字装不完，所以提醒那一行要把它剪短，不然后面的日期和指引就显不出来了'
+    await ctx.regs.get('growth_commit').execute({
+      type: 'utterance', text: long, stand: 'hold', pin: true, refs: [s.id], reviewAt: '2026-12-19',
+    })
+    const { events } = await readEvents(root)
+    const model = deriveSelf(events, { now: Date.now() })
+    const anchor = pickAnchorReview(model, { events, today: '2026-12-19' })
+    assert.ok(anchor, '到重看日了该挑得出来')
+    const line = anchorReviewLine(anchor)
+    assert.match(line, /到了重看的日子（2026-12-19）/)
+    assert.match(line, /her_soul/)
+    assert.match(line, /mode 给 anchor/)
+    assert.ok(!line.includes('后面的日期和指引'), '长原话要剪短，不能把整句抬进来')
+    assert.equal(anchorReviewMark(anchor), `areview:${anchor.id}:2026-12-19`)
+    // 挑一下、拼一行都不落盘，也不改判断；下次还挑得出来。
+    assert.equal(pinnedBeliefs(model).length, 1)
+    assert.equal((await readEvents(root)).events.length, events.length)
+    assert.equal(pickAnchorReview(model, { events, today: '2026-12-19' })?.id, anchor.id)
   })
 })

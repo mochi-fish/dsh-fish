@@ -1,0 +1,5 @@
+repo: D:\deepseekagent\02-我的项目\大肥鱼\plugin
+base: origin/main
+sha: 6e93ca0b0ce96eb9ba5e58045a499bcd299b06b8
+branch: fix/anchor-review-reminder
+created: 2026-12-19 00:07:28
