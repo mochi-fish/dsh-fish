@@ -321,6 +321,20 @@ test('改了口，那个人不会从身份段消失：revise 从 refs 继承归�
   assert.match(section, /老王/, '改了口的人不会被整段抹掉')
 })
 
+test('issue #266：推翻一条 voice 的 revise 不挂到说话人名下，topic 也不带过去', () => {
+  const events = [
+    ev({ id: 'e1', type: 'voice', ts: T1, text: '我一般两点才睡。', who: WANG }),
+    {
+      id: 'e2', type: 'revise', ts: T2, text: '刚才那条只是群聊提醒，我撤回。',
+      refs: ['e1'], topic: '老王', verdict: 'refuted',
+    },
+  ]
+  const wang = peopleOf(events).find((p) => p.id === WANG.id)
+  assert.ok(wang, '说话人仍可作为认识的人存在')
+  assert.deepEqual(wang.judgments.map((j) => j.id), [], '撤回引文不是对老王的判断')
+  assert.doesNotMatch(renderPerson(wang), /你写过一句/)
+})
+
 
 // 2026-12-01（用户 m01252）：她改口叫了别的名字以后，**旧称呼下写下的判断不能一夜之间全脱挂**。
 // 星图上「主人那个点一条连线都没有」就是这么来的：topic 还写着旧称呼，而名字表只剩新名字。

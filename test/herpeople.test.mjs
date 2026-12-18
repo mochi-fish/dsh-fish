@@ -6,7 +6,7 @@
  *   ② **不收路径**：`../`、绝对路径都没有入口（参数只有名字）；
  *   ③ 名单为空时说人话，**不返回空字符串**——空串她会以为「翻成功了，但是空的」；
  *   ④ 找不到那个人时，把认识的人列出来给她看；
- *   ⑤ 开关关着时，别人一个都翻不出来。
+ *   ⑤ 开关关着时，身份文档不摆别人，但自己登记过的人仍翻得到。
  */
 
 import { test } from 'node:test'
@@ -59,7 +59,7 @@ test('给名字就回那一个人；不给名字就回一份名单', async () =>
 
     const list = await t.execute({ list: true })
     assert.equal(list.found, true)
-    assert.match(list.text, /你现在认识 2 个人/)
+    assert.match(list.text, /你自己的名单里现在记着 2 个人/)
     assert.match(list.text, /老王/)
   } finally {
     await rm(root, { recursive: true, force: true, maxRetries: 20, retryDelay: 50 })
@@ -76,7 +76,7 @@ test('只收名字，不收路径——../ 传进来也只会被当成「找不�
     // 没有 path 这个参数：传了也不认
     const out2 = await t.execute({ path: 'C:\\Windows\\win.ini' })
     assert.equal(out2.found, true, 'path 不是参数，等于没给名字 → 回名单')
-    assert.match(out2.text, /你现在认识/)
+    assert.match(out2.text, /你自己的名单里/)
   } finally {
     await rm(root, { recursive: true, force: true, maxRetries: 20, retryDelay: 50 })
   }
@@ -89,7 +89,7 @@ test('名单为空时说人话，不返回空字符串', async () => {
     const out = await t.execute({})
     assert.equal(out.found, false)
     assert.ok(out.text.length > 0, '绝不能返回空串')
-    assert.match(out.text, /还没往谁名下写过什么/)
+    assert.match(out.text, /还没记下谁/)
   } finally {
     await rm(root, { recursive: true, force: true, maxRetries: 20, retryDelay: 50 })
   }
@@ -108,14 +108,42 @@ test('找不到那个人时，把认识的人列出来', async () => {
   }
 })
 
-test('开关关着：别人一个都翻不出来', async () => {
+test('开关关着：没登记过的别人不出现，自己登记过的人仍在名单里', async () => {
   const root = await tmpRoot(EVENTS, { people: { others: { enabled: false } } })
   try {
     const t = toolFor(root)
     const out = await t.execute({ list: true })
     assert.equal(out.found, true)
-    assert.doesNotMatch(out.text, /老王/, '开关关着时她的世界里只有一个人')
-    assert.match(out.text, /你现在认识 1 个人/)
+    assert.doesNotMatch(out.text, /老王/, '开关关着时身份段不摆别人，未登记的也不翻出来')
+    assert.match(out.text, /你自己的名单里现在记着 1 个人/)
+  } finally {
+    await rm(root, { recursive: true, force: true, maxRetries: 20, retryDelay: 50 })
+  }
+})
+
+test('开关关着：名单是她亲手记下的入口，登记过的人照旧在（issue #266）', async () => {
+  const events = [
+    ...EVENTS,
+    {
+      id: 'ev_01DDDDDDDDDDDDDDDDDDDDDDDD',
+      type: 'person_add',
+      ts: T2,
+      pid: 'p_friend90',
+      name: '阿李',
+      nature: 'real',
+      text: '楼下的邻居',
+    },
+  ]
+  const root = await tmpRoot(events, { people: { others: { enabled: false } } })
+  try {
+    const t = toolFor(root)
+    const list = await t.execute({ list: true })
+    assert.match(list.text, /你自己的名单里现在记着 2 个人/)
+    assert.match(list.text, /阿李/)
+    assert.doesNotMatch(list.text, /老王/)
+    const one = await t.execute({ name: '阿李' })
+    assert.equal(one.found, true)
+    assert.match(one.text, /阿李/)
   } finally {
     await rm(root, { recursive: true, force: true, maxRetries: 20, retryDelay: 50 })
   }
@@ -218,7 +246,7 @@ test('登记超过 50 个人时，后登记的也能在 her_people 里翻到（�
     const t = toolFor(root)
     const list = await t.execute({ list: true })
     assert.equal(list.found, true)
-    assert.match(list.text, /你现在认识 60 个人/, '名单不能只数到前 50 个')
+    assert.match(list.text, /你自己的名单里现在记着 60 个人/, '名单不能只数到前 50 个')
     assert.match(list.text, /朋友60/, '第 60 个人要在名单里')
     const one = await t.execute({ name: '朋友60' })
     assert.equal(one.found, true, '第 60 个人也要能按名字翻到')

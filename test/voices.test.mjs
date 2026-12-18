@@ -206,6 +206,25 @@ test('7 天前读到、一直没表态的，就不再摆在眼前', () => {
   assert.equal(deriveSelf(evs, { now: T0 + 10 * DAY_MS }).freshVoice, null)
 })
 
+test('issue #266：群聊里的 voice 和【群聊提醒】不当「你读到的一句话」', () => {
+  for (const v of [
+    ev('ev_g', 'voice', 2, '群里有人说了一句', { scene: 'group' }),
+    ev('ev_g2', 'voice', 2, '【群聊提醒】群里的消息被当成评论留下来了'),
+  ]) {
+    const m = deriveSelf([ev('ev_seed', 'seed', 1, '种'), v], { now: T0 + 2 * DAY_MS })
+    assert.equal(m.freshVoice, null, v.text)
+  }
+})
+
+test('issue #266：被 revise 推翻的 voice 不再摆成「你读到的一句话」', () => {
+  const m = deriveSelf([
+    ev('ev_seed', 'seed', 1, '种'),
+    ev('ev_v', 'voice', 2, '这游戏根本不值得买'),
+    ev('ev_r', 'revise', 3, '那条只是群聊提醒，不是评论。', { refs: ['ev_v'], verdict: 'refuted' }),
+  ], { now: T0 + 3 * DAY_MS })
+  assert.equal(m.freshVoice, null)
+})
+
 // -------------------------------------------------------------------- persona
 
 test('身份文档里明确写着：那是别人说的，只有她说出口才算她的判断', () => {

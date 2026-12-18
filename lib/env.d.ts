@@ -36,6 +36,7 @@ declare var process: {
   execPath: string
   cwd(): string
   exit(code?: number): never
+  exitCode: number | string | undefined
   kill(pid: number, signal?: string | number): boolean
   on(event: string, listener: (...args: any[]) => void): any
   off(event: string, listener: (...args: any[]) => void): any
