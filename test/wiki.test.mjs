@@ -213,6 +213,21 @@ test('整页按称呼替换：{S} 一个都不许漏到页面上', () => {
   assert.ok(renderWikiPage().includes('她是什么'))
 })
 
+test('面向主人的说明里不再出现未解释的 {T}，整页也不该带它', () => {
+  const d = wikiData()
+  const texts = [d.title, d.intro]
+  for (const e of d.entries) {
+    texts.push(e.title, e.one, e.where, e.why, e.wrong, e.eg || '', ...(e.what || []), ...(e.rows || []).flat())
+  }
+  for (const text of texts) {
+    assert.ok(!String(text ?? '').includes('{T}'), `说明数据里还留着 {T}：${String(text).slice(0, 80)}`)
+  }
+  const html = renderWikiPage({ pronoun: '她' })
+  assert.ok(!html.includes('{T}'), '整页 HTML 里还留着 {T}')
+  // 「你」只出现在面向主人的叙述里；不能把「{S}」也一并换成「你」。
+  assert.ok(html.includes('她说'), '第三人称 {S} 仍应正常替换')
+})
+
 test('页面上有回「全部条目」的入口，正文里的词会自动挂内链', () => {
   const html = renderWikiPage({ pronoun: '她' })
   // 进了某一条之后要能一键退回总目录（用户 2026-11-16 要求）。

@@ -68,6 +68,18 @@ export function parseFileDep(spec, profileDir) {
   return resolve(profileDir, raw)
 }
 
+/** `link:D:/x` / `link:../fish` → 解析后的源目录；其它协议返回 ''。 */
+export function parseLinkDep(spec, profileDir) {
+  if (typeof spec !== 'string') return ''
+  const m = /^link:(.+)$/.exec(spec.trim())
+  if (!m) return ''
+  const raw = m[1].trim()
+  if (!raw) return ''
+  if (isWinAbs(raw)) return raw.replace(/\\/g, '/')
+  if (isWinAbs(String(profileDir ?? ''))) return winResolve(String(profileDir), raw)
+  return resolve(profileDir, raw)
+}
+
 /**
  * 从 package.json 文本里找出这个包是哪条依赖。
  * 返回 {name, dep}：name 是命中的依赖键（决定 node_modules 里的副本在哪），dep 是写法。
@@ -173,8 +185,23 @@ export function inspectProfile(profileDir) {
   out.verdict = 'no-dep'
   out.why = `依赖写法是 ${dep}`
   if (dep.startsWith('link:')) {
+    out.source = parseLinkDep(dep, profileDir)
+    if (!out.source || !existsSync(out.source) || !statSync(out.source).isDirectory() || !versionOf(out.source)) {
+      out.verdict = 'broken-link'
+      out.why = `依赖是 ${dep}，但 link 源目录不存在或没有可读的 package.json（${out.source || '路径解析不出来'}）`
+      return out
+    }
+    out.sourceVersion = versionOf(out.source)
+    out.sourceJs = countJs(out.source)
+    if (!existsSync(out.copy) || !versionOf(out.copy)) {
+      out.verdict = 'broken-link'
+      out.why = `link 源目录在 ${out.source}，但 node_modules 里的 ${entry.name} 不存在或解析不到源目录（软链断了或没装）`
+      return out
+    }
+    out.copyVersion = versionOf(out.copy)
+    out.copyJs = countJs(out.copy)
     out.verdict = 'linked'
-    out.why = `依赖写法是 ${dep}（软链安装，没有副本，不需要比对）`
+    out.why = `依赖写法是 ${dep}（软链指向 ${out.source}，副本与源目录都是 ${out.copyVersion}）`
     return out
   }
 
@@ -323,7 +350,8 @@ export function formatUpdateDiagnostics(dataDir, diagnostics = collectUpdateDiag
 
 const LABEL = {
   ok: '正常',
-  linked: '软链安装（不需要比对副本）',
+  linked: '软链安装（已确认指向可用源目录）',
+  'broken-link': '软链断了或源目录不可用',
   'stale-copy': '装的是旧副本',
   'empty-copy': '副本空的/装了一半',
   'no-dep': '不是这套装法',
@@ -367,10 +395,14 @@ export function main(argv = process.argv.slice(2)) {
     if (r.source) console.log(`  源目录  ${r.source}`)
     if (r.copy && existsSync(r.copy)) console.log(`  实际跑  ${r.copy}`)
     console.log(`  说明    ${r.why}`)
-    if (r.verdict === 'empty-copy' || r.verdict === 'stale-copy') {
+    if (r.verdict === 'empty-copy' || r.verdict === 'stale-copy' || r.verdict === 'broken-link') {
       bad += 1
-      const rel = `node_modules/${r.pkgName || ownName()}`
-      console.log(`  修法    关掉 DSH → 在 profile 目录里 pnpm install --force（或删掉 ${rel}）→ 再启动`)
+      if (r.verdict === 'broken-link') {
+        console.log('  修法    先确认 link: 指向的源目录与 package.json 还在 → 关掉 DSH → 在 profile 目录里 pnpm install → 再启动')
+      } else {
+        const rel = `node_modules/${r.pkgName || ownName()}`
+        console.log(`  修法    关掉 DSH → 在 profile 目录里 pnpm install --force（或删掉 ${rel}）→ 再启动`)
+      }
     }
   }
   console.log(bad ? '\n有问题：上面标出来的那几条按「修法」重装一次。' : '\n看着没问题。')

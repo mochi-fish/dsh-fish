@@ -96,7 +96,7 @@
 
 ### 1. 一键安装（推荐）
 
-从 **npm** 安装（无需预先下载，也无需先关掉 DSH）：
+从 **npm** 安装到还没加载本插件的 profile 时无需预先下载，也无需先关掉 DSH；升级、重装或替换已加载的版本前，请先退出 DSH：
 
 ```bash
 "<DSH>/resources/runtime/cli/bin/dsh.cmd" plugin --profile <profile> add "@ssamurias/dsh-fish"
@@ -392,7 +392,7 @@
 lib/        插件本体，249 个模块。入口是 index.js，她看到的那段提示词在 persona.js，
             她唯一的写入口是 capture.js，四条禁令在 rules.js，默认值只在 settings.js，
             契约类型在 types.d.ts；浏览器那半边在 client.js（分片源码在 lib/client/）
-test/       329 个测试文件，node --test 直接跑，全量 4679 条
+test/       330 个测试文件，node --test 直接跑，全量 4687 条
 media/      README 与设置页用到的图
 scripts/    安装迁移与前端拼接脚本（fix-legacy-link.mjs、build-client.mjs）
 tools/      命令行自检（check-install.mjs，零依赖，插件没加载也能跑）

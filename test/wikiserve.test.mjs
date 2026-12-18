@@ -96,3 +96,23 @@ test('重复启动不会叠出第二个监听：换掉的只是 getHtml', async 
   assert.equal((await get(a.url)).body, '第二版', '新的渲染函数要立刻生效（重启插件后根目录可能变了）')
   closeWikiServer()
 })
+
+test('两个家各有一份服务：内容不串、关掉一个另一个还在', async () => {
+  const a = await up({ root: 'home-a', port: 0, getHtml: () => 'A 家的说明' })
+  const b = await up({ root: 'home-b', port: 0, getHtml: () => 'B 家的说明' })
+  assert.equal(wikiUrl('home-a'), a.url)
+  assert.equal(wikiUrl('home-b'), b.url)
+  assert.match((await get(a.url)).body, /A 家的说明/)
+  assert.match((await get(b.url)).body, /B 家的说明/)
+
+  const again = startWikiServer({ root: 'home-a', getHtml: () => 'A 新版说明' })
+  assert.equal(again.port, a.port)
+  assert.match((await get(a.url)).body, /A 新版说明/)
+
+  closeWikiServer('home-a')
+  assert.equal(wikiUrl('home-a'), '')
+  assert.equal(wikiUrl('home-b'), b.url)
+  assert.match((await get(b.url)).body, /B 家的说明/)
+  closeWikiServer('home-b')
+  assert.equal(wikiUrl('home-b'), '')
+})

@@ -21,6 +21,7 @@
 
 import { homedir } from 'node:os'
 import { join } from 'node:path'
+import { existsSync, statSync } from 'node:fs'
 
 import { readEvents } from '../lib/store.js'
 import { readWorks } from '../lib/works.js'
@@ -30,11 +31,33 @@ import { tsMs } from '../lib/schema.js'
 
 function argOf(name, fallback = '') {
   const i = process.argv.indexOf(name)
-  return i > 0 && process.argv[i + 1] ? process.argv[i + 1] : fallback
+  if (i < 0) return fallback
+  const v = process.argv[i + 1]
+  if (!v || v.startsWith('--')) {
+    console.error(`${name} 后面少了一个值`)
+    process.exit(2)
+  }
+  return v
 }
 
 const root = argOf('--root', join(homedir(), '.dsh-fish'))
 const since = argOf('--since', '')
+
+let rootIsDir = false
+try {
+  rootIsDir = existsSync(root) && statSync(root).isDirectory()
+} catch { /* 没权限或路径中途断了，同样按目录不可用处理 */ }
+if (!rootIsDir) {
+  console.error(`数据目录不存在：${root}`)
+  process.exit(2)
+}
+if (since) {
+  const d = new Date(`${since}T00:00:00Z`)
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(since) || Number.isNaN(d.getTime()) || d.toISOString().slice(0, 10) !== since) {
+    console.error(`--since 要 YYYY-MM-DD 格式的日期：${since}`)
+    process.exit(2)
+  }
+}
 
 const { events } = await readEvents(root).catch((err) => {
   console.error(`读不了 ${root}：${err?.message ?? err}`)
