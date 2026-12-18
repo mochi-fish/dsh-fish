@@ -182,11 +182,23 @@ test('先写临时目录：成功后不留 staging，崩掉的旧 staging 不挡
   const stale = join(dst, '.restore-staging-crashed')
   await fsp.mkdir(join(stale, 'archive', 'frames'), { recursive: true })
   await fsp.writeFile(join(stale, 'archive', 'frames', 'half.jsonl'), '')
+  // 新版本崩掉的暂存目录会带归属标记；这里模拟“标记里的进程已经不在了”。
+  await fsp.writeFile(join(stale, '.restore-owner.json'), JSON.stringify({ pid: 2147483646, host: os.hostname(), at: 1 }))
   const old = new Date(Date.now() - 2 * 3600 * 1000)
   await fsp.utimes(stale, old, old)
   // 刚建的临时目录属于另一次还没结束的还原，保鲜期内不动它。
   const fresh = join(dst, '.restore-staging-running')
   await fsp.mkdir(fresh)
+  // 没有归属标记的同名目录是用户自己的东西，哪怕很旧也不能按前缀删
+  // （2026-12-17，审计 G15-08）。
+  const unknown = join(dst, '.restore-staging-mine')
+  await fsp.mkdir(unknown)
+  await fsp.utimes(unknown, old, old)
+  // 标记里的进程还活着：可能是慢跑中的另一次还原，不能删。
+  const alive = join(dst, '.restore-staging-alive')
+  await fsp.mkdir(alive)
+  await fsp.writeFile(join(alive, '.restore-owner.json'), JSON.stringify({ pid: process.pid, host: os.hostname(), at: 1 }))
+  await fsp.utimes(alive, old, old)
   const got = await restoreArchive(dst, { sourcePath: file })
   assert.equal(got.written, 2)
   const idx = await loadIndex(dst, { force: true })
@@ -194,7 +206,9 @@ test('先写临时目录：成功后不留 staging，崩掉的旧 staging 不挡
   // 过了保鲜期的清掉；刚建的不碰；本次自己的临时目录已随成功删除。
   assert.equal(fs.existsSync(stale), false)
   assert.equal(fs.existsSync(fresh), true)
-  const leftovers = fs.readdirSync(dst).filter((n) => n.startsWith('.restore-staging-') && n !== '.restore-staging-running')
+  assert.equal(fs.existsSync(unknown), true)
+  assert.equal(fs.existsSync(alive), true)
+  const leftovers = fs.readdirSync(dst).filter((n) => n.startsWith('.restore-staging-') && !['.restore-staging-running', '.restore-staging-mine', '.restore-staging-alive'].includes(n))
   assert.deepEqual(leftovers, [])
   // archive/ 是一次整体换名来的完整结构，两天的帧都在。
   assert.equal(fs.existsSync(join(archivePaths(dst).frames, '2026', '01', '01', 's1.jsonl')), true)
