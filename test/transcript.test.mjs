@@ -247,7 +247,9 @@ test('她自己在正文里用 ## 小标题，一个字符都不许动', () => {
 })
 
 test('软信号：身份小节标题只数、不切（她引用自己设定时会中）', () => {
-  const echoing = `${SAY}\n\n## 你是谁\n\n## 这些天\n\n## 现在能做什么`
+  // 审计 G07-05：旧断言用的是身份文档里并不存在的旧标题「## 现在能做什么」，
+  // 锁住了「标题表与实际小节不匹配」的 bug；改用 persona 实际生成的小节标题。
+  const echoing = `${SAY}\n\n## 你是谁\n\n## 这些天\n\n## 你还不会的（不是不许，是还没到）`
   assert.equal(promptEchoHint(echoing), 3)
   // 没有硬判据，原样返回
   assert.equal(stripPromptEcho(echoing), echoing)

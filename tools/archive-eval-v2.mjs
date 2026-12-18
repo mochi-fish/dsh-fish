@@ -3,8 +3,8 @@
  * 档案检索考卷 v2（只读）。
  *
  * 为什么另起一套：原来的 archive-eval 只有 17 题，只能证明「短语找得回」。
- * 这套把 trillion 的合成语料（44 间房 / 3538 条消息）转成档案帧，再从中
- * 抽 127 道正题、10 道真负题、5 道噪声题、4 道过滤题，用来量规模化的
+ * 这套把 trillion 的合成语料（44 间房 / 3538 条消息，其中 43 间有帧）转成档案帧，再从中
+ * 抽 124 道正题、10 道真负题、5 道噪声题、4 道过滤题，用来量规模化的
  * 检索质量；不碰真实 ~/.dsh-fish，也不依赖 trillion 的 API。
  *
  * 为什么不是把 169 题原样搬过来：trillion 的 negative / absence 是
@@ -126,17 +126,21 @@ export async function buildArchiveEvalV2(opts) {
     })
   }
 
+  // 说明里的数字全部从本批真实数据算，不写死：上游语料一变，旧数字会被当成事实。
+  const framesBySessions = new Set(frames.map((f) => f.sessionId)).size
+  const positiveCount = queries.filter((q) => q.kind !== 'negative' && q.kind !== 'noise' && q.kind !== 'filter').length
   const spec = {
-    note: '档案检索考卷 v2：帧来自 trillion 的虚构语料（44 房 / 3538 条），正题 127、真负题 10、噪声 5、过滤 4。',
+    note: `档案检索考卷 v2：帧来自 trillion 的虚构语料（${sessions.length} 房 / ${frames.length} 条消息，其中 ${framesBySessions} 房有帧），正题 ${positiveCount}、真负题 ${TRUE_NEGATIVES.length}、噪声 ${NOISE.length}、过滤 ${FILTERS.length}。`,
     source: 'trillion-context history-corpus-v2 (MIT, ssamurias)',
     thresholds: { recall5: 0.9, mrr5: 0.7, negativeFalseHits: 0, noiseRows: 5, filterFailures: 0 },
     counts: {
       frames: frames.length,
-      sessions: sessions.length,
-      positives: queries.filter((q) => q.kind !== 'negative' && q.kind !== 'noise' && q.kind !== 'filter').length,
-      negatives: queries.filter((q) => q.kind === 'negative').length,
-      noise: queries.filter((q) => q.kind === 'noise').length,
-      filters: queries.filter((q) => q.kind === 'filter').length,
+      sessions: framesBySessions,
+      sourceSessions: sessions.length,
+      positives: positiveCount,
+      negatives: TRUE_NEGATIVES.length,
+      noise: NOISE.length,
+      filters: FILTERS.length,
     },
     queries,
   }
@@ -252,6 +256,11 @@ export async function runArchiveEvalV2(opts = {}) {
   }
 }
 
+/** 考卷带阈值门槛：FAIL 必须映射成非零退出码，别让 CI 把它当成功。 */
+export function exitCodeForReport(report) {
+  return report && report.ok ? 0 : 1
+}
+
 async function main() {
   const args = process.argv.slice(2)
   const json = args.includes('--json')
@@ -266,6 +275,7 @@ async function main() {
   const report = await runArchiveEvalV2()
   if (json) {
     process.stdout.write(JSON.stringify(report, null, 2) + '\n')
+    process.exitCode = exitCodeForReport(report)
     return
   }
   process.stdout.write([
@@ -277,6 +287,7 @@ async function main() {
     `slowest ${report.slowest.map((x) => `${x.id} ${x.ms}ms`).join(' ')}`,
     report.ok ? 'PASS' : `FAIL: ${report.failures.join('；')}`,
   ].join('\n') + '\n')
+  process.exitCode = exitCodeForReport(report)
 }
 
 if (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url) {

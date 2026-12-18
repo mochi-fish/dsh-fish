@@ -96,7 +96,7 @@
 
 ### 1. 一键安装（推荐）
 
-从 **npm** 安装（无需预先下载，也无需先关掉 DSH）：
+从 **npm** 安装到还没加载本插件的 profile 时无需预先下载，也无需先关掉 DSH；升级、重装或替换已加载的版本前，请先退出 DSH：
 
 ```bash
 "<DSH>/resources/runtime/cli/bin/dsh.cmd" plugin --profile <profile> add "@ssamurias/dsh-fish"
@@ -236,7 +236,7 @@
 - **按句查字幕（`bili_sub`）**：可在设置里选「一页 2800 字」（支持用 `from` 续读）或「整条一次读完」（上限 3 万字）；带 `query` 时只挑匹配的最多三句核对原话。
 - **有人 `@` 她能精准回到那一楼（1.0.6）**：带回正文、BV 号、楼根与父评论编号，顶层与楼中楼均能对号回复。
 - **叫醒克制、不塞任务祈使句**：叫醒只给处境，做法常驻身份文档；一天多次叫醒按剩余时段自动摊平（间隔 ≥45 分钟），且等她当前轮说完再挂上，绝不打断正在聊的话。
-- **登录与 Cookie 隐私边界**：支持 **设置 → 大肥鱼 → B 站登录 → 手机扫码登录**（仅与 `passport.bilibili.com` 交换一次性 `qrcode_key`）或手动粘贴 Cookie。凭据仅以 `0600` 权限存在本机 `~/.dsh-fish/owner.json`，只发往 `api.bilibili.com`，运行日志自动脱敏为 `SESSDATA=***`。这份登录态**只用于读**：手动「看一眼」、醒来前刷站、安静刷都复用同一份（不带登录态时 B 站翻评论只回 3 条，1.0.6 起手动看已改，1.0.9 起定时那两条也改），不点赞、不评论。注意：**手动导出的全量备份含 `owner.json`，切勿随手发人**；自动备份与云备份默认擦空凭据。
+- **登录与 Cookie 隐私边界**：支持 **设置 → 大肥鱼 → B 站登录 → 手机扫码登录**（仅与 `passport.bilibili.com` 交换一次性 `qrcode_key`）或手动粘贴 Cookie。凭据仅以 `0600` 权限存在本机 `~/.dsh-fish/owner.json`，只用于 B 站（扫码登录与 `api.bilibili.com` 接口），运行日志自动脱敏为 `SESSDATA=***`。这份登录态默认只用于读：手动“看一眼”、醒来前刷站、安静刷都复用同一份（不带登录态时 B 站翻评论只回 3 条，1.0.6 起手动看已改，1.0.9 起定时那两条也改）；开启发评论（`comment.enabled`）后，同一份登录态也用于按设置发评论和楼层回复（受每日额度、可回复范围与时段限制），不会用于点赞。注意：**手动导出的全量备份含 `owner.json`，切勿随手发人**；自动备份与云备份默认擦空凭据。
 
 - **B 站登录态只发给 B 站自己**（1.2.0）：只打开 b23.tv、bili2233.cn、bilibili.com 的链接，别的主机一个请求都不发。
 
@@ -390,9 +390,9 @@
 
 ```text
 lib/        插件本体，249 个模块。入口是 index.js，她看到的那段提示词在 persona.js，
-            她唯一的写入口是 capture.js，四条禁令在 rules.js，默认值只在 settings.js，
+            她唯一的写入口是 capture.js，判断规则的四层在 rules.js，默认值只在 settings.js，
             契约类型在 types.d.ts；浏览器那半边在 client.js（分片源码在 lib/client/）
-test/       315 个测试文件，node --test 直接跑，全量 4531 条
+test/       339 个测试文件，node --test 直接跑，全量 4848 条
 media/      README 与设置页用到的图
 scripts/    安装迁移与前端拼接脚本（fix-legacy-link.mjs、build-client.mjs）
 tools/      命令行自检（check-install.mjs，零依赖，插件没加载也能跑）
@@ -431,7 +431,7 @@ node --test
 
 ### 参与贡献与安全反馈
 
-- **提交代码前**：请先阅读 **[CONTRIBUTING.md](https://github.com/mochi-fish/dsh-fish/blob/main/CONTRIBUTING.md)** 与 **[AGENTS.md](AGENTS.md)**（零依赖、无捏人设入口、四条硬禁与文案守门词均由测试强制守卫）。
+- **提交代码前**：请先阅读 **[CONTRIBUTING.md](https://github.com/mochi-fish/dsh-fish/blob/main/CONTRIBUTING.md)** 与 **[AGENTS.md](AGENTS.md)**（零依赖、无捏人设入口、AGENTS.md 的硬约束与文案守门词均由测试强制守卫）。
 - **报 Bug**：请附上插件版本、DSH 版本与 `node tools/check-install.mjs` 输出，使用 **[Bug 模板](https://github.com/mochi-fish/dsh-fish/issues/new?template=bug_report.yml)**。
 - **安全漏洞**：切勿发公开 Issue，请按 **[SECURITY.md](https://github.com/mochi-fish/dsh-fish/blob/main/SECURITY.md)** 走私有安全报告渠道。
 
@@ -458,7 +458,7 @@ node --test
 
 ## ⚖️ 许可
 
-**[MIT License](LICENSE)**（标准 MIT 全文）；第三方来源、思想引用与美术素材授权见 **[THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md)**。`lib/` 全部为本项目独立新写，零运行时依赖，无上游代码派生；仓库内图片仅含 `media/banner.jpg`、`media/fish.jpg`（基于作者提供的大肥鱼原图生成，随仓 MIT 授权）、设置页自截示意图及 `media/` 下三张自绘 SVG。
+**[MIT License](LICENSE)**（标准 MIT 全文）；第三方来源、思想引用与美术素材授权见 **[THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md)**。`lib/` 全部为本项目独立新写，零运行时依赖，无上游代码派生；仓库内图片仅含 `media/banner.jpg`、`media/fish.jpg`（基于作者提供的大肥鱼原图生成，随仓 MIT 授权）、设置页反馈二维码 `media/feedback-qr.jpg`、设置页自截示意图及 `media/` 下三张自绘 SVG。
 
 ## ⭐ Star History
 

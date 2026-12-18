@@ -11,7 +11,7 @@
 
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { mkdtemp, mkdir, writeFile, readFile, readdir, stat, rm } from 'node:fs/promises'
+import { mkdtemp, mkdir, writeFile, readFile, readdir, stat, rm, symlink } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join, dirname, relative } from 'node:path'
 // 第二道保护的测试要在复制前往目标里塞一个同名文件：move.js 用的就是这个 promises 对象。
@@ -259,5 +259,22 @@ test('选的是她现在那个 dsh-fish 的上级：说「她本来就在这个�
     const self = await planMove(here, here)
     assert.equal(self.ok, false)
     assert.match(self.why, /本来就在这个位置/)
+  })
+})
+
+test('planMove：目标通过目录联接/符号链接指回源里面要拒绝（审计 G06-02）', async (t) => {
+  await withEnv(async ({ box, src }) => {
+    const inner = join(src, 'sub')
+    await mkdir(inner, { recursive: true })
+    const alias = join(box, 'alias')
+    try {
+      await symlink(inner, alias, process.platform === 'win32' ? 'junction' : 'dir')
+    } catch (e) {
+      t.skip(`这个环境不能建目录链接：${e.code ?? e.message}`)
+      return
+    }
+    const r = await planMove(src, alias)
+    assert.equal(r.ok, false, '字面在外、实际在源里面，不能当目标')
+    assert.match(r.why, /里面/)
   })
 })

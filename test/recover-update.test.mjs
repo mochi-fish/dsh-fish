@@ -364,3 +364,24 @@ test('explicit backup path comparison is case-insensitive for Windows drive lett
     assert.equal(plan.version, '1.3.2')
   } finally { await fs.rm(f.base, { recursive: true, force: true }) }
 })
+
+test('--to-release converges duplicate legacy and scoped profile dependency keys', async () => {
+  const f = await fixture()
+  try {
+    await fs.writeFile(path.join(f.backupDir, 'package.json'), JSON.stringify({
+      name: 'test-profile',
+      dependencies: { 'dsh-fish': 'link:/old/fish', other: '1.0.0' },
+      devDependencies: { '@ssamurias/dsh-fish': 'github:mochi-fish/dsh-fish#' + 'a'.repeat(40) },
+    }))
+    const plan = await buildRecoveryPlan({ ...f, dryRun: true, toRelease: true })
+    const pkg = plan.profileJson
+    assert.equal(pkg.dependencies['@ssamurias/dsh-fish'], '1.3.2')
+    assert.equal(pkg.dependencies['dsh-fish'], undefined)
+    assert.equal(pkg.dependencies.other, '1.0.0')
+    assert.deepEqual(Object.keys(pkg.devDependencies ?? {}), [])
+    // 同一包名只能留一个依赖字段，否则 pnpm 清理时两条 fish 会互相打架。
+    const fields = ['dependencies', 'devDependencies', 'optionalDependencies'].filter((field) =>
+      pkg[field] && Object.keys(pkg[field]).some((name) => name === 'dsh-fish' || name === '@ssamurias/dsh-fish'))
+    assert.deepEqual(fields, ['dependencies'])
+  } finally { await fs.rm(f.base, { recursive: true, force: true }) }
+})

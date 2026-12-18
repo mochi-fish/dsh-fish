@@ -78,23 +78,37 @@ test('② 撞墙：成了的不算，超过七天的不算，没有来路的不�
   assert.deepEqual(gapwallsOf(old, { now: T0 + 8 * 86_400_000 }), [])
 })
 
-test('履历：最近做过的摆前面，同一类只留一条，撞墙的不进履历', () => {
+test('履历：最近做过的摆前面，同一类只留一条，撞墙的、翻看类的不进履历', () => {
   const events = [
-    { type: 'meta', ts: iso(T0), text: 'use:her_note ok 记下了：买灯泡' },
+    { type: 'meta', ts: iso(T0), text: 'use:her_make ok 留下了《夜灯》' },
     { type: 'meta', ts: iso(T0 + 1), text: 'use:bili_watch ok 看了三帧' },
-    { type: 'meta', ts: iso(T0 + 2), text: 'use:bili_watch ok 看了三帧' },
-    { type: 'meta', ts: iso(T0 + 3), text: 'use:her_read fail 这件事我做不到。要是你确实想要，说出来就行。' },
-    { type: 'meta', ts: iso(T0 + 4), text: 'use:her_diary ok 写了一段。' },
+    { type: 'meta', ts: iso(T0 + 2), text: 'use:bili_speak ok 说了一句' },
+    { type: 'meta', ts: iso(T0 + 3), text: 'use:bili_speak ok 说了一句' },
+    { type: 'meta', ts: iso(T0 + 4), text: 'use:bili_speak fail 得登录之后才能替她说话。' },
+    { type: 'meta', ts: iso(T0 + 5), text: 'use:her_read fail 这件事我做不到。要是你确实想要，说出来就行。' },
+    { type: 'meta', ts: iso(T0 + 6), text: 'use:her_note ok 记下了：买灯泡' },
+    { type: 'meta', ts: iso(T0 + 7), text: 'use:her_diary ok 写了一段。' },
   ]
   const text = resumeLines(events)
   assert.match(text, /^## 我做过的事/)
-  assert.match(text, /- 我用过 her_diary，写了一段。/)
-  assert.match(text, /- 我用过 bili_watch，看了三帧/)
-  assert.match(text, /- 我用过 her_note，记下了：买灯泡/)
-  assert.doesNotMatch(text, /her_read/)
-  assert.equal(text.match(/bili_watch/g).length, 1)
+  assert.match(text, /- 我用过 bili_speak，说了一句/)
+  assert.match(text, /- 我用过 her_make，留下了《夜灯》/)
+  assert.doesNotMatch(text, /her_note|bili_watch|her_diary|her_read/)
+  assert.doesNotMatch(text, /得登录/)
+  assert.equal(text.match(/bili_speak/g).length, 1)
   // 顺序：最近的在最前
-  assert.ok(text.indexOf('her_diary') < text.indexOf('bili_watch'))
+  assert.ok(text.indexOf('bili_speak') < text.indexOf('her_make'))
+})
+
+test('履历：被推翻的 use 账不进履历（issue #266）', () => {
+  const events = [
+    { id: 'u1', type: 'meta', ts: iso(T0), text: 'use:bili_speak ok 说了一句' },
+    { id: 'r1', type: 'revise', ts: iso(T0 + 1), refs: ['u1'], verdict: 'refuted', text: '撤回' },
+    { type: 'meta', ts: iso(T0 + 2), text: 'use:her_make ok 留下了《夜灯》' },
+  ]
+  const text = resumeLines(events)
+  assert.match(text, /her_make/)
+  assert.doesNotMatch(text, /bili_speak/)
 })
 
 test('履历：没记过就整节不写，不写一句「你还没做过什么」', () => {

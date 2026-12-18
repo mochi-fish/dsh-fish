@@ -11,7 +11,7 @@ import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
-import { createClient, cookieAllowed, biliLinkHost } from '../lib/bili.js'
+import { createClient, cookieAllowed, biliLinkHost, normalizeCookie } from '../lib/bili.js'
 import { lookOnce } from '../lib/look.js'
 import { normalizeConfig } from '../lib/settings.js'
 
@@ -108,4 +108,21 @@ test('bili_look what=video：递来的不是 B 站链接就直说，不去打开
   } finally {
     await rm(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 })
   }
+})
+
+test('normalizeCookie：Netscape 导出只收 bilibili 域的 cookie（审计 G17-03）', () => {
+  const raw = [
+    '# Netscape HTTP Cookie File',
+    '.bilibili.com\tTRUE\t/\tTRUE\t0\tSESSDATA\tok1',
+    'api.bilibili.com\tFALSE\t/\tTRUE\t0\tbili_jct\tyes',
+    '#HttpOnly_.bilibili.com\tTRUE\t/\tTRUE\t0\tDedeUserID\t1',
+    'evil.com\tFALSE\t/\tFALSE\t0\tSESSDATA\tsteal',
+    'notbilibili.com\tFALSE\t/\tFALSE\t0\tbili_jct\tsteal2',
+  ].join('\n')
+  const out = normalizeCookie(raw)
+  assert.match(out, /SESSDATA=ok1/)
+  assert.match(out, /bili_jct=yes/)
+  assert.match(out, /DedeUserID=1/)
+  assert.doesNotMatch(out, /steal/)
+  assert.equal(normalizeCookie('SESSDATA=inline; other=1'), 'SESSDATA=inline; other=1')
 })

@@ -145,6 +145,20 @@ test('revise refuted 会记进 refuted 并把旧信念置为 refuted', () => {
   assert.equal(m.beliefs.filter((b) => b.status === 'active').length, 1)
 })
 
+test('issue #266：同一条旧话的重复副本被推翻，只记一条「你被打脸过」', () => {
+  const A = '我觉得人多的场合很吵。'
+  const evs = [
+    ev(ulidAt(T0), 'seed', 1, '种', { source: 'system' }),
+    ev(ulidAt(T0 + 1_000), 'utterance', 1, A),
+    ev(ulidAt(T0 + 2_000), 'utterance', 1, A),
+    ev(ulidAt(T0 + 3 * DAY_MS), 'revise', 3, '其实人多的时候我也不那么难受。', {
+      refs: [ulidAt(T0 + 1_000), ulidAt(T0 + 2_000)], verdict: 'refuted',
+    }),
+  ]
+  const m = deriveSelf(evs, { now: T0 + 3 * DAY_MS })
+  assert.equal(m.refuted.length, 1, '同一组旧话—新话只摆一次')
+})
+
 test('revise 把逐字相同的其他 active 副本一起换下', () => {
   const A = '晚上比白天安静，我喜欢在这个时候写东西。'
   const evs = [

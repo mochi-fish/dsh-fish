@@ -144,6 +144,7 @@ export function migrateOne(profileDir, { write = false, log = (s) => console.log
 
   let newName = NEW
   let target = ''
+  let canRelink = false
   if (kind === 'dir') {
     target = targetOf(profileDir, found.spec)
     const srcPkg = readJson(path.join(target, 'package.json'))
@@ -153,10 +154,13 @@ export function migrateOne(profileDir, { write = false, log = (s) => console.log
     if (!srcName) notes.push('源目录读不到 package.json，这条按"只清账"处理')
     else if (srcName !== LEGACY && srcName !== NEW) log(`   ! 源包名是 ${srcName}，脚本按它迁移`)
     if (srcName && srcName !== LEGACY) newName = srcName
+    // 读不到源包名就不知道新包叫什么，也不能给一条不存在的源码目录建链接；
+    // 只按 note 说的「只清账」处理（删旧依赖键与 bundles、停用旧链接）。
+    canRelink = Boolean(srcName) && Boolean(target)
   }
 
   if (!write) {
-    if (kind === 'dir' && target) {
+    if (canRelink) {
       log(`   [预览] 会：建 node_modules/${newName} → 源目录；把依赖键改成 ${newName}；删掉 ${LEGACY} 键与链接`)
     } else {
       log(`   [预览] 会：删掉 ${found.field}["${LEGACY}"]；bundles 里去掉 ${LEGACY}；旧 node_modules/${LEGACY} 改名停用`)
@@ -168,7 +172,7 @@ export function migrateOne(profileDir, { write = false, log = (s) => console.log
   fs.copyFileSync(pkgPath, bak)
   log(`   备份: ${bak}`)
 
-  if (kind === 'dir' && target) {
+  if (canRelink) {
     const newLink = linkName(profileDir, newName)
     fs.mkdirSync(path.dirname(newLink), { recursive: true })
     if (!fs.existsSync(newLink)) {
@@ -189,7 +193,7 @@ export function migrateOne(profileDir, { write = false, log = (s) => console.log
     // 新包名已经在依赖里（plugin add 装好了）：只把 bundles 对齐，不动依赖表。
     done.push(`删掉 ${found.field}["${LEGACY}"]`)
     done.push(...dropLegacyBundle(pkg, newName))
-  } else if (kind === 'dir') {
+  } else if (canRelink) {
     // 源码目录：把依赖键改名指向同一条 spec。
     pkg.dependencies = pkg.dependencies ?? {}
     pkg.dependencies[newName] = found.spec
@@ -245,7 +249,16 @@ function main() {
 
 const invokedDirectly = (() => {
   try {
-    return Boolean(process.argv[1]) && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)
+    // 通过目录联接 / 符号链接调用时 argv[1] 和 import.meta.url 是两种写法，
+    // 必须都取 realpath 再比，否则脚本静默退出 0、什么都没做。
+    const sameFile = (a, b) => {
+      try {
+        return fs.realpathSync(a) === fs.realpathSync(b)
+      } catch {
+        return path.resolve(a) === path.resolve(b)
+      }
+    }
+    return Boolean(process.argv[1]) && sameFile(process.argv[1], fileURLToPath(import.meta.url))
   } catch {
     return false
   }

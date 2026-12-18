@@ -149,7 +149,9 @@ test('cover：fetchCover 存下来以后第二次直接命中缓存', async (t) 
     return {
       ok: true,
       headers: { get: (k) => (k === 'content-type' ? 'image/jpeg' : null) },
-      arrayBuffer: async () => Buffer.from([1, 2, 3]).buffer,
+      // 旧断言只给 [1,2,3] 也期望存成 .jpg，那正好锁着「不是图也当封面」的 bug
+      // （审计 G17-15，2026-12-17）。换成合法的 JPEG 魔数，才测的是缓存命中。
+      arrayBuffer: async () => new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0, 0, 0, 0]).buffer,
     }
   }
   const a = await fetchCover({ root, bvid: BV1, pic: '//i0.hdslb.com/a.jpg', fetchImpl: fake })

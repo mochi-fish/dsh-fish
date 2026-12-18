@@ -27,7 +27,7 @@ import { loadConfig } from '../lib/settings.js'
 import { pocketDirPath } from '../lib/pocket.js'
 import {
   snapshotEvents, startOuting, startPossession, readOutings, readPossessions,
-  settlePending, eventsSince, OUTING_SCHEMA,
+  settlePending, eventsSince, tripEvents, OUTING_SCHEMA,
 } from '../lib/outing.js'
 
 const T0 = Date.parse('2026-11-09T01:00:00.000Z')
@@ -55,8 +55,8 @@ function harness(root, { workspaces = [] } = {}) {
     const handler = routes.get('/dsh-fish/' + path)
     assert.ok(handler, `路由 ${path} 要注册上`)
     const req = method === 'POST'
-      ? Object.assign(Readable.from([Buffer.from(JSON.stringify(body ?? {}), 'utf8')]), { method, headers: {} })
-      : Object.assign(Readable.from([]), { method, headers: {} })
+      ? Object.assign(Readable.from([Buffer.from(JSON.stringify(body ?? {}), 'utf8')]), { method, headers: { 'content-type': 'application/json', 'x-fish-webui': '1' } })
+      : Object.assign(Readable.from([]), { method, headers: { 'content-type': 'application/json', 'x-fish-webui': '1' } })
     let status = 0
     let text = ''
     const res = {
@@ -786,4 +786,32 @@ test('没有会话标记的老条目当家里的：宁可漏算，也不误伤�
   } finally {
     rmSync(root, { recursive: true, force: true })
   }
+})
+
+test('没有会话 id 的出门台账：认不出哪趟是外面说的，回家不整趟驳回（审计 G18-01）', async () => {
+  const { root, file, done } = setup()
+  try {
+    const h = harness(root)
+    const started = await goOut(root, file)
+    assert.equal(started.ok, true, '出门要先记上账')
+    appendFileSync(file, line('ev_home_after', iso(T0 + 30_000), 'refusal', '家里说的一句：今天不想出门'), 'utf8')
+    const outingsPath = join(root, 'outings.json')
+    const data = JSON.parse(readFileSync(outingsPath, 'utf8'))
+    for (const o of data.outings) if (o.status === 'active') o.sessionId = ''
+    writeFileSync(outingsPath, JSON.stringify(data, null, 2), 'utf8')
+
+    const empty = tripEvents(file, { startedAt: T0, sessionId: '' })
+    assert.equal(empty.ok, false, '空 sessionId 不能当成「不过滤」')
+    assert.equal(empty.total, 0)
+    assert.deepEqual(empty.items, [])
+
+    const ended = await h.call('outing', 'POST', { action: 'end', kept: false })
+    assert.equal(ended.status, 200, JSON.stringify(ended.json))
+    assert.equal(ended.json.rejected, 0, '认不出外面的话，就不能把家里的算进来')
+    assert.equal(ended.json.autoRejected, false)
+    const marks = readFileSync(file, 'utf8').split('\n').filter((l) => l.includes('outing-reject:'))
+    assert.equal(marks.length, 0, '没有可驳回的条目，就不该写驳回标记')
+    const after = await counted(root)
+    assert.ok(after.has('ev_home_after'), '家里的那句话不能因为整趟不算被顺手驳回')
+  } finally { done() }
 })

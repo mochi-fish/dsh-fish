@@ -22,6 +22,7 @@ import { join } from 'node:path'
 import { appendEvent, readEvents } from '../lib/store.js'
 import { noteOwnerRename } from '../lib/turns.js'
 import { deriveSelf, pickNameHit, pickOwnerRename, pickNameWithdraw, NAME_SET_PREFIX, NAME_CLEAR_PREFIX, LEGACY_NAME_SET_PREFIX, IMPORT_NAME_PREFIX } from '../lib/derive.js'
+import { personaLine } from '../lib/persona.js'
 
 async function withRoot(fn) {
   const root = await mkdtemp(join(tmpdir(), 'fish-owner-name-'))
@@ -231,9 +232,11 @@ test('m06982：聊天里明确叫过一次只点亮 namedInChat，不改称呼�
     )
     const m = await model(root)
     assert.equal(m.namedInChat, true)
+    assert.equal(m.chatName, '阿岸')
     assert.equal(m.namedByHer, false, '没认领的话不算正式起名')
     assert.equal(m.name ?? null, null, '聊天行不改称呼')
     assert.equal(m.beliefs.filter((b) => b.status === 'active').length, 0, '聊天行不进信念')
+    assert.match(personaLine(m, { budget: 4000 }), /你在聊天里叫.+「阿岸」/, '叫过就不该再说还没想好')
   })
 })
 

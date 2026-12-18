@@ -816,7 +816,7 @@ test('在等的便条上桌：不进 nudge，行里写「在等」和最后动�
   const now = new Date(2026, 10, 5)
   const wake = renderNotes([n], now)
   assert.match(wake, /^（压着一张便条）\n/)
-  assert.match(wake, /#\S+ 在等：他说周五前给答复——等他的回信（最后动过：昨天）$/)
+  assert.match(wake, /#\S+ 在等他说周五前给答复——等他的回信（最后动过：昨天）$/)
   assert.doesNotMatch(wake, /隔些天提一次/, '在等的事已经上桌，不该再走「隔些天提一次」那条')
   assert.equal(pickNudge([n], now, new Map()), null, '在等的便条不混进「隔些天提一次」的池子')
 })
@@ -829,7 +829,7 @@ test('在等 + 到期日：两样都摆出来，不二选一', () => {
     created: localAt('2026-11-01'),
   })
   const wake = renderNotes([n], new Date(2026, 10, 5))
-  assert.match(wake, /在等：他说周五前给答复——等他的回信/)
+  assert.match(wake, /在等他说周五前给答复——等他的回信/)
   assert.match(wake, /到期：11-04，晚了一天/)
 })
 
@@ -905,7 +905,7 @@ test('写了 waiting、没写日子的回执不说「醒来不会出现」：下
     const [n] = await readNotes(root)
     await writeNotes(root, [{ ...n, created: localAt('2026-11-01') }])
     const wake = await wakeOf(root, new Date(2026, 10, 1, 18))
-    assert.match(wake, /^（压着一张便条）\n#\S+ 在等：对方说周五前回——等对方回信（最后动过：今天）$/, '记下当天醒来就摆')
+    assert.match(wake, /^（压着一张便条）\n#\S+ 在等对方说周五前回——等对方回信（最后动过：今天）$/, '记下当天醒来就摆')
   })
 })
 
@@ -928,7 +928,9 @@ test('wakeNotesOf：被在等的便条压住时，没日子的那张不算「摆
     const plain = normalizeNote({ id: 'pl', text: '找时间把那本书还回去', created: localAt('2026-11-01') })
     await writeNotes(root, [waiting, plain])
     const hidden = wakeNotesOf(await readNotes(root), new Date(2026, 10, 20, 18))
-    assert.match(hidden.text, /在等：等快递到/, '在等的那张先摆')
+    // 旧断言锁的是「在等：等快递到」——waiting 以「等」开头时重复的那个「等」（G08-14）。
+    assert.match(hidden.text, /在等快递到/, '在等的那张先摆')
+    assert.doesNotMatch(hidden.text, /在等等/, 'waiting 自带「等」时不再叠一个「在等」')
     assert.equal(hidden.nudgeId, '', '没摆在桌上就不能记账——记了等于白扣七天，那张永远轮不到')
     await closeNote(root, { id: 'wa' })
     const shown = wakeNotesOf(await readNotes(root), new Date(2026, 10, 20, 18))

@@ -1,5 +1,5 @@
 {
-  "note": "档案检索考卷 v2：帧来自 trillion 的虚构语料（44 房 / 3538 条），正题 127、真负题 10、噪声 5、过滤 4。",
+  "note": "档案检索考卷 v2：帧来自 trillion 的虚构语料（44 房 / 3538 条消息，其中 43 房有帧），正题 124、真负题 10、噪声 5、过滤 4。",
   "source": "trillion-context history-corpus-v2 (MIT, ssamurias)",
   "thresholds": {
     "recall5": 0.9,
@@ -10,7 +10,8 @@
   },
   "counts": {
     "frames": 3538,
-    "sessions": 44,
+    "sessions": 43,
+    "sourceSessions": 44,
     "positives": 124,
     "negatives": 10,
     "noise": 5,

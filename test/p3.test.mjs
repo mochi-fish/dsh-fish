@@ -75,6 +75,21 @@ function fakeCtx({ house = true } = {}) {
   return { calls, sessionController: sc, workspaceRegistry, get }
 }
 
+/**
+ * 给假宿主挂一条能手动发事件的总线。
+ *
+ * 没有 `ctx.on` 时 beginTurnWait 只能等满 waitMs（5 秒）；测试里挂上总线并补
+ * turn/start + turn/end，既走了真实收尾链路，又不会让每条用例白等 5 秒。
+ */
+function attachBus(ctx, sessionId = 's-house') {
+  const handlers = new Map()
+  ctx.on = (name, fn) => {
+    handlers.set(name, fn)
+    return () => handlers.delete(name)
+  }
+  return (event) => handlers.get('session/event')?.({ header: { id: sessionId } }, event)
+}
+
 test('信箱只挑她的话，不把记账与系统事件算进去', async () => {
   const root = await tmpRoot()
   try {
@@ -208,12 +223,13 @@ test('说一句话：落 seen 标记（唤醒窗外才算他来过），并带�
     await appendEvent({ type: 'seed', text: '起点。' }, { day: 1, stage: 1, source: 'system' }, root)
 
     const ctx = fakeCtx()
-    // 用 waitMs 极小 + 没有事件总线 → waitTurnEnd 走 8 秒兜底，太长；
-    // 所以这里让 prompt 直接替她把话写好，然后把 waitMs 压到 5 秒下限之外的方式：
-    // waitMs 下限是 5000，测试里接受这 5 秒——换来的是"真的走了完整链路"。
+    // 挂上事件总线并补 turn/start + turn/end：waitTurnEnd 立刻收尾，不用等满 waitMs。
+    const emit = attachBus(ctx)
     ctx.sessionController.prompt = async (req, signal) => {
       ctx.calls.push({ op: 'prompt', req, signal })
       await her(root, 'utterance', '你说的我听见了。')
+      emit({ type: 'turn/start' })
+      emit({ type: 'turn/end' })
     }
 
     const r = await sayToHer(ctx, '在吗', { root, waitMs: 5_000 })
@@ -295,7 +311,11 @@ test('她一言不发也不算失败：ok 但带一句说明', async () => {
   try {
     await appendEvent({ type: 'seed', text: '起点。' }, { day: 1, stage: 1, source: 'system' }, root)
     const ctx = fakeCtx()
-    ctx.sessionController.prompt = async () => {}
+    const emit = attachBus(ctx)
+    ctx.sessionController.prompt = async () => {
+      emit({ type: 'turn/start' })
+      emit({ type: 'turn/end' })
+    }
 
     const r = await sayToHer(ctx, '在吗', { root, waitMs: 5_000 })
     assert.equal(r.ok, true)
@@ -355,7 +375,12 @@ test('对话不改写日记、不生成报告文件（说话就是说话）', as
   try {
     await appendEvent({ type: 'seed', text: '起点。' }, { day: 1, stage: 1, source: 'system' }, root)
     const ctx = fakeCtx()
-    ctx.sessionController.prompt = async () => { await her(root, 'utterance', '嗯。') }
+    const emit = attachBus(ctx)
+    ctx.sessionController.prompt = async () => {
+      await her(root, 'utterance', '嗯。')
+      emit({ type: 'turn/start' })
+      emit({ type: 'turn/end' })
+    }
     await sayToHer(ctx, '在吗', { root, waitMs: 5_000 })
     const dk = new Date().toISOString().slice(0, 10)
     assert.equal(await readDaily('diaryDir', dk, root), null, '对话不该顺手写日记')
@@ -403,5 +428,98 @@ test('issue #213：上一轮的 turn/end 先到，不代表她这次说完了', 
     assert.equal(r.herReply, '这一句才是回你的。')
     assert.equal(r.said.length, 1)
     assert.doesNotMatch(String(r.herReply ?? ''), /上一轮/)
+  } finally { await rm(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }) }
+})
+
+test('审计 G12-01：现代宿主的上一轮迟到正文不算这次的回复', async () => {
+  const root = await tmpRoot()
+  try {
+    await appendEvent({ type: 'seed', text: '起点。' }, { day: 1, stage: 1, source: 'system' }, root)
+    const ctx = fakeCtx()
+    const handlers = new Map()
+    ctx.on = (name, fn) => {
+      handlers.set(name, fn)
+      return () => handlers.delete(name)
+    }
+    const emit = (event) => handlers.get('session/event')?.({ header: { id: 's-house' } }, event)
+    ctx.sessionController.prompt = async (req) => {
+      // 上一轮（turn 1）在我们排队期间收尾，正文先到、随后才是我们这一轮。
+      emit({
+        type: 'assistant/message',
+        data: { turn: 1, message: { id: 'm-old', content: [{ type: 'text', text: '上一轮的正文' }] } },
+      })
+      emit({ type: 'turn/end', data: { turn: 1, reason: 'done' } })
+      emit({ type: 'turn/start', data: { turn: 2 } })
+      emit({
+        type: 'user/message',
+        data: { id: 'u-2', role: 'user', source: { kind: 'user', rpcId: req.requestId }, content: req.content },
+      })
+      emit({
+        type: 'assistant/message',
+        data: { turn: 2, message: { id: 'm-new', content: [{ type: 'text', text: '这一句才是回你的。' }] } },
+      })
+      emit({ type: 'turn/end', data: { turn: 2, reason: 'done' } })
+    }
+
+    const r = await sayToHer(ctx, '在吗', { root, waitMs: 5_000 })
+    assert.equal(r.ok, true)
+    assert.equal(r.herReply, '这一句才是回你的。')
+    assert.equal(r.said.length, 1)
+    assert.equal(r.said[0].text, '这一句才是回你的。')
+  } finally { await rm(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }) }
+})
+
+test('审计 G12-01：同一会话并发 /say 各等各的轮，不串话', async () => {
+  const root = await tmpRoot()
+  try {
+    await appendEvent({ type: 'seed', text: '起点。' }, { day: 1, stage: 1, source: 'system' }, root)
+    const ctx = fakeCtx()
+    const handlers = new Map()
+    ctx.on = (name, fn) => {
+      handlers.set(name, fn)
+      return () => handlers.delete(name)
+    }
+    const emit = (event) => handlers.get('session/event')?.({ header: { id: 's-house' } }, event)
+    const prompts = []
+    let turnNo = 0
+    ctx.sessionController.prompt = async (req) => {
+      prompts.push(req)
+      const myTurn = ++turnNo
+      const said = String(req.content?.[0]?.text ?? '')
+      const reply = said.includes('第一句') ? '回复：第一句' : '回复：第二句'
+      setTimeout(() => {
+        emit({ type: 'turn/start', data: { turn: myTurn } })
+        emit({
+          type: 'user/message',
+          data: { id: `u-${myTurn}`, role: 'user', source: { kind: 'user', rpcId: req.requestId }, content: req.content },
+        })
+        emit({
+          type: 'assistant/message',
+          data: {
+            turn: myTurn,
+            message: { id: `m-${myTurn}`, content: [{ type: 'text', text: reply }] },
+          },
+        })
+        emit({ type: 'turn/end', data: { turn: myTurn, reason: 'done' } })
+      }, 20)
+    }
+
+    const [r1, r2] = await Promise.all([
+      sayToHer(ctx, '第一句', { root, waitMs: 5_000 }),
+      sayToHer(ctx, '第二句', { root, waitMs: 5_000 }),
+    ])
+    assert.equal(r1.ok, true)
+    assert.equal(r2.ok, true)
+    assert.equal(r1.herReply, '回复：第一句')
+    assert.equal(r2.herReply, '回复：第二句')
+    assert.equal(prompts.length, 2)
+    assert.notEqual(prompts[0].requestId, prompts[1].requestId)
+
+    const { events } = await readEvents(root)
+    const written = events
+      .filter((e) => e.type === 'utterance' && Array.isArray(e.flags) && e.flags.includes('uncommitted'))
+      .map((e) => e.text)
+      .sort()
+    assert.deepEqual(written, ['回复：第一句', '回复：第二句'])
   } finally { await rm(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }) }
 })

@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
-import { FREE_NOTE, QUIET_DAYS, THINK_EVERY_DAYS, dreamWindowOpen, freeWakeFor, keepWorldOnWake, quietDays } from '../lib/freewake.js'
+import { FREE_NOTE, QUIET_DAYS, THINK_EVERY_DAYS, dreamWindowOpen, freeWakeFor, keepWorldOnWake, lastWakeWasTable, quietDays } from '../lib/freewake.js'
 
 const meta = (text) => ({ type: 'meta', text })
 const DAY = 86_400_000
@@ -88,6 +88,14 @@ test('摆料那一轮不摆世界：只有 think 和普通叫醒才看 B 站、�
   assert.equal(keepWorldOnWake({ kind: 'table', note: FREE_NOTE }), false)
   assert.equal(keepWorldOnWake({ kind: 'think', note: FREE_NOTE }), true)
   assert.equal(keepWorldOnWake(null), true)
+})
+
+test('调度器两处世界材料都先过 keepWorldOnWake（2026-12-18，审计 G11a-01）', () => {
+  const here = dirname(fileURLToPath(import.meta.url))
+  const src = readFileSync(join(here, '..', 'lib', 'scheduler.js'), 'utf8')
+  // 摆料轮不摆 B 站便条、不摆桌子；其余轮次照旧。
+  assert.match(src, /if \(keepWorldOnWake\(free\) && config\?\.browse\?\.enabled && biliOn\(config\)\)/)
+  assert.match(src, /if \(keepWorldOnWake\(free\) && config\?\.interest\?\.enabled !== false\)/)
 })
 
 test('叫醒拼装处：不再整段摆世界，只留一行「今天又翻到了什么」，常驻工具句已经撤掉', () => {
@@ -189,4 +197,40 @@ test('首醒的梦窗口接在调度器上：拿掉任务，但仍走空醒的�
   assert.match(src, /free = \{ kind: 'dream', note: FREE_NOTE \}/)
   // 梦窗口不写 table/think 记账：firstWake 一天只成立一次，wake: 里已经写了 dream。
   assert.match(src, /if \(free && free\.kind !== 'dream'\)/)
+})
+
+test('摆料轮不连续占掉定时醒：上一次 wake 是 table 时让位给普通醒（2026-12-18，用户 m13441）', () => {
+  const wake = (kind, ts, dk = '2026-11-04') => ({ type: 'meta', text: `wake:${dk} ${kind}`, ts })
+  const base = { tableText: '一句旧的', dk: '2026-11-05', now: NOW }
+
+  // 上一次是摆料轮：跳过摆料，也不落到 think（哪怕空窗超过七天）。
+  const afterTable = [old(QUIET_DAYS + 10), wake('table', NOW - DAY)]
+  assert.equal(lastWakeWasTable(afterTable), true)
+  assert.equal(freeWakeFor({ ...base, events: afterTable }), null)
+
+  // 上一次是普通醒/空醒/梦窗口/临时模板：照旧摆料。
+  for (const kind of ['ask-about-day', 'think', 'dream', 'cloud-reminder']) {
+    const events = [old(QUIET_DAYS + 10), wake(kind, NOW - DAY)]
+    assert.equal(lastWakeWasTable(events), false)
+    assert.equal(freeWakeFor({ ...base, events }).kind, 'table')
+  }
+
+  // 只看最新一条 wake：更早的 table 不挡后面的摆料。
+  const newerOther = [wake('table', NOW - 2 * DAY), wake('dream', NOW - DAY)]
+  assert.equal(lastWakeWasTable(newerOther), false)
+  assert.equal(freeWakeFor({ ...base, events: newerOther }).kind, 'table')
+
+  // 没有 wake 记录（老数据/新号）：不动原行为。
+  assert.equal(freeWakeFor({ ...base, events: [] }).kind, 'table')
+})
+
+test('调度器跳过的摆料轮不把旧句子误拼进 dream/普通醒（2026-12-18，用户 m13441）', () => {
+  const here = dirname(fileURLToPath(import.meta.url))
+  const src = readFileSync(join(here, '..', 'lib', 'scheduler.js'), 'utf8')
+  const freeWake = src.indexOf("free = sleepDue ? null : freeWakeFor({ tableText, events: evs, dk, now: now.getTime(), config })")
+  const dream = src.indexOf('if (!free && dreamWindowOpen({')
+  const clear = src.indexOf("if (free?.kind !== 'table') tableText = ''")
+  assert.ok(freeWake > 0, '调度器要把 events 交给 freeWakeFor 判断上一次醒来')
+  assert.ok(dream > freeWake, '梦窗口接在摆料判断之后')
+  assert.ok(clear > dream, '跳过摆料后要在拼正文前清掉 tableText')
 })

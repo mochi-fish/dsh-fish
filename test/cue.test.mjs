@@ -231,7 +231,7 @@ test('总开关与三路分项的 16 种组合：只给实际摆出的内容记�
       assert.equal(tail.includes(material), enabled && showMaterial, label)
       const added = (await readEvents(root)).events.slice(before)
       const matches = enabled ? Number(flash) + Number(showMaterial) : 0
-      assert.equal(shownToday(now), matches, label)
+      assert.equal(shownToday(now, root), matches, label)
       assert.equal(added.filter(e => e.text.startsWith('cmatch:')).length, matches, label)
       assert.equal(added.filter(e => e.text.startsWith('cueshown:')).length, matches + Number(enabled && judge), label)
     }
@@ -562,13 +562,13 @@ test('同一句话 24h 内跨判断/规矩不再递，过了 24h 恢复', async 
     await flushFlash('shown-a', root)
 
     // 下一轮从事件流重建：同一句还在 24h 内，换一个会话也不递
-    seedShown(await readEvents(root), now + 1000)
+    seedShown(await readEvents(root), now + 1000, root)
     rememberHuman('shown-b', '叫老大', { at: now + 1000 })
     assert.equal(cueFor('shown-b', { now: now + 1000, model, root }), '')
 
     // 25 小时后恢复
     const later = now + 25 * 3600_000
-    seedShown(await readEvents(root), later)
+    seedShown(await readEvents(root), later, root)
     rememberHuman('shown-c', '叫老大', { at: later })
     assert.match(cueFor('shown-c', { now: later, model, root }), /你以前说过/)
   } finally {
@@ -588,7 +588,7 @@ test('跨类型去重：同一句话先作为判断递过，规矩也不再递',
   try {
     resetShown()
     await markShown({ root, text: said, kind: 'belief', now })
-    seedShown(await readEvents(root), now + 1000)
+    seedShown(await readEvents(root), now + 1000, root)
     rememberHuman('shown-rule', '十点前必须回家', { at: now + 1000 })
     assert.equal(cueFor('shown-rule', { now: now + 1000, model, root }), '')
   } finally {

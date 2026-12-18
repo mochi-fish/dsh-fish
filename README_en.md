@@ -58,7 +58,7 @@
 
 ## 🚀 Quick Start
 
-Use a DSH desktop or web profile. The declared range covers the whole 0.3.0 series (prereleases and the final release), so individual alphas no longer require a range change. Only `0.3.0-alpha.1` has been tested with an isolated Web profile, mock-model tool execution, the settings page, and process restart; the desktop shell and real models remain untested. Full verification and a `compatible` marker are planned for `0.3.0-rc` / the final release. Host upgrades, expired sign-ins, and detailed evidence are documented in [Host Wiring (Chinese)](https://github.com/mochi-fish/dsh-fish/blob/main/docs/宿主适配与接线.md).
+Use a DSH desktop or web profile. The declared range `>=0.2.0-rc.1 <0.4.0` covers the 0.3.x series (including 0.3.1) and 0.4.0 prereleases, while the final 0.4.0 release is still rejected; no individual patch release requires a range change. An isolated Web profile, mock-model tool execution, the settings page, and a restart were verified on `0.3.0-alpha.1`; compatibility checks on `0.3.0-rc.1` fixed tool-scope narrowing when `tools.view()` was missing (see 1.3.4), and `0.3.0-rc.2` was checked and confirmed to load in the running profile. The desktop shell, real models, and full turns remain untested; full verification and a `compatible` marker will follow the next stable release. Host upgrades, expired sign-ins, and detailed evidence are documented in [Host Wiring (Chinese)](https://github.com/mochi-fish/dsh-fish/blob/main/docs/宿主适配与接线.md).
 
 `dsh-fish` runs inside a **DSH** profile with **zero third-party runtime dependencies** (optional local `ffmpeg` enables 9-frame video snapshots; degrades gracefully to text & subtitles otherwise).
 
@@ -108,7 +108,7 @@ node tools/check-install.mjs
 
 All state lives under `~/.dsh-fish/` (`events.jsonl` append-only source of truth, rebuildable `state.json`, `diary/`, `works/`), movable via **Settings → Data** or `DSH_FISH_HOME`.
 
-- **Dual-Leg Local Auto-Backup**: Rolling `latest` snapshot on boot/shutdown + dated history snapshots, stripping cover caches and scrubbing credentials by default (`backup.withSecrets: false`).
+- **Dual-Leg Local Auto-Backup**: Rolling `latest` snapshot on boot (with a 30-minute catch-up while running) + dated history snapshots rotated daily, stripping cover caches and scrubbing credentials by default (`backup.withSecrets: false`).
 - **Serverless End-to-End Encrypted Cloud Backup (AES-256-GCM + `scrypt`)**: Supports synced cloud folders, private Git repos / GitHub Release assets, WebDAV, SMTP email, custom HTTP, or CLI tools (`rclone`), keeping `cloud-key.txt` strictly outside every backup archive.
 
 ---

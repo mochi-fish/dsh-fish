@@ -19,7 +19,7 @@
 
 import { test, after } from 'node:test'
 import assert from 'node:assert/strict'
-import { readFileSync, readdirSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
+import { readFileSync, readdirSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { tmpdir } from 'node:os'
@@ -38,7 +38,8 @@ import { FISH_TOOLS, HER_TOOLS } from '../lib/restrict.js'
 import { runChecks } from '../lib/selfcheck.js'
 
 const LIB = fileURLToPath(new URL('../lib/', import.meta.url))
-const ROOT = join(tmpdir(), 'dsh-fish-tools-test')
+// 每个进程独占一个临时目录：固定名字在并行跑测试或两个进程同时跑时会互相删目录。
+const ROOT = mkdtempSync(join(tmpdir(), 'dsh-fish-tools-test-'))
 after(() => rmSync(ROOT, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 }))
 
 function fakeCtx() {

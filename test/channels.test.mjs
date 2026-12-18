@@ -26,6 +26,7 @@ import {
 } from '../lib/channels.js'
 import { addExchange, recentExchanges, BUCKET_HOME, BUCKET_GROUP } from '../lib/talkmem.js'
 import { sayToHer, replyWaitMs, delayNote, groupNoteLine } from '../lib/say.js'
+import { borrowedFrom, foreignLineOf, resetForeignLines } from '../lib/foreignline.js'
 import { deriveSelf } from '../lib/derive.js'
 import { bumpTurns, homeStatus } from '../lib/home.js'
 import { handoffArmed, markHandoffShown, resetHandoff } from '../lib/handoff.js'
@@ -556,7 +557,7 @@ async function callRoute(route, method = 'GET') {
     setHeader: () => {},
     end: (s) => { body = String(s ?? '') },
   }
-  await route.handler({ method, url: route.path, headers: {} }, res)
+  await route.handler({ method, url: route.path, headers: { 'content-type': 'application/json', 'x-fish-webui': '1' } }, res)
   return { status, body }
 }
 
@@ -755,7 +756,7 @@ async function postRoute(route, body) {
   const req = Readable.from([Buffer.from(JSON.stringify(body), 'utf8')])
   req.method = 'POST'
   req.url = route.path
-  req.headers = { 'content-type': 'application/json' }
+  req.headers = { 'content-type': 'application/json', 'x-fish-webui': '1' }
   await route.handler(req, res)
   return { status, body: out }
 }
@@ -1053,3 +1054,36 @@ test('群聊统计：只报数字，自由文本不进口（外部反馈 F3）',
     '（群里最近 5 分钟有 10 条消息。）')
 })
 
+test('/say 群聊：记住别人说进来的原话，growth_commit 才能认出是借用（审计 G11b-01）', async () => {
+  const root = await tmpRoot()
+  try {
+    await seed(root)
+    const { ctx } = fakeCtx()
+    resetForeignLines()
+    const text = '群里有人问你在不在'
+    const r = await sayToHer(ctx, text, {
+      root, waitMs: 5_000, channel: 'qq-group:1', scene: 'group', speaker: '张三',
+    })
+    assert.equal(r.ok, true)
+    assert.equal(foreignLineOf(r.sessionId), text)
+    assert.equal(borrowedFrom(text, foreignLineOf(r.sessionId)), true, '她说出这句时会被认成借用')
+  } finally {
+    resetForeignLines()
+    await rm(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 })
+  }
+})
+
+test('/say 书房：主人的话不记成外人原话（审计 G11b-01）', async () => {
+  const root = await tmpRoot()
+  try {
+    await seed(root)
+    const { ctx } = fakeCtx()
+    resetForeignLines()
+    const r = await sayToHer(ctx, '书房里说一句', { root, waitMs: 5_000 })
+    assert.equal(r.ok, true)
+    assert.equal(foreignLineOf(r.sessionId), '')
+  } finally {
+    resetForeignLines()
+    await rm(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 })
+  }
+})

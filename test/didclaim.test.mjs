@@ -16,7 +16,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { mkdtemp, readdir, rm, writeFile } from 'node:fs/promises'
-import { execFileSync } from 'node:child_process'
+import { execFileSync, spawnSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -437,5 +437,28 @@ test('只读报表：作品表损坏也留在原位', async () => {
     await writeFile(join(root, 'works.json'), '{')
     report(root)
     assert.deepEqual(await readdir(root), ['works.json'])
+  })
+})
+
+test('报表参数：目录不存在、缺参数值、日期格式不对都退 2，不假装 0 条', async () => {
+  const script = fileURLToPath(new URL('../tools/claim-report.mjs', import.meta.url))
+  const run = (...args) => spawnSync(process.execPath, [script, ...args], { encoding: 'utf8' })
+
+  const noDir = run('--root', join(tmpdir(), `dsh-fish-no-such-dir-${Date.now()}-${Math.random()}`))
+  assert.equal(noDir.status, 2)
+  assert.match(noDir.stderr, /数据目录不存在/)
+
+  await withRoot(async (root) => {
+    const miss = run('--root')
+    assert.equal(miss.status, 2)
+    assert.match(miss.stderr, /--root 后面少了一个值/)
+    const swallow = run('--root', '--since', '2026-12-02')
+    assert.equal(swallow.status, 2)
+    assert.match(swallow.stderr, /--root 后面少了一个值/)
+    const badDate = run('--root', root, '--since', '2026-13-99')
+    assert.equal(badDate.status, 2)
+    assert.match(badDate.stderr, /YYYY-MM-DD/)
+    const badDate2 = run('--root', root, '--since', '12-02')
+    assert.equal(badDate2.status, 2)
   })
 })

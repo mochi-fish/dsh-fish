@@ -4,7 +4,7 @@ import assert from 'node:assert/strict'
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { dirname, join, resolve, basename, isAbsolute } from 'node:path'
-import { createRequire, registerHooks } from 'node:module'
+import { createRequire } from 'node:module'
 import { spawnSync } from 'node:child_process'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 
@@ -27,8 +27,15 @@ if (!args.includes('--child')) {
 // Diagnostic opt-in for an incompletely linked pnpm checkout. It reads the
 // existing dependency store and never installs packages or edits the Host.
 if (args.includes('--store-fallback')) {
+  // registerHooks 是 Node 22.15+ 才有的 API；静态 import 会让 Node 20 / 老 22 连
+  // 不带 --store-fallback 都直接崩，所以只在真正用到时动态取。
+  const moduleApi = await import('node:module')
+  if (typeof moduleApi.registerHooks !== 'function') {
+    console.error(`--store-fallback 需要 Node.js 22.15+（提供 module.registerHooks）；当前 ${process.version}`)
+    process.exit(2)
+  }
   const parentURL = pathToFileURL(join(harness, 'node_modules/.pnpm/node_modules/_fish_probe.mjs')).href
-  registerHooks({ resolve(specifier, context, next) {
+  moduleApi.registerHooks({ resolve(specifier, context, next) {
     try { return next(specifier, context) } catch (error) {
       if (error.code !== 'ERR_MODULE_NOT_FOUND' || specifier.startsWith('.') || specifier.startsWith('/') || specifier.includes(':')) throw error
       return next(specifier, { ...context, parentURL })

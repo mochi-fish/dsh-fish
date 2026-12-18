@@ -593,7 +593,9 @@ test('cloudSizeText / cloudLine：三种状态说人话', () => {
   assert.equal(cloudSizeText({ enabled: false }), '关着')
   assert.equal(cloudSizeText({ enabled: true, targets: [] }), '还没有能用的目标')
   assert.equal(cloudSizeText({ enabled: true, targets: [{ enabled: true, ready: true }] }), '还没推过')
-  assert.equal(cloudSizeText({ enabled: true, targets: [{ enabled: true, ready: true }], lastAt: 'x' }), '推到过 1 个地方')
+  // 2026-12-18（审计 G20-13）：旧文案拿「已启用且填完的目标数」冒充「推到过 N 个地方」，
+  // 连同下面的 cloudLine 断言一起改成如实说「配置了 N 个目标」。
+  assert.equal(cloudSizeText({ enabled: true, targets: [{ enabled: true, ready: true }], lastAt: 'x' }), '配置了 1 个目标')
 
   assert.equal(cloudLine(null), '')
   assert.match(cloudLine({ enabled: false }), /本地那份照常存/)
@@ -601,7 +603,7 @@ test('cloudSizeText / cloudLine：三种状态说人话', () => {
   assert.match(cloudLine({ enabled: true, targets: [{ enabled: true, ready: true }], due: true, dueWhy: '还没推过' }), /还没推过/)
   assert.match(
     cloudLine({ enabled: true, targets: [{ enabled: true, ready: true }], lastAt: 'x', due: false, dueWhy: '24 小时后' }),
-    /1 个地方都有过/,
+    /配置了 1 个目标/,
   )
 })
 

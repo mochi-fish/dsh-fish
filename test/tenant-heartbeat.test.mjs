@@ -38,6 +38,7 @@ import { AsyncLocalStorage } from 'node:async_hooks'
 import { join, sep } from 'node:path'
 import { tmpdir } from 'node:os'
 import { Readable } from 'node:stream'
+import { spawn } from 'node:child_process'
 
 import {
   claimRoot,
@@ -317,7 +318,7 @@ async function boot(root) {
   const post = async (path, body) => {
     const route = f.routes.find((r) => r.path === path)
     assert.ok(route, `${path} 要注册`)
-    const req = Object.assign(Readable.from([Buffer.from(JSON.stringify(body))]), { method: 'POST', url: path, headers: {} })
+    const req = Object.assign(Readable.from([Buffer.from(JSON.stringify(body))]), { method: 'POST', url: path, headers: { 'content-type': 'application/json', 'x-fish-webui': '1' } })
     const out = { status: 0, text: '' }
     const res = {
       writableEnded: false,
@@ -944,6 +945,39 @@ test('心跳读到声明是自己的、还没写回的时候数据目录被迁�
       inst.resume()
     } finally {
       await inst.stop()
+    }
+  })
+})
+
+test('重开一局时另一个实例正拿着锁：这次跳过，不清意向书、不删锁、不动数据', async () => {
+  await withBase(async (root, base) => {
+    const oldPending = process.env.DSH_FISH_RESET_PENDING
+    const pending = join(base, 'reset-pending.json')
+    process.env.DSH_FISH_RESET_PENDING = pending
+    const inst = await boot(root)
+    let holder = null
+    try {
+      await inst.pause()
+      const eventsBefore = await fs.readFile(join(root, 'events.jsonl'), 'utf8')
+      assert.equal(armPending({ root }).ok, true)
+      holder = spawn(process.execPath, ['-e', 'setInterval(() => {}, 10000)'], { stdio: 'ignore' })
+      await fs.writeFile(`${pending}.lock`, JSON.stringify({ pid: holder.pid, at: Date.now() }))
+
+      const r = await inst.postMove('/dsh-fish/reset', { confirm: 'reset' })
+      assert.equal(r.status, 200, JSON.stringify(r.body))
+      assert.equal(r.body.ok, false)
+      assert.equal(r.body.skipped, true)
+      assert.equal(r.body.code, 'locked')
+      assert.equal(r.body.pending, false, '跳过不是排好了，界面不能显示「已排好」')
+      assert.equal(r.body.pendingInfo?.phase, 'armed', '意向书原样留着，等锁释放后下次再搬')
+      assert.equal(JSON.parse(await fs.readFile(pending, 'utf8')).phase, 'armed')
+      assert.equal((await fs.stat(`${pending}.lock`)).isFile(), true, '不能删另一个实例的锁')
+      assert.equal(await fs.readFile(join(root, 'events.jsonl'), 'utf8'), eventsBefore, '跳过时数据一个字节都不动')
+    } finally {
+      if (holder) holder.kill()
+      await inst.stop()
+      if (oldPending === undefined) delete process.env.DSH_FISH_RESET_PENDING
+      else process.env.DSH_FISH_RESET_PENDING = oldPending
     }
   })
 })

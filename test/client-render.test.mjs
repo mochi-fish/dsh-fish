@@ -867,3 +867,33 @@ test('这七项都是数字框、不是下拉：放宽范围不能被残留的 S
     }
   } finally { app.unmount() }
 })
+
+test('记忆页的档案引导按钮：忙完不会一直卡在禁点（审计 G24-01）', async () => {
+  const cfg = normalizeConfig({ archive: { enabled: true, hearEveryAdjusted: true } })
+  const postGate = gate()
+  const app = await mount({
+    cfg,
+    routes: (m, p) => {
+      if (m === 'GET' && p === '/memory') return { body: { ok: true } }
+      if (m === 'GET' && p === '/archive/usage') {
+        return { body: { dir: '/tmp/archive', bytes: 0, frames: 0, sessions: 0, provider: { needsChoice: true } } }
+      }
+      if (m === 'POST' && p === '/config') return postGate.wait({ body: { ok: true, config: cfg } })
+      return undefined
+    },
+  })
+  const findBtn = () => findAll(app.tree, (n) => n.type === 'button' && textOf(n).join('') === '只用本地（推荐）')[0]
+  try {
+    await app.tab('记忆')
+    await app.settle()
+    const btn = findBtn()
+    assert.ok(btn, '先要能看到 provider 引导按钮')
+    btn.props.onClick()
+    await app.settle()
+    assert.equal(findBtn()?.props.disabled, true, '请求还在飞的时候按钮要禁点')
+    postGate.open()
+    await app.settle()
+    assert.equal(findBtn()?.props.disabled, false, '请求结束后按钮要能再点，不能一直卡着')
+    assert.ok(app.posts('/config').length >= 1, '要把选择写回配置')
+  } finally { app.unmount() }
+})

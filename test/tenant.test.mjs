@@ -647,3 +647,33 @@ test('占用声明是原子写：心跳、让出的同时去读，读不到空�
   const left = (await fs.readdir(root)).filter((n) => n.endsWith('.tmp'))
   assert.deepEqual(left, [], '临时文件不留在家里')
 })
+
+test('withFileLock：stat 之后锁被换成新鲜的，不能把新鲜锁删掉或误以为自己拿到了（审计 G03-01）', async (t) => {
+  const root = await tmpRoot()
+  const lock = join(root, '.lock')
+  await fs.writeFile(lock, '{"token":"old"}')
+  const realStat = fs.stat.bind(fs)
+  const realRename = fs.rename.bind(fs)
+  let clock = Date.now()
+  t.mock.method(Date, 'now', () => { clock += 20; return clock })
+  const stat = t.mock.method(fs, 'stat', async (file, ...args) => {
+    if (file === lock) return { mtimeMs: 0 }
+    return realStat(file, ...args)
+  })
+  t.mock.method(fs, 'rename', async (a, b) => {
+    if (a === lock && String(b).endsWith('.stale')) {
+      // 模拟 stat 之后、rename 之前：旧锁被释放，另一个实例建了一把新鲜锁。
+      await fs.writeFile(lock, '{"token":"fresh-owner"}')
+    }
+    return realRename(a, b)
+  })
+  try {
+    const r = await withFileLock(lock, () => assert.fail('must not enter'), { timeout: 60, wait: 5 })
+    assert.equal(r.locked, false)
+    assert.equal(await fs.readFile(lock, 'utf8'), '{"token":"fresh-owner"}', '新鲜锁要原样放回，不能被删')
+    const leftovers = (await fs.readdir(root)).filter((n) => n.endsWith('.stale'))
+    assert.deepEqual(leftovers, [], '核对完的 tomb 要清掉')
+  } finally {
+    stat.mock.restore()
+  }
+})

@@ -7,28 +7,23 @@ on:
     tags:
       - 'v*'
 
-permissions:
-  contents: read
-  id-token: write
-
 concurrency:
   group: publish-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
-  publish:
+  verify:
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    permissions:
+      contents: read
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
 
-      - uses: actions/setup-node@v5
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
         with:
           node-version: '24'
 
-      # Trusted Publishing 要求 npm CLI >= 11.5.1；runner 自带版本可能偏旧。
-      - name: 升级 npm
-        run: npm install -g npm@latest
       - name: 打印工具版本
         run: node --version && npm --version
       - name: 校验 tag 与 package.json 版本一致
@@ -58,5 +53,38 @@ jobs:
       - name: 跑测试
         run: npm test
 
+      - name: 打包发布产物
+        run: |
+          mkdir -p dist
+          npm pack --pack-destination dist
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: npm-tarball
+          path: dist/*.tgz
+          if-no-files-found: error
+
+  # 只有发布这一个 job 拿得到 OIDC token；测试/校验代码运行在不带 id-token 的 verify job 里。
+  publish:
+    needs: verify
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: npm-tarball
+          path: dist
+
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
+        with:
+          node-version: '24'
+
+      # Trusted Publishing 要求 npm CLI >= 11.5.1；固定版本，不在带 token 的 job 里跑 npm@latest。
+      - name: 固定 npm 版本
+        run: npm install -g npm@11.5.1
+
       - name: 发布到 npm（OIDC 可信发布）
-        run: npm publish --access public --provenance --registry=https://registry.npmjs.org/
+        run: npm publish ./dist/*.tgz --access public --provenance --registry=https://registry.npmjs.org/

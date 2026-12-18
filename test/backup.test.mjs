@@ -489,7 +489,7 @@ async function backupServer(root, restoreLimit) {
   await new Promise((ok) => server.listen(0, '127.0.0.1', ok))
   const port = server.address().port
   const request = (method, path, body) => new Promise((ok, bad) => {
-    const headers = body ? { 'content-type': 'application/json', 'content-length': Buffer.byteLength(body) } : {}
+    const headers = body ? { 'content-type': 'application/json', 'x-fish-webui': '1', 'content-length': Buffer.byteLength(body) } : { 'x-fish-webui': '1' }
     const req = http.request({ host: '127.0.0.1', port, method, path, headers }, (res) => {
       const chunks = []
       res.on('data', (c) => chunks.push(c))
@@ -1009,7 +1009,7 @@ test('人选了跳过：坏文件不写回去，其余照常恢复，回执点�
   }
 })
 
-test('凭据默认擦干净：B 站 cookie 与云端目标令牌 / 密码 / 请求头都成空值，withSecrets 才原样带（2026-11-16，用户 m00712）', async () => {
+test('凭据默认擦干净：B 站 cookie、云端目标令牌 / 密码 / 请求头、桥口令都成空值，withSecrets 才原样带（2026-11-16，用户 m00712）', async () => {
   const root = await makeRoot()
   try {
     await writeFile(join(root, 'owner.json'), JSON.stringify({
@@ -1017,6 +1017,7 @@ test('凭据默认擦干净：B 站 cookie 与云端目标令牌 / 密码 / 请�
     }))
     await writeFile(join(root, 'config.json'), JSON.stringify({
       chat: { rotateAfter: 120 },
+      bridge: { token: 'say-secret' },
       cloud: {
         enabled: true,
         targets: [
@@ -1041,12 +1042,14 @@ test('凭据默认擦干净：B 站 cookie 与云端目标令牌 / 密码 / 请�
     assert.equal(cfg.cloud.targets[0].repo, 'a/b')
     assert.equal(cfg.cloud.targets[1].url, 'https://dav.example.com')
     assert.equal(cfg.chat.rotateAfter, 120)
+    assert.equal(cfg.bridge.token, '', '桥的 /say 口令也不能跟着备份走')
     // 包里的体积按擦过之后算：擦掉的字节不该继续占额度
     assert.equal(b.files.find((x) => x.path === 'owner.json').size, Buffer.byteLength(JSON.stringify(owner, null, 2), 'utf8'))
 
     const full = await collectBackup(root, { withSecrets: true })
     assert.match(JSON.parse(full.files.find((x) => x.path === 'owner.json').data).cookie, /bili_jct=def/)
     assert.equal(JSON.parse(full.files.find((x) => x.path === 'config.json').data).cloud.targets[0].token, 'ghp_secret')
+    assert.equal(JSON.parse(full.files.find((x) => x.path === 'config.json').data).bridge.token, 'say-secret')
   } finally {
     await rm(root, { recursive: true, force: true })
   }

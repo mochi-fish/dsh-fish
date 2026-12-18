@@ -20,7 +20,7 @@ import { join } from 'node:path'
 
 import {
   scanReplies, readMyReplies, postReply, renderReplies, renderMyReplies,
-  markRepliesSeen, replyCountToday, MAX_SCAN_ROOTS,
+  markRepliesSeen, replyCountToday,
 } from '../lib/comment.js'
 import { createClient } from '../lib/bili.js'
 import { normalizeConfig, dateKey } from '../lib/settings.js'
@@ -383,7 +383,8 @@ test('postReply：同一个视频只 view 一次，找不到被回复那条也�
     const dk = dateKey()
     await enableComment(root)
     const threads = {}
-    for (let i = 1; i <= MAX_SCAN_ROOTS; i++) {
+    const N = 6
+    for (let i = 1; i <= N; i++) {
       await seedComment(root, dk, 'BV1', 100 + i)
       threads[100 + i] = { mid: 999, replies: [{ rpid: 1000 + i, mid: 777 }] }
     }
@@ -392,9 +393,9 @@ test('postReply：同一个视频只 view 一次，找不到被回复那条也�
 
     const r = await postReply({ root, client: realClient(fake), bvid: 'BV1', parentRpid: 7777, text: '嗯', dateKey: dk })
     assert.equal(r.ok, true, '哪楼都找不到时退回最近那条，照发')
-    assert.deepEqual(fake.posts(), [[100 + MAX_SCAN_ROOTS, 7777]])
+    assert.deepEqual(fake.posts(), [[100 + N, 7777]])
     assert.equal(fake.count('view'), 1, '候选都是同一个 bvid，aid 问一次就够')
-    assert.equal(fake.count('subReplies'), MAX_SCAN_ROOTS, '每楼查一次；发完不再把刚查过的那楼重查一遍')
+    assert.equal(fake.count('subReplies'), N, '每楼查一次；发完不再把刚查过的那楼重查一遍')
   })
 })
 
@@ -408,7 +409,8 @@ test('postReply：额度满了、又没有可能是他的号时，探测之前�
       const dk = dateKey()
       await enableComment(root, { replyPerDay: 0 })
       const threads = {}
-      for (let i = 1; i <= MAX_SCAN_ROOTS; i++) {
+      const N = 6
+      for (let i = 1; i <= N; i++) {
         await seedComment(root, dk, 'BV1', 100 + i)
         threads[100 + i] = { mid: 999, replies: [{ rpid: 1000 + i, mid: 777 }] }
       }

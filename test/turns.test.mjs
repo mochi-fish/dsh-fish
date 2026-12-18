@@ -247,12 +247,12 @@ test('连续两轮的提示各自结算，旧轮结束不清掉新轮命中，�
     ctx.emit('session/event', session(), humanMsg('雪山'))
     assert.match(flashFor(HER_SESSION, { root, model }), /我想看雪山/)
     await first
-    assert.equal(shownToday(), 1)
+    assert.equal(shownToday(Date.now(), root), 1)
     const shown = async () => (await readEvents(root)).events.filter(e => e.text.startsWith('cueshown:') && e.text.includes(' belief ')).map(e => e.text.split(' ').at(-1))
     assert.deepEqual(await shown(), [shownKey(texts[0])])
     await ctx.emit('session/event', session(), TURN_END)
     assert.deepEqual(await shown(), texts.map(shownKey))
-    assert.equal(shownToday(), 1)
+    assert.equal(shownToday(Date.now(), root), 1)
   } finally {
     await settled()
     off()
@@ -3263,4 +3263,30 @@ test('桥没声明场次、正文是群消息转述：不从他人口中认他�
     assert.equal(renameMetas(events).length, 0, '群里别人的自我介绍不该写成他的称呼')
     assert.equal(deriveSelf(events).name, '阿辰')
   })
+})
+
+test('家里和桥房各有一轮同时没结清：两轮各自结账，不互相覆盖（审计 G04-01）', async () => {
+  const root = await tmpRoot()
+  const BRIDGE = 's-bridge-g04'
+  const { ctx } = fakeCtx()
+  const off = registerTurns(ctx, { root, log: () => {} })
+  try {
+    markBridgeSession(BRIDGE, 'user')
+    ctx.emit('session/event', session(HER_SESSION), humanMsg('家里先开口的这一句。', { rpcId: 'rpc-g04-home' }))
+    ctx.emit('session/event', session(BRIDGE), humanMsg('桥这边后开口的这一句。', { rpcId: 'rpc-g04-bridge' }))
+    await settled()
+    ctx.emit('session/event', session(HER_SESSION), herMsg([{ type: 'text', text: '家里这边回一句。' }]))
+    ctx.emit('session/event', session(HER_SESSION), TURN_END)
+    ctx.emit('session/event', session(BRIDGE), herMsg([{ type: 'text', text: '桥这边也回一句。' }]))
+    ctx.emit('session/event', session(BRIDGE), TURN_END)
+    await waitFor(async () => (await homeStatus(root)).turns === 2)
+    await settled()
+    assert.equal((await homeStatus(root)).turns, 2, '两间房各结一轮，不能只算后一间')
+    const rows = await recentExchanges(root)
+    assert.equal(rows.length, 2, '两轮的原话都该进聊记忆')
+  } finally {
+    off()
+    forgetClaimed(BRIDGE)
+    await rm(root, { recursive: true, force: true, maxRetries: 20, retryDelay: 50 })
+  }
 })

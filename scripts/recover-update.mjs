@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 import fs from 'node:fs/promises'
+import { realpathSync } from 'node:fs'
 import path from 'node:path'
 import os from 'node:os'
 import crypto from 'node:crypto'
@@ -71,8 +72,10 @@ function packageNameOf(pkgJson) {
 }
 
 function dependencyLocation(profileJson) {
-  for (const field of ['dependencies', 'devDependencies', 'optionalDependencies']) {
-    for (const name of PACKAGE_NAMES) {
+  // 先找 scoped 新包名、再退回旧裸名：两种键同时存在时，选中的必须是能过
+  // --to-release 校验的那条，同时 releaseProfile 会把旧键一并收敛掉。
+  for (const name of PACKAGE_NAMES) {
+    for (const field of ['dependencies', 'devDependencies', 'optionalDependencies']) {
       if (profileJson?.[field] && Object.hasOwn(profileJson[field], name)) return { field, name }
     }
   }
@@ -81,12 +84,19 @@ function dependencyLocation(profileJson) {
 
 function releaseProfile(profileJson, version) {
   const next = structuredClone(profileJson)
-  let location = dependencyLocation(next)
-  if (!location) {
-    next.dependencies ??= {}
-    location = { field: 'dependencies', name: PACKAGE_NAMES[0] }
+  // 依赖原来挂在哪条字段就写回哪条；多个字段都有鱼时优先 dependencies（插件包在主依赖里）。
+  const field = ['dependencies', 'devDependencies', 'optionalDependencies'].find((depField) => {
+    const deps = profileJson?.[depField]
+    return deps && typeof deps === 'object' && PACKAGE_NAMES.some((name) => Object.hasOwn(deps, name))
+  }) ?? 'dependencies'
+  if (!next[field] || typeof next[field] !== 'object') next[field] = {}
+  // 历史上新旧包名可能同时挂在 dependencies / devDependencies / optionalDependencies 里；
+  // 只改第一条会留下裸名 `dsh-fish`，下次安装两条鱼打架。这里把它们收敛成唯一一条 scoped 依赖。
+  for (const depField of ['dependencies', 'devDependencies', 'optionalDependencies']) {
+    if (!next[depField] || typeof next[depField] !== 'object') continue
+    for (const name of PACKAGE_NAMES) delete next[depField][name]
   }
-  next[location.field][location.name] = version
+  next[field][PACKAGE_NAMES[0]] = version
   return next
 }
 
@@ -483,5 +493,14 @@ async function main(argv = process.argv.slice(2)) {
   }
 }
 
-const invoked = process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)
+const invoked = (() => {
+  try {
+    const argvPath = process.argv[1]
+    if (!argvPath) return false
+    // 经目录联接 / 符号链接调用时 argv[1] 与 import.meta.url 是两种写法，取 realpath 再比。
+    return realpathSync(argvPath) === realpathSync(fileURLToPath(import.meta.url))
+  } catch {
+    return Boolean(process.argv[1]) && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)
+  }
+})()
 if (invoked) process.exitCode = await main()

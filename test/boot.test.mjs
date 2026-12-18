@@ -165,9 +165,9 @@ test('重启后第一轮前就恢复提示去重、材料冷却和当天次数',
     const h = track(apply(ctx, { root }))
     try {
       assert.ok(await waitFor(() => routes.length > 0))
-      assert.equal(recentlyShown('纸船漂到桥下'), true)
+      assert.equal(recentlyShown('纸船漂到桥下', Date.now(), root), true)
       assert.ok(blockedCached(root).has('loop1\u0000material1'))
-      assert.equal(shownToday(), dateKey(now) === dateKey(new Date()) ? 1 : 0)
+      assert.equal(shownToday(Date.now(), root), dateKey(now) === dateKey(new Date()) ? 1 : 0)
     } finally {
       h.dispose()
       resetShown()
@@ -336,6 +336,7 @@ test('请求体里的中文即使被 TCP 切断也要完整还原（跨 chunk �
     await route.handler({
       method: 'POST',
       url: '/dsh-fish/config',
+      headers: { 'content-type': 'application/json', 'x-fish-webui': '1' },
       on(ev, cb) {
         if (ev === 'data') for (const p of parts) cb(p)
         if (ev === 'end') cb()
@@ -458,6 +459,28 @@ test('scheduler.tick 在时间窗外不唤醒', async () => {
     await s.tick()
     assert.equal(prompts.length, 0, '时间窗外不该唤醒')
     s.dispose()
+  })
+})
+
+test('scheduler.tick 在两段窗口之间的空档不补写 sched: 标记（审计 G13-01）', async () => {
+  await withRoot(async (root) => {
+    const now = new Date()
+    const cur = now.getHours() * 60 + now.getMinutes()
+    const hm = (m) => `${String(Math.floor((m % 1440) / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`
+    // 两段窗口都避开当前这一分钟：现在在空档里，tick 不该再往前抽一个「落点」写盘。
+    const windows = [[hm(cur + 120), hm(cur + 180)], [hm(cur + 240), hm(cur + 300)]]
+    await writeConfig(normalizeConfig({ windows, browse: { enabled: false } }), root)
+
+    const { ctx } = fakeCtx()
+    const s = startScheduler(ctx, { root, log: () => {} })
+    await s.tick()
+    s.dispose()
+    const { events } = await readEvents(root)
+    assert.equal(
+      events.filter((e) => e.type === 'meta' && String(e.text).startsWith('sched:')).length,
+      0,
+      '空档里不该写 sched: 标记（否则每次 tick 都会覆盖一个落点）',
+    )
   })
 })
 
@@ -801,6 +824,7 @@ function reqWithBody(method, body) {
   return {
     method,
     url: '/dsh-fish/config',
+    headers: { 'content-type': 'application/json', 'x-fish-webui': '1' },
     on(ev, cb) {
       if (ev === 'data') for (const c of chunks) cb(c)
       if (ev === 'end') cb()

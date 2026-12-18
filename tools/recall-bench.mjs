@@ -36,6 +36,7 @@ import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { readEvents, rootDir } from '../lib/store.js'
 import { searchEvents, solidIdsOf } from '../lib/recall.js'
+import { loadSuite, scoreCase } from './recall-eval.mjs'
 
 const HERE = dirname(fileURLToPath(import.meta.url))
 const DEFAULTS = {
@@ -43,13 +44,17 @@ const DEFAULTS = {
   live: join(HERE, 'recall-live-cases.json'),
 }
 
-const FAMILY_LABEL = {
+export const FAMILY_LABEL = {
   positive: '正题',
   negative: '负题',
   time: '时间',
   attribution: '归属',
   revise: '改口',
   noise: '噪声',
+  literal: '标识符',
+  multi_fact: '多事实',
+  topic: '主题',
+  paraphrase: '转述',
 }
 
 function argOf(argv, name, fallback = '') {
@@ -61,6 +66,21 @@ function argOf(argv, name, fallback = '') {
 
 function loadJson(file) {
   return JSON.parse(readFileSync(file, 'utf8'))
+}
+
+function loadInput(file) {
+  const raw = loadJson(file)
+  if (raw.extends) {
+    const suite = loadSuite(file)
+    return { name: suite.name, now: suite.now, cases: suite.cases, corpora: suite.corpora, timezone: suite.timezone }
+  }
+  return {
+    name: raw.name ?? 'fixture',
+    now: raw.now ? Date.parse(raw.now) : Date.now(),
+    cases: Array.isArray(raw.cases) ? raw.cases : [],
+    corpora: { main: Array.isArray(raw.events) ? raw.events : [] },
+    timezone: raw.timezone ?? '',
+  }
 }
 
 function rankOf(got, id) {
@@ -77,38 +97,18 @@ function fmtNum(n, digits = 2) {
   return Number.isFinite(n) ? n.toFixed(digits) : '—'
 }
 
-function runCase(c, events, now) {
+function runCase(c, events, now, solidIds) {
   const limit = Math.max(1, Math.min(20, Number(c.limit ?? 5)))
-  const solid = Array.isArray(c.solidIds) && c.solidIds.length
-    ? new Set(c.solidIds.map(String))
-    : solidIdsOf(events, Number(c.growthDays ?? 30))
   const out = searchEvents(events, c.query ?? '', {
     days: c.days,
     kind: c.typeFilter,
     limit,
     now,
-    solidIds: solid,
+    solidIds,
     weigh: c.weigh !== false,
   })
-  const got = out.rows.map((r) => String(r.id))
-  const expect = (c.expect ?? []).map(String)
-  const expectAll = (c.expectAll ?? []).map(String)
-  const forbid = (c.forbid ?? []).map(String)
-  const first = got[0] ?? ''
-  const expectedIds = [...expect, ...expectAll, ...(c.expectFirst ? [String(c.expectFirst)] : [])]
-
-  const hit = expectedIds.length ? expectedIds.some((id) => got.includes(id)) : false
-  const hitAll = expectAll.every((id) => got.includes(id))
-  const falseHit = got.some((id) => forbid.includes(id)) || (c.family === 'negative' && got.length > 0)
-  const firstOk = c.expectFirst ? first === String(c.expectFirst) : null
-  const firstRank = expectedIds.length
-    ? Math.min(...expectedIds.map((id) => rankOf(got, id)).filter((n) => n > 0).concat([Infinity]))
-    : Infinity
-  const rr = Number.isFinite(firstRank) ? 1 / firstRank : 0
-  const isNeg = c.family === 'negative' || c.family === 'noise'
-  const rawFailed = isNeg
-    ? (c.family === 'negative' ? got.length > 0 : got.some((id) => forbid.includes(id)))
-    : (!hit || !hitAll || firstOk === false)
+  const scored = scoreCase(c, out)
+  const rawFailed = !scored.passed
   // 已知缺口：题目写明了「这一版故意不修」。跑、打印，但不计入失败。
   const knownGap = typeof c.knownGap === 'string' ? c.knownGap.trim() : ''
   const gap = rawFailed && knownGap !== ''
@@ -119,18 +119,25 @@ function runCase(c, events, now) {
     query: c.query ?? '',
     note: c.note ?? '',
     knownGap,
-    expect,
-    expectAll,
+    expect: (c.expect ?? []).map(String),
+    expectAll: (c.expectAll ?? []).map(String),
     expectFirst: c.expectFirst ?? '',
-    forbid,
-    got,
+    forbid: (c.forbid ?? []).map(String),
+    expectLinks: (c.expectLinks ?? []).map(String),
+    forbidLinks: (c.forbidLinks ?? []).map(String),
+    got: scored.got,
+    links: scored.links,
+    forbidden: scored.forbidden,
+    missingLinks: scored.missingLinks,
+    forbiddenLinks: scored.forbiddenLinks,
     total: out.total,
     timeline: out.timeline,
-    hit,
-    hitAll,
-    falseHit,
-    firstOk,
-    rr,
+    hit: scored.hit,
+    hitAll: scored.hitAll,
+    falseHit: scored.falseHit,
+    firstOk: scored.firstOk,
+    rr: scored.rr,
+    passedRaw: scored.passed,
     gap,
     failed: rawFailed && !gap,
   }
@@ -152,6 +159,7 @@ function summarize(results) {
   const falseHit = negatives.filter((r) => r.falseHit).length
   return {
     total: results.length,
+    passed: results.filter((r) => !r.failed).length,
     positive: positive.length,
     negatives: negatives.length,
     hit,
@@ -199,7 +207,11 @@ function printReport(title, results, summary) {
     for (const r of failed) {
       const want = r.expectFirst ? `第一 ${r.expectFirst}` : r.expect.length ? `命中 ${r.expect.join('/')}` : '不返回'
       const got = r.got.length ? r.got.slice(0, 5).join(', ') : '（空）'
-      console.log(`- [${r.family}] ${r.id} 「${r.query || '（空 query）'}」 期望：${want}；实际：${got}`)
+      const why = []
+      if (r.forbidden.length) why.push(`返回禁用 ${r.forbidden.join('/')}`)
+      if (r.missingLinks.length) why.push(`缺链接 ${r.missingLinks.join('/')}`)
+      if (r.forbiddenLinks.length) why.push(`禁用链接 ${r.forbiddenLinks.join('/')}`)
+      console.log(`- [${r.family}] ${r.id} 「${r.query || '（空 query）'}」 期望：${want}；实际：${got}${why.length ? `（${why.join('；')}）` : ''}`)
       if (r.note) console.log(`  ${r.note}`)
     }
   } else {
@@ -224,35 +236,49 @@ async function main() {
   const asJson = argv.includes('--json')
   const verbose = argv.includes('--verbose')
   const casesFile = resolve(argOf(argv, '--cases', live ? DEFAULTS.live : DEFAULTS.fixture))
-  const suite = loadJson(casesFile)
-  const now = Number(suite.now ? Date.parse(suite.now) : Date.now())
+  const suite = loadInput(casesFile)
+  if (suite.timezone) process.env.TZ = suite.timezone
+  const now = Number.isFinite(suite.now) ? suite.now : Date.now()
 
   let events
   let title
+  let corpora = suite.corpora
   if (live) {
     const root = argOf(argv, '--root', rootDir())
     const r = await readEvents(root)
     events = r.events
+    corpora = { main: events }
     title = `C1 检索考卷 · live · ${root}`
   } else {
-    events = Array.isArray(suite.events) ? suite.events : []
     title = `C1 检索考卷 · ${suite.name ?? 'fixture'}`
   }
 
-  const cases = Array.isArray(suite.cases) ? suite.cases : []
-  if (!events.length) throw new Error('没有事件可跑')
+  const cases = suite.cases
+  const solidByCorpus = Object.fromEntries(Object.entries(corpora)
+    .map(([name, evs]) => [name, new Set([...solidIdsOf(evs, 30)].map(String))]))
+  if (live) solidByCorpus.main = new Set([...solidIdsOf(events, 30)].map(String))
+  if (!Object.values(corpora).some((evs) => evs.length)) throw new Error('没有事件可跑')
   if (!cases.length) throw new Error('没有题目可跑')
 
-  const results = cases.map((c) => runCase(c, events, now))
+  const results = cases.map((c) => {
+    const corpus = c.corpus ?? 'main'
+    const evs = corpora[corpus]
+    if (!evs) throw new Error(`题目 ${c.id} 找不到语料 ${corpus}`)
+    const solidIds = Array.isArray(c.solidIds) && c.solidIds.length
+      ? new Set(c.solidIds.map(String))
+      : solidByCorpus[corpus]
+    return runCase(c, evs, now, solidIds)
+  })
   const summary = summarize(results)
-  const payload = { title, casesFile, now: new Date(now).toISOString(), events: events.length, summary, results }
+  const eventsCount = Object.values(corpora).reduce((n, evs) => n + evs.length, 0)
+  const payload = { title, casesFile, now: new Date(now).toISOString(), events: eventsCount, summary, results }
 
   if (asJson) {
     console.log(JSON.stringify(payload, null, 2))
     return
   }
 
-  printReport(`${title} · 事件 ${events.length} 条`, results, summary)
+  printReport(`${title} · 事件 ${eventsCount} 条`, results, summary)
   if (verbose) {
     console.log('\n逐题：')
     for (const r of results) {

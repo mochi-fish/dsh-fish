@@ -22,11 +22,12 @@ import {
   targetsToday, commentCountToday, replyCountToday, herComments, herCommentsRecent,
   seenReplies, scanReplies, renderReplies, postComment, postReply,
   readMyReplies, renderMyReplies, repliesScanDue, markRepliesSeen,
-  REPLY_LOOKBACK_DAYS, MAX_SCAN_ROOTS, REPLY_SHOW_MAX,
+  REPLY_LOOKBACK_DAYS, REPLY_SHOW_MAX,
 } from '../lib/comment.js'
 import { speakOnce, registerSpeak, noteSpeakEnabled } from '../lib/speak.js'
 import { normalizeConfig, dateKey } from '../lib/settings.js'
 import { readEvents, appendEvent, paths, writeConfig, readConfig } from '../lib/store.js'
+import { browseCountToday, itemsFromEvents, recordBrowse } from '../lib/browse.js'
 import { describeState, resetAll, backupDirFor } from '../lib/reset.js'
 
 async function withRoot(fn) {
@@ -385,6 +386,76 @@ test('postReply：回他时在 creply 里标 owner，回路人时不标', async 
   })
 })
 
+test('postReply：回领养人验证的 B 站号保留称呼，回路人仍换成「对方」', async () => {
+  await withRoot(async (root) => {
+    const dk = dateKey()
+    await seedBrowse(root, 'BV1', dk)
+    await enableComment(root, { replyPerDay: 5 })
+    await appendEvent({ type: 'meta', text: `comment:${dk} BV1 111` }, { day: 1, stage: 1, source: 'system' }, root)
+    await writeFile(paths(root).owner, JSON.stringify({ mid: 555, nickname: '他', account: { mid: 999, name: '她' } }), 'utf8')
+
+    const ownerClient = fakeClient({
+      subReplies: async () => ({
+        ok: true,
+        data: [{ rpid: 333, mid: 555, user: '他', text: '我在呢', ctime: 1 }],
+      }),
+    })
+    const toOwner = await postReply({
+      root, client: ownerClient, bvid: 'BV1', parentRpid: 333,
+      text: '时梦尘说你好', prefix: '@时梦尘 ', ownerName: '时梦尘', dateKey: dk,
+    })
+    assert.equal(toOwner.ok, true)
+    assert.equal(toOwner.sent, '@时梦尘 时梦尘说你好')
+    const sentToOwner = ownerClient.calls.find((c) => c[0] === 'replyReply')[4]
+    assert.equal(sentToOwner, '@时梦尘 时梦尘说你好')
+
+    await withRoot(async (root2) => {
+      await seedBrowse(root2, 'BV1', dk)
+      await enableComment(root2, { replyPerDay: 5 })
+      await appendEvent({ type: 'meta', text: `comment:${dk} BV1 111` }, { day: 1, stage: 1, source: 'system' }, root2)
+      await writeFile(paths(root2).owner, JSON.stringify({ mid: 555, nickname: '他', account: { mid: 999, name: '她' } }), 'utf8')
+      const strangerClient = fakeClient({
+        subReplies: async () => ({
+          ok: true,
+          data: [{ rpid: 222, mid: 777, user: '路人甲', text: '嗯', ctime: 1 }],
+        }),
+      })
+      const toStranger = await postReply({
+        root: root2, client: strangerClient, bvid: 'BV1', parentRpid: 222,
+        text: '时梦尘说你好', prefix: '@时梦尘 ', ownerName: '时梦尘', dateKey: dk,
+      })
+      assert.equal(toStranger.ok, true)
+      assert.equal(toStranger.sent, '@时梦尘 对方说你好')
+      const sentToStranger = strangerClient.calls.find((c) => c[0] === 'replyReply')[4]
+      assert.equal(sentToStranger, '@时梦尘 对方说你好')
+    })
+  })
+})
+
+test('postReply 外楼：主人顶层评论 @ 她时保留称呼，不换成「对方」', async () => {
+  await withRoot(async (root) => {
+    const dk = dateKey()
+    await seedBrowse(root, 'BV1', dk)
+    await enableComment(root, { replyPerDay: 5 })
+    await writeFile(paths(root).owner, JSON.stringify({ mid: 555, nickname: '他', account: { mid: 999, name: '她' } }), 'utf8')
+    const client = fakeClient({
+      subReplies: async () => ({
+        ok: true,
+        data: [],
+        root: { rpid: 611, mid: 555, user: '他', text: '艾特你一下', ctime: 1 },
+      }),
+    })
+    const r = await postReply({
+      root, client, bvid: 'BV1', parentRpid: 611,
+      text: '时梦尘你回来啦', prefix: '@时梦尘 ', ownerName: '时梦尘', dateKey: dk,
+    })
+    assert.equal(r.ok, true)
+    assert.equal(r.sent, '@时梦尘 时梦尘你回来啦')
+    const sent = client.calls.find((c) => c[0] === 'replyReply')[4]
+    assert.equal(sent, '@时梦尘 时梦尘你回来啦')
+  })
+})
+
 // ------------------------------------------- 回看窗口（2026-10-24：隔天的回复也要到她面前）
 
 test('renderReplies 带一句「不用辩解，也不用讨好」——防的是伤害，不是注入', () => {
@@ -435,7 +506,7 @@ test('隔天有人回她，她也能收到（旧实现只扫当天，那条回�
   })
 })
 
-test('评论楼再多，一次唤醒也最多扫 MAX_SCAN_ROOTS 个（窗口变长不能把 IP 刷红）', async () => {
+test('评论楼再多也全部扫完（审计 G17-10：固定 6 楼会把更早的回复永远漏掉）', async () => {
   await withRoot(async (root) => {
     const dk = dateKey()
     for (let i = 0; i < 10; i++) {
@@ -444,11 +515,10 @@ test('评论楼再多，一次唤醒也最多扫 MAX_SCAN_ROOTS 个（窗口变�
     const client = fakeClient({ view: async () => ({ ok: true, data: { aid: 1001 } }) })
     await scanReplies({ root, client, dateKey: dk })
 
-    assert.equal(MAX_SCAN_ROOTS, 6)
-    assert.equal(client.calls.filter((c) => c[0] === 'subReplies').length, MAX_SCAN_ROOTS)
-    // 扫的是「新的在前」的前 6 个：BV9..BV4
+    assert.equal(client.calls.filter((c) => c[0] === 'subReplies').length, 10)
+    // 扫的是「新的在前」的全部 10 个：BV9..BV0
     const bvids = client.calls.filter((c) => c[0] === 'view').map((c) => c[1])
-    assert.deepEqual(bvids, ['BV9', 'BV8', 'BV7', 'BV6', 'BV5', 'BV4'])
+    assert.deepEqual(bvids, ['BV9', 'BV8', 'BV7', 'BV6', 'BV5', 'BV4', 'BV3', 'BV2', 'BV1', 'BV0'])
   })
 })
 
@@ -1278,5 +1348,66 @@ test('scanReplies：登录号不知道时，用 subReplies 回的楼主认「她
     })
     const out = await scanReplies({ root, client, dateKey: dk })
     assert.deepEqual(out.map((x) => x.rpid), [444], '楼主 mid 就是她，别再当别人回她')
+  })
+})
+
+test('postComment 并发：配额只放行一条，不能两个请求同时跑过检查（审计 G17-02）', async () => {
+  await withRoot(async (root) => {
+    const dk = dateKey()
+    await enableComment(root, { perDay: 1 })
+    await seedBrowse(root, 'BV1', dk)
+    const client = fakeClient({
+      replyAdd: async () => {
+        await new Promise((r) => setTimeout(r, 30))
+        return { ok: true, data: { rpid: 90001 } }
+      },
+    })
+    const [a, b] = await Promise.all([
+      postComment({ root, client, bvid: 'BV1', text: '第一句', dateKey: dk }),
+      postComment({ root, client, bvid: 'BV1', text: '第二句', dateKey: dk }),
+    ])
+    assert.equal([a, b].filter((x) => x.ok).length, 1, '并发也只能发一条')
+    assert.match([a, b].find((x) => !x.ok).why, /今天说够了/)
+    assert.equal(client.calls.filter((c) => c[0] === 'replyAdd').length, 1)
+  })
+})
+
+test('postReply 并发：回陌生人配额只放行一条（审计 G17-02）', async () => {
+  await withRoot(async (root) => {
+    const dk = dateKey()
+    await enableComment(root, { replyPerDay: 1 })
+    await writeFile(paths(root).owner, JSON.stringify({ mid: 555, nickname: '他', account: { mid: 999 } }), 'utf8')
+    const client = fakeClient({
+      view: async () => {
+        await new Promise((r) => setTimeout(r, 30))
+        return { ok: true, data: { aid: 1001, title: 'x' } }
+      },
+      subReplies: async () => {
+        await new Promise((r) => setTimeout(r, 30))
+        return { ok: true, data: [], root: { mid: 777 } }
+      },
+    })
+    const [a, b] = await Promise.all([
+      postReply({ root, client, bvid: 'BV1', parentRpid: 777, text: '嗯', dateKey: dk }),
+      postReply({ root, client, bvid: 'BV1', parentRpid: 777, text: '哦', dateKey: dk }),
+    ])
+    assert.equal([a, b].filter((x) => x.ok).length, 1, '并发也只能回一条陌生人')
+    assert.match([a, b].find((x) => !x.ok).why, /今天回够了/)
+    assert.equal(client.calls.filter((c) => c[0] === 'replyReply').length, 1)
+  })
+})
+
+test('安静刷到的视频进历史与配额，但不算今天的评论目标（审计 G17-04 / G29-02）', async () => {
+  await withRoot(async (root) => {
+    const dk = dateKey()
+    await enableComment(root, { perDay: 1 })
+    await recordBrowse(root, dk, [{ bvid: 'BV1', title: '安静刷到', up: '某UP' }], null, { quiet: true })
+    const { events } = await readEvents(root)
+    assert.equal(browseCountToday(events, dk), 1, '安静刷也算今天刷过')
+    assert.equal(itemsFromEvents(events, dk)[0]?.quiet, true, '条目上能看出是安静刷')
+    assert.deepEqual(targetsToday(events, dk), [], '没投递、她没看见的视频不能当评论目标')
+    const r = await postComment({ root, client: fakeClient(), bvid: 'BV1', text: '说一句', dateKey: dk })
+    assert.equal(r.ok, false)
+    assert.match(r.why, /今天没看/)
   })
 })

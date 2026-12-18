@@ -30,6 +30,7 @@ import {
   isSharedSessionSync,
   noteScene,
   sceneOf,
+  sharedNow,
   withoutRejectedHeard,
 } from '../lib/shared.js'
 import {
@@ -231,6 +232,9 @@ test('dsh-fish/heard：hearEvery 间隔、0 关停、dry 独立计数不写事�
     memory: { hearEvery: 3 },
   })
   try {
+    // G20-16 后 isHerMainSessionSync 对「没有 home.json、也没给 cwd」必须 fail-closed；
+    // 这几条用例本来测的是计数/区间，先明确造出她的主会话身份（sess-main）。
+    await writeFile(join(root, 'home.json'), JSON.stringify({ sessionId: 'sess-main' }), 'utf8')
     const ctx = makeBusCtx()
     const dispose = registerHeardBus(ctx, { root, deliveryTimeoutMs: 40 })
 
@@ -320,6 +324,7 @@ test('dsh-fish/heard：hearEvery 间隔、0 关停、dry 独立计数不写事�
 test('桥递进来的话先过 guard：冒充系统的行丢掉，明确要求照原样留着', async () => {
   const root = await makeTmpRoot({ privacy: { sharedSession: true }, memory: { hearEvery: 1 } })
   try {
+    await writeFile(join(root, 'home.json'), JSON.stringify({ sessionId: 'sess-main' }), 'utf8')
     const ctx = makeBusCtx()
     const dispose = registerHeardBus(ctx, { root, deliveryTimeoutMs: 40 })
     const send = (i) => {
@@ -379,6 +384,7 @@ test('防抖批次去重：共享同一个已送达 rpcId 且 batchIndex 为 0/1
     memory: { hearEvery: 3 },
   })
   try {
+    await writeFile(join(root, 'home.json'), JSON.stringify({ sessionId: 'sess-main' }), 'utf8')
     const ctx = makeBusCtx()
     const dispose = registerHeardBus(ctx, { root, deliveryTimeoutMs: 60 })
 
@@ -602,7 +608,7 @@ test('设置保存与开关：/config 保存不丢 privacy.sharedSession；没�
         {
           method: 'POST',
           url: '/dsh-fish/config',
-          headers: { 'content-type': 'application/json' },
+          headers: { 'content-type': 'application/json', 'x-fish-webui': '1' },
           on(ev, fn) {
             if (ev === 'data') fn(Buffer.from(raw, 'utf8'))
             if (ev === 'end') fn()
@@ -1157,8 +1163,16 @@ test('sceneOf：channels.json 是 {version,list} 时也要读出场次', async (
     }), 'utf8')
     assert.equal(sceneOf(root, 'session-9a7b6c5d'), 'group', '带 session- 的 id 认得出')
     assert.equal(sceneOf(root, '9a7b6c5d'), 'group', '不带前缀也认得出')
-    // 登记表里没有这间房：正常退回书房（'desk'），不装成群聊
-    assert.equal(sceneOf(root, 'session-nobody-here'), 'desk')
+    // 2026-12-18（审计 G20-01）：登记表里没有这间房是「不知道在哪」，不能再当成
+    // 明确的书房放行；未知场次返回空串，hideOnlyInGroup 时按 fail-closed 藏。
+    assert.equal(sceneOf(root, 'session-nobody-here'), '')
+    const strict = normalizeConfig({ privacy: { sharedSession: true, hideOnlyInGroup: true } })
+    assert.equal(sharedNow(strict, [], 'group'), true, '群聊要藏')
+    assert.equal(sharedNow(strict, [], ''), true, '未知场次要藏（fail-closed）')
+    assert.equal(sharedNow(strict, [], 'desk'), false, '明确书房不藏')
+    assert.equal(sharedNow(strict, [], 'private'), false, '明确私聊不藏')
+    noteScene('sess-scene-desk-1', 'desk')
+    assert.equal(sceneOf(root, 'sess-scene-desk-1'), 'desk', '书房也是明确场次，要能记下')
   } finally {
     await rm(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 })
   }

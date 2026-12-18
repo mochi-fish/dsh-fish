@@ -62,11 +62,12 @@ async function render(over = {}) {
   const document = {
     querySelector: () => null,
     createElement: (tag) => {
-      const el = { tag, textContent: '', setAttribute() {}, click() { el.clicked = true } }
+      const el = { tag, textContent: '', setAttribute() {}, click() { el.clicked = true }, remove() {} }
       made.push(el)
       return el
     },
     head: { appendChild() {} },
+    body: { appendChild() {}, removeChild() {} },
   }
   const loaded = []
   const window = { __ModuleLoader__: { load(spec) { loaded.push(spec) } } }
@@ -904,6 +905,4 @@ test('自动备份那层：没有云端目标也能点「现在生成一份历�
   const msg = last(sets, 'autoBackupResult')
   assert.match(msg, /已生成「大肥鱼-自动-20261115-2100\.json」/)
 })
-
-
 

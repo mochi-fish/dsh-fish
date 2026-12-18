@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { mkdirSync, mkdtempSync, writeFileSync, rmSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, writeFileSync, rmSync, symlinkSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
@@ -87,6 +87,13 @@ test('readDepEntry：命中哪条依赖，就按哪条的键去拼副本路径',
   assert.deepEqual(readDepEntry('{"dependencies":{}}'), { name: '', dep: '' })
 })
 
+test('readDepEntry：带 BOM 的 package.json 也能认出依赖（Windows 编辑器常见）', () => {
+  assert.deepEqual(readDepEntry(`\uFEFF{"dependencies":{${JSON.stringify(PKG)}:"file:D:/x"}}`), {
+    name: PKG,
+    dep: 'file:D:/x',
+  })
+})
+
 test('副本与源目录版本一致、文件数相当 → ok（副本在 @ssamurias 下）', (t) => {
   const root = tmp(t)
   const src = join(root, 'src')
@@ -153,14 +160,42 @@ test('源目录换了新版、副本还是旧的 → stale-copy', (t) => {
   assert.match(r.why, /1\.0\.10/)
 })
 
-test('link: 安装不判坏（没有副本这回事）', (t) => {
+test('link: 安装：源目录与 node_modules 软链都可用才判 linked', (t) => {
   const root = tmp(t)
+  const src = join(root, 'src')
   const profile = join(root, 'profiles', 'desktop')
-  writePkg(profile, { name: 'p', dependencies: { [PKG]: 'link:D:/x' } })
+  writePkg(src, { name: PKG, version: '1.2.3' })
+  fillJs(src, 5)
+  writePkg(profile, { name: 'p', dependencies: { [PKG]: `link:${src}` } })
+  mkdirSync(join(profile, 'node_modules', '@ssamurias'), { recursive: true })
+  symlinkSync(src, copyDir(profile), process.platform === 'win32' ? 'junction' : 'dir')
 
   const r = inspectProfile(profile)
   assert.equal(r.verdict, 'linked')
   assert.match(r.why, /软链/)
+})
+
+test('link: 源目录不在或 node_modules 里的软链断了 → broken-link', (t) => {
+  const root = tmp(t)
+  const profile = join(root, 'profiles', 'desktop')
+  writePkg(profile, { name: 'p', dependencies: { [PKG]: `link:${join(root, 'missing')}` } })
+  const gone = inspectProfile(profile)
+  assert.equal(gone.verdict, 'broken-link')
+  assert.match(gone.why, /源目录不存在|package\.json/)
+
+  const src = join(root, 'src')
+  writePkg(src, { name: PKG, version: '1.2.3' })
+  writePkg(profile, { name: 'p', dependencies: { [PKG]: `link:${src}` } })
+  const noCopy = inspectProfile(profile)
+  assert.equal(noCopy.verdict, 'broken-link')
+  assert.match(noCopy.why, /node_modules/)
+})
+
+test('CLI 把 broken-link 算成问题并退 1', (t) => {
+  const home = tmp(t, 'fish-home-')
+  const profile = join(home, 'profiles', 'desktop')
+  writePkg(profile, { name: 'p', dependencies: { [PKG]: `link:${join(home, 'missing')}` } })
+  assert.equal(main(['--home', home]), 1)
 })
 
 test('profile 里没这个包 / 没有 package.json → 不炸', (t) => {

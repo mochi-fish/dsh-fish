@@ -231,7 +231,10 @@ test('pressure refuses async read failures, releases the lease and writes no suc
   await observer.view()
   await observer.waitForIdle()
   assert.equal((await observer.view()).usage.analyzedCount, 0)
-  assert.deepEqual(await observer.trend('current'), { id: 'current', status: 'unavailable', points: [] })
+  // 审计 G07-04：失败要带 reason/error 摘要，不能再只剩一个无因的 unavailable。
+  assert.deepEqual(await observer.trend('current'), {
+    id: 'current', status: 'unavailable', reason: 'error', error: 'fixture read failure', points: [],
+  })
   await assert.rejects(readFile(join(root, 'session-pressure-cache', 'current.json')), { code: 'ENOENT' })
   assert.ok(releases >= 2)
 })
@@ -401,9 +404,12 @@ test('observer stores one numeric sample per session event and leaves the home f
   assert.equal(view.usage.history.find(row => row.id === 'older').title, 'Title older')
   assert.equal(view.usage.history.find(row => row.id === 'archived-only').title, null)
   assert.equal(await observer.select('unrelated', true), false)
-  assert.equal(await observer.select('older', true), true)
+  // 2026-12-18（审计 G07-02）：older 在同一工作区里但不是她这间房（fish:false），不许被选进历史对照。
+  assert.equal((await observer.view(false, 'older')).availability, 'not-fish')
+  assert.equal(await observer.select('older', true), false)
+  assert.equal(await observer.select('previous', true), true)
   await observer.waitForIdle()
-  assert.equal((await observer.view()).usage.history.find(row => row.id === 'older').selected, true)
+  assert.equal((await observer.view()).usage.history.find(row => row.id === 'older').selected, false)
 
 
   assert.equal(view.current.score, 24)

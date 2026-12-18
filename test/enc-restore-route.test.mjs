@@ -56,7 +56,7 @@ function harness(root) {
     const req = Object.assign(Readable.from([Buffer.from(bytes)]), {
       method: 'POST',
       url: '/dsh-fish/backup/restore/enc' + query,
-      headers,
+      headers: { 'content-type': 'application/json', 'x-fish-webui': '1', ...headers },
     })
     let status = 0
     let text = ''

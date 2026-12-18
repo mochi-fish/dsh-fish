@@ -135,7 +135,8 @@ test('空输入不抛，只回 why', (t) => {
 test('路由：/avatar 同时管出图、元信息、上传与移除', () => {
   assert.ok(OBSERVE.includes("import { avatarFile, avatarInfo, saveAvatar, removeAvatar } from './avatar.js'"), 'observe 要 import avatar')
   assert.ok(OBSERVE.includes("['/avatar', async (req, res) => {"), '要有 /avatar 路由')
-  assert.ok(OBSERVE.includes("url.startsWith(PREFIX + '/avatar/info')"), '要有 /avatar/info 分支')
+  // 旧断言锁的是 startsWith 前缀匹配（审计 G21-08）：/avatar/infoXYZ 也会命中。现改为精确比较 pathname。
+  assert.ok(OBSERVE.includes("pathname === PREFIX + '/avatar/info'"), '要有精确的 /avatar/info 分支')
   assert.ok(OBSERVE.includes("req.method === 'POST'"), '要处理 POST')
   assert.ok(OBSERVE.includes("body && body.remove ? removeAvatar(root) : saveAvatar(root, body)"), 'remove 与保存分派')
 })

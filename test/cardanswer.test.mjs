@@ -467,7 +467,7 @@ test('规矩申请：挂了几天还答不答得上，跟 rules.holdDays 走', a
   await withRoot(async (root) => {
     const DAY = 86400000
     const ctxArg = { day: 1, stage: 1, source: 'system', now: Date.now() - 4 * DAY }
-    const offer = await appendEvent({ type: 'grant_offer', text: '想试试', grant: { rule: 'some-rule' } }, ctxArg, root)
+    const offer = await appendEvent({ type: 'grant_offer', text: '想试试', grant: { rule: 'learn-affection' } }, ctxArg, root)
     assert.ok(Date.now() - Date.parse(offer.ts) > 3.9 * DAY, '申请得是 4 天前的')
     // 默认 3 天：已经搁置，答不上。
     assert.equal((await answerCard(root, { id: `grant:${offer.id}`, selected: ['可以'] })).ok, false)
@@ -482,7 +482,7 @@ test('规矩申请：挂了几天还答不答得上，跟 rules.holdDays 走', a
 test('规矩申请：只认还在等的那一张', async () => {
   await withRoot(async (root) => {
     const ctxArg = { day: 1, stage: 1, source: 'system' }
-    const offer = await appendEvent({ type: 'grant_offer', text: '想试试', grant: { rule: 'some-rule' } }, ctxArg, root)
+    const offer = await appendEvent({ type: 'grant_offer', text: '想试试', grant: { rule: 'learn-affection' } }, ctxArg, root)
     assert.equal((await answerCard(root, { id: 'grant:ev_other', selected: ['可以'] })).ok, false)
     assert.equal((await answerCard(root, { id: `grant:${offer.id}`, selected: [] })).ok, false)
     assert.deepEqual(await answerCard(root, { id: `grant:${offer.id}`, selected: ['这次不行'] }), { ok: true })
@@ -513,14 +513,14 @@ test('bring_back：卡被接走就当场回话，不等 5 分钟，账上挂着'
 
 test('规矩申请：两边同时答只有第一个算，读不到账时说真话', async () => {
   await withRoot(async (root) => {
-    const offer = await appendEvent({ type: 'grant_offer', text: '想试试', grant: { rule: 'some-rule' } }, { day: 1, stage: 1, source: 'system' }, root)
+    const offer = await appendEvent({ type: 'grant_offer', text: '想试试', grant: { rule: 'learn-affection' } }, { day: 1, stage: 1, source: 'system' }, root)
     const id = `grant:${offer.id}`
     const rs = await Promise.all([answerCard(root, { id, selected: ['可以'] }), answerCard(root, { id, selected: ['这次不行'] })])
     assert.equal(rs.filter((r) => r.ok).length, 1)
     assert.equal((await readEvents(root)).events.filter((e) => e.type === 'grant').length, 1)
   })
   await withRoot(async (root) => {
-    const offer = await appendEvent({ type: 'grant_offer', text: '想试试', grant: { rule: 'some-rule' } }, { day: 1, stage: 1, source: 'system' }, root)
+    const offer = await appendEvent({ type: 'grant_offer', text: '想试试', grant: { rule: 'learn-affection' } }, { day: 1, stage: 1, source: 'system' }, root)
     const file = join(root, 'events.jsonl')
     const saved = readFileSync(file)
     rmSync(file)

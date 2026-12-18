@@ -93,7 +93,7 @@ async function call(root, path, method = 'GET') {
   let status = 0
   let body = ''
   const res = { writeHead: (s) => { status = s }, setHeader: () => {}, end: (s) => { body = String(s ?? '') } }
-  await route.handler({ method, url: route.path, headers: {} }, res)
+  await route.handler({ method, url: route.path, headers: { 'content-type': 'application/json', 'x-fish-webui': '1' } }, res)
   return { status, json: body ? JSON.parse(body) : null }
 }
 

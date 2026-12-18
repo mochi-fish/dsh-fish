@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { mkdtemp, rm, writeFile, unlink } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import crypto from 'node:crypto'
@@ -68,14 +68,17 @@ test('fish discovers a capability provider, delegates one confirmed connection a
     rememberHerSession('fish-desk', paths(root).herDir)
     const projections = []
     let descriptor, during, connected = false
+    let bindError = null
+    const logs = []
+    let recallCalls = 0
     let snapshot
     const hash = value => crypto.createHash('sha256').update(JSON.stringify(value)).digest('hex')
     const manifest = { protocol: 'dsh.memory-integration', version: 1, provider: 'example.memory',
       capabilities: MEMORY_CAPABILITIES }
     const service = { manifest, registerConsumer(value) {
       descriptor = value
-      return { manifest, status: () => ({ connected }), bindSession: async () => {}, releaseSession() {},
-        read: async () => ({}), write: async () => ({}), update: async () => ({}), ingest: async () => ({}), consolidate: async () => ({}),
+      return { manifest, status: () => ({ connected }), bindSession: async () => { if (bindError) throw bindError }, releaseSession() {},
+        read: async (args) => args?.id === 'mem-missing' ? null : ({}), write: async () => ({}), update: async () => ({}), ingest: async () => ({}), consolidate: async () => ({}),
         transfer: { exportSnapshot: () => snapshot, backup: async () => 'provider-backup', freeze: async () => { connected = false },
           stage: async value => { snapshot = value; return { hash: hash(value), count: value.entries.length } },
           activate: async () => {
@@ -85,11 +88,11 @@ test('fish discovers a capability provider, delegates one confirmed connection a
           }, removeSource: async () => { snapshot = null } },
         async setConnection({ enabled, confirmed }) { if (enabled && !confirmed) throw new Error('confirmation required'); await descriptor.setEnabled(enabled); connected = enabled },
         async project(row) { projections.push(row); return { id: 'mem-example', status: 'active' } },
-        async recall() { return { files: [{ name: 'mem-example', entry: { title: 'Brass telescope', content: 'Stored in the cabinet.' } }] } },
+        async recall() { recallCalls += 1; return { files: [{ name: 'mem-example', entry: { title: 'Brass telescope', content: 'Stored in the cabinet.' } }] } },
         dispose() { connected = false } }
     } }
     const ctx = { get: name => name === 'memoryIntegration' ? service : null, on: () => () => {} }
-    dispose = await start(ctx, { root })
+    dispose = await start(ctx, { root, log: line => logs.push(String(line)) })
     assert.equal(memoryProviderStatus(root).detected, true)
     assert.equal(memoryProviderStatus(root).connected, false)
     assert.equal(descriptor.ownerId, seed.id)
@@ -101,11 +104,47 @@ test('fish discovers a capability provider, delegates one confirmed connection a
     const recalled = await recallMemory(root, { query: 'telescope' }, { agent: { session: { header: { id: 'fish-desk' } } } })
     assert.equal(recalled.found, true)
     assert.match(recalled.text, /mem-example/)
+    assert.equal(recallCalls, 1)
+    // 2026-12-18（审计 G16-02）：点名的 id 读不到时不能拿空 query 去 recall 凑一条。
+    const missed = await recallMemory(root, { id: 'mem-missing' }, { agent: { session: { header: { id: 'fish-desk' } } } })
+    assert.equal(missed, null)
+    assert.equal(recallCalls, 1, '带 id 时不该调用 recall')
     assert.deepEqual(projections.map(row => row.eventId), [during.id, event.id])
     assert.deepEqual(projections.at(-1), { sessionId: 'fish-desk', context: { channelId: 'owner:desk' }, eventId: event.id,
       refs: [], kind: 'utterance', occurredAt: event.ts, text: event.text, title: `utterance ${event.text}`,
       source: 'inferred', speakerId: null })
     assert.equal((await readEvents(root)).events.find(row => row.id === event.id).id, event.id)
+    // 2026-12-18（审计 G16-03）：游标被删后从迁移快照恢复，不能把新事件静默跳过。
+    await unlink(join(root, 'memory-sync.json'))
+    const afterLoss = await appendEvent({ type: 'utterance', text: 'After the cursor vanished.', sessionId: 'fish-desk' }, { source: 'system' }, root)
+    await recallMemory(root, { query: 'telescope' }, { agent: { session: { header: { id: 'fish-desk' } } } })
+    assert.equal(projections.some(row => row.eventId === afterLoss.id), true, '游标丢失后新事件仍应重放')
+    assert.equal(memoryProviderStatus(root).syncDegraded, null)
+    // 游标损坏或属于另一个身份，同样按备份恢复而不是把它当空水位。
+    await writeFile(join(root, 'memory-sync.json'), '{not-json')
+    const afterCorrupt = await appendEvent({ type: 'utterance', text: 'After the cursor broke.', sessionId: 'fish-desk' }, { source: 'system' }, root)
+    await recallMemory(root, { query: 'telescope' }, { agent: { session: { header: { id: 'fish-desk' } } } })
+    assert.equal(projections.some(row => row.eventId === afterCorrupt.id), true, '游标损坏后新事件仍应重放')
+    await writeFile(join(root, 'memory-sync.json'), JSON.stringify({ ownerId: 'another-owner', after: null }))
+    const afterForeign = await appendEvent({ type: 'utterance', text: 'After the cursor changed owner.', sessionId: 'fish-desk' }, { source: 'system' }, root)
+    await recallMemory(root, { query: 'telescope' }, { agent: { session: { header: { id: 'fish-desk' } } } })
+    assert.equal(projections.some(row => row.eventId === afterForeign.id), true, '游标换主后新事件仍应重放')
+    // 连迁移快照也没有时不能再猜水位：停投、暴露 degraded，后续新事件不丢。
+    await unlink(join(root, 'memory-sync.json'))
+    await unlink(join(root, 'memory-transfer.json'))
+    await unlink(join(root, 'daily-memory.json'))
+    const lost = await appendEvent({ type: 'utterance', text: 'Nothing to recover from.', sessionId: 'fish-desk' }, { source: 'system' }, root)
+    const projectedBefore = projections.length
+    await recallMemory(root, { query: 'telescope' }, { agent: { session: { header: { id: 'fish-desk' } } } })
+    assert.match(String(memoryProviderStatus(root).syncDegraded), /同步游标缺失/)
+    assert.equal(projections.length, projectedBefore)
+    assert.equal(projections.some(row => row.eventId === lost.id), false)
+    assert.ok(logs.some(line => /同步游标缺失/.test(line)))
+    // 2026-12-18（审计 G16-04）：beforeMemoryStep 内部出错只记日志，不 reject 给宿主。
+    bindError = new Error('fake bind failure')
+    await descriptor.beforeMemoryStep({ agent: { session: { header: { id: 'fish-desk' } } }, decision: { messages: [] } })
+    assert.ok(logs.some(line => /fake bind failure/.test(line)))
+    bindError = null
     await setMemoryProvider(root, { backend: 'native', confirmed: true })
     assert.equal((await loadConfig(root)).config.memory.backend, 'native')
     assert.equal(memoryProviderStatus(root).connected, false)
