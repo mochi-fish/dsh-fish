@@ -17,7 +17,7 @@
 - 改界面 / 另做一套：指南第 10 节「UI 改动的三条路」；现有观测台说明见 [webui](webui.md)
 - 兼容与排障：[宿主适配与接线](宿主适配与接线.md)、[troubleshooting](troubleshooting.md)
 
-提交前读 [CONTRIBUTING](../CONTRIBUTING.md) 与 [AGENTS](../AGENTS.md)。
+提交前读 [CONTRIBUTING](https://github.com/mochi-fish/dsh-fish/blob/main/CONTRIBUTING.md) 与 [AGENTS](../AGENTS.md)。
 
 下面这些是设计与契约说明，改代码前按主题查阅：
 
@@ -35,4 +35,4 @@
 - [webui](webui.md)：观测台（本地 beta，默认关）的访问、数据边界与接口。
 - 压力面板设计与回测：`session-pressure-design-v1.1.md`、`session-pressure-ui-v0.3.md`、`composite-pressure-v0.1.md`、`composite-pressure-v0.2.md`、`pressure-backtest-v0.1.md`、`session-capacity-advice-v0.1.md`、`tool-retention-diagnostics-v2.md`。
 
-链接规则：仓库门面的 `README.md` 与 `CHANGELOG.md` 里指到 `docs/` 的链接写 GitHub 绝对地址（npm 页面上相对链接打不开）；`docs/` 内部互链、以及这里指向仓库根文件的链接写相对地址（仓库里和 npm 包里都能点开）。
+链接规则：仓库门面的 `README.md` 与 `CHANGELOG.md` 里指到 `docs/` 的链接写 GitHub 绝对地址（npm 页面上相对链接打不开）；`docs/` 内部互链、以及这里指向随包发布的根文件（README / AGENTS / CHANGELOG 等）的链接写相对地址（仓库里和 npm 包里都能点开）。不随包发布的根文件（如 `CONTRIBUTING.md`、`SECURITY.md`）写 GitHub 绝对地址，免得 npm 包里出现死链。

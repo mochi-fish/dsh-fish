@@ -108,7 +108,7 @@ node tools/check-install.mjs
 
 All state lives under `~/.dsh-fish/` (`events.jsonl` append-only source of truth, rebuildable `state.json`, `diary/`, `works/`), movable via **Settings → Data** or `DSH_FISH_HOME`.
 
-- **Dual-Leg Local Auto-Backup**: Rolling `latest` snapshot on boot/shutdown + dated history snapshots, stripping cover caches and scrubbing credentials by default (`backup.withSecrets: false`).
+- **Dual-Leg Local Auto-Backup**: Rolling `latest` snapshot on boot (with a 30-minute catch-up while running) + dated history snapshots rotated daily, stripping cover caches and scrubbing credentials by default (`backup.withSecrets: false`).
 - **Serverless End-to-End Encrypted Cloud Backup (AES-256-GCM + `scrypt`)**: Supports synced cloud folders, private Git repos / GitHub Release assets, WebDAV, SMTP email, custom HTTP, or CLI tools (`rclone`), keeping `cloud-key.txt` strictly outside every backup archive.
 
 ---

@@ -390,7 +390,7 @@
 
 ```text
 lib/        插件本体，249 个模块。入口是 index.js，她看到的那段提示词在 persona.js，
-            她唯一的写入口是 capture.js，四条禁令在 rules.js，默认值只在 settings.js，
+            她唯一的写入口是 capture.js，判断规则的四层在 rules.js，默认值只在 settings.js，
             契约类型在 types.d.ts；浏览器那半边在 client.js（分片源码在 lib/client/）
 test/       331 个测试文件，node --test 直接跑，全量 4689 条
 media/      README 与设置页用到的图
@@ -431,7 +431,7 @@ node --test
 
 ### 参与贡献与安全反馈
 
-- **提交代码前**：请先阅读 **[CONTRIBUTING.md](https://github.com/mochi-fish/dsh-fish/blob/main/CONTRIBUTING.md)** 与 **[AGENTS.md](AGENTS.md)**（零依赖、无捏人设入口、四条硬禁与文案守门词均由测试强制守卫）。
+- **提交代码前**：请先阅读 **[CONTRIBUTING.md](https://github.com/mochi-fish/dsh-fish/blob/main/CONTRIBUTING.md)** 与 **[AGENTS.md](AGENTS.md)**（零依赖、无捏人设入口、AGENTS.md 的硬约束与文案守门词均由测试强制守卫）。
 - **报 Bug**：请附上插件版本、DSH 版本与 `node tools/check-install.mjs` 输出，使用 **[Bug 模板](https://github.com/mochi-fish/dsh-fish/issues/new?template=bug_report.yml)**。
 - **安全漏洞**：切勿发公开 Issue，请按 **[SECURITY.md](https://github.com/mochi-fish/dsh-fish/blob/main/SECURITY.md)** 走私有安全报告渠道。
 
@@ -458,7 +458,7 @@ node --test
 
 ## ⚖️ 许可
 
-**[MIT License](LICENSE)**（标准 MIT 全文）；第三方来源、思想引用与美术素材授权见 **[THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md)**。`lib/` 全部为本项目独立新写，零运行时依赖，无上游代码派生；仓库内图片仅含 `media/banner.jpg`、`media/fish.jpg`（基于作者提供的大肥鱼原图生成，随仓 MIT 授权）、设置页自截示意图及 `media/` 下三张自绘 SVG。
+**[MIT License](LICENSE)**（标准 MIT 全文）；第三方来源、思想引用与美术素材授权见 **[THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md)**。`lib/` 全部为本项目独立新写，零运行时依赖，无上游代码派生；仓库内图片仅含 `media/banner.jpg`、`media/fish.jpg`（基于作者提供的大肥鱼原图生成，随仓 MIT 授权）、设置页反馈二维码 `media/feedback-qr.jpg`、设置页自截示意图及 `media/` 下三张自绘 SVG。
 
 ## ⭐ Star History
 

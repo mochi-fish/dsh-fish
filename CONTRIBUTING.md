@@ -8,13 +8,15 @@
 
 ## 环境
 
-不需要装任何东西。Node 20 以上，零依赖，没有 install 步骤。
+不需要装任何东西。Node 20.11 以上（测试用到的 `mock.timers` 从 20.11 起才齐全），零依赖，没有 install 步骤。
 
 ```bash
 node --test        # 在仓库根目录，约 45 秒，当前基线 4689 条
 ```
 
 别写成 `node --test "test/*.test.mjs"`（Node 20 不展开 glob），也别写成 `node --test test/`（Node 26 + Windows 下 `MODULE_NOT_FOUND`）。沙箱里用 `node --test --test-isolation=none`，但有两条跨文件假红，逐文件跑才是准的。
+
+Node 20 上 `test/archive-import.test.mjs` 里依赖 zstd 的 22 条用例会按运行时跳过（zstd 要 Node 22.15+）；CI 的 Node 20 任务同样跳过这 22 条，其余用例照常跑。
 
 **任何一条红都不许提交**，包括看起来"不是我弄的"那条。
 
@@ -28,7 +30,7 @@ node --test        # 在仓库根目录，约 45 秒，当前基线 4689 条
 
 想给自家那条鱼加一件只属于你的工具（镜子、专属查询、私人接口），不要往这里加 `plugin/`、`user-plugins/`、`extras/` 目录，也不要往 `lib/` 里塞——`lib/` 跟着 npm 包走，升级时整包替换。
 
-正确做法：在仓库外面做一个普通 DSH 插件，用 `dsh plugin --profile <profile> add "link:<那个目录>"` 装上，再把工具名写进 `config.tools.allow`。完整的说明在 README 的「想给她加一件只属于你的工具」一节。
+正确做法：在仓库外面做一个普通 DSH 插件，用 `dsh plugin --profile <profile> add "link:<那个目录>"` 装上，再把工具名写进 `config.tools.allow`。完整的说明在 README 的「给大肥鱼加工具或写独立兼容插件」一节。
 
 想发 PR 推荐给别人，就改那一段加一条链接，代码留在对方仓库。
 

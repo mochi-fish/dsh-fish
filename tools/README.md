@@ -34,7 +34,7 @@ node tools/recall-bench.mjs --live --root "C:\Users\你\.dsh-fish"
 | `recall-live-cases.json` | 当前真实事件里挑的 13 道题 | 会 |
 | `recall-cases-user.json` | 我们自己的卷子：16 条事件、21 道题，按本机真实账本的形态造（长文小节、只剩时间串的行、同名不同人、判断与原话分开、改口、创作名、标识符） | 不会 |
 
-`recall-cases-100.json` 通过 `extends` 引用原卷，原卷题目、事件、判据一个字都没动；新增 68 题按场景簇切成开发集 70 题 / 保留集 30 题，同一场景簇不跨集合。题由作者自己写，**不是第三方盲测**。
+`recall-cases-100.json` 通过 `extends` 引用原卷，原卷题目、事件、判据一个字都没动；新增 68 题按场景簇切成开发集 38 题 / 保留集 30 题，原卷 32 题沿用开发集，合计开发集 70 题 / 保留集 30 题，同一场景簇不跨集合。题由作者自己写，**不是第三方盲测**。
 
 **这四套都不在 `node --test` 里，CI 也不跑。** 全部手动执行：`node tools/recall-bench.mjs` 跑默认的 32 题，`--cases tools/recall-cases-100.json` 跑诊断卷，`--cases tools/recall-cases-user.json` 跑我们自己的卷子，`--live` 对当前真实账本跑 13 题。唯一被测试盯住的是 100 题卷的**题数**（`test/recall-evidence.test.mjs`：100 题 / 开发 70 / 保留 30 / 原卷 32，场景簇不跨 split），不跑检索、不看分数。
 
@@ -86,7 +86,7 @@ node tools/recall-compare.mjs --baseline ../fish-official-9fcee9a --perf
 node tools/recall-compare.mjs --baseline ../fish-official-9fcee9a --json
 ```
 
-`--baseline` 必须逐字节等于 `recall-cases-100.freeze.json` 里钉死的官方 `lib/recall.js`，防止拿改过的自己当基线。候选侧没有 `lib/recall-query.js` 也能跑（本仓库没有这个模块，按「缺失」处理）。`--seal` 是可选的「我先承诺不改候选」动作，没封存也照跑，输出里会说明。
+`--baseline` 必须逐字节等于 `recall-cases-100.freeze.json` 里钉死的官方 `lib/recall.js`，防止拿改过的自己当基线。候选侧没有 `lib/recall-query.js` 也能跑（缺失按「无」处理，方便跑老版本检出）。`--seal` 是可选的「我先承诺不改候选」动作，没封存也照跑，输出里会说明。
 
 指标：
 

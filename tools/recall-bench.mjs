@@ -44,13 +44,17 @@ const DEFAULTS = {
   live: join(HERE, 'recall-live-cases.json'),
 }
 
-const FAMILY_LABEL = {
+export const FAMILY_LABEL = {
   positive: '正题',
   negative: '负题',
   time: '时间',
   attribution: '归属',
   revise: '改口',
   noise: '噪声',
+  literal: '标识符',
+  multi_fact: '多事实',
+  topic: '主题',
+  paraphrase: '转述',
 }
 
 function argOf(argv, name, fallback = '') {

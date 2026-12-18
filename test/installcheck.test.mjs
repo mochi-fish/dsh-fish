@@ -87,6 +87,13 @@ test('readDepEntry：命中哪条依赖，就按哪条的键去拼副本路径',
   assert.deepEqual(readDepEntry('{"dependencies":{}}'), { name: '', dep: '' })
 })
 
+test('readDepEntry：带 BOM 的 package.json 也能认出依赖（Windows 编辑器常见）', () => {
+  assert.deepEqual(readDepEntry(`\uFEFF{"dependencies":{${JSON.stringify(PKG)}:"file:D:/x"}}`), {
+    name: PKG,
+    dep: 'file:D:/x',
+  })
+})
+
 test('副本与源目录版本一致、文件数相当 → ok（副本在 @ssamurias 下）', (t) => {
   const root = tmp(t)
   const src = join(root, 'src')

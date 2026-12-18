@@ -11,9 +11,9 @@ import os from 'node:os'
 import { join } from 'node:path'
 import * as zlibMod from 'node:zlib'
 
-// zstd 只有 Node 22+ 才有；CI 的 Node 20 跑不了这几条，按运行时跳过而不是让整份文件语法失败。
+// zstd 只有 Node 22.15+ 才有；CI 的 Node 20 跑不了这几条，按运行时跳过而不是让整份文件语法失败。
 const zstdCompressSync = typeof zlibMod.zstdCompressSync === 'function' ? zlibMod.zstdCompressSync : null
-const ZSTD_SKIP = zstdCompressSync ? false : '这个 Node 运行时没有 zstd（Node 22+ 才有）'
+const ZSTD_SKIP = zstdCompressSync ? false : '这个 Node 运行时没有 zstd（Node 22.15+ 才有）'
 import {
   PROVIDER_NATIVE,
   PROVIDER_TRILLION,

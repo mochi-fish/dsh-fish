@@ -80,7 +80,7 @@
 - `node --test`：**3399 条全绿**（234 个测试文件）。
 - `doc-check --actual 3399`：文档里的基线数字都对得上。
 - `pack-check`：253 个文件、3.3 MB（打包前 7.1 MB）。
-- 星图性能数据来自 `04-小工具/_prof-canvas.mjs`（按方法 + 线宽 + 颜色归并，并数每帧 `clearRect`）与 `_perf-canvas.mjs` / `_perf-variants.mjs` 的 A/B 对照。
+- 星图性能数据来自仓库外的性能探针脚本（按方法 + 线宽 + 颜色归并，并数每帧 `clearRect`）与几组不同画法的 A/B 对照。
 
 ## 升级
 

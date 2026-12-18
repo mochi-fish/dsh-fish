@@ -29,7 +29,8 @@
     "!scripts/sync-pressure-formulas.mjs",
     "!scripts/check-host.mjs",
     "!scripts/check-host-runtime.mjs",
-    "tools"
+    "tools",
+    "!tools/recall-live-cases.json"
   ],
   "scripts": {
     "test": "node --test",
@@ -85,7 +86,7 @@
     "url": "https://github.com/mochi-fish/dsh-fish/issues"
   },
   "engines": {
-    "node": ">=20",
+    "node": ">=20.11",
     "dsh": ">=0.2.0-rc.1 <0.4.0"
   },
   "dependencies": {},

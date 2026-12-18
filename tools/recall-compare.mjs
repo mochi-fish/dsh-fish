@@ -29,7 +29,7 @@ const freezeFile = suiteFile.replace(/\.json$/, '.freeze.json')
 const suite = loadSuite(suiteFile)
 if (argv.includes('--freeze')) {
   writeFileSync(freezeFile, JSON.stringify({
-    version: 1, frozenOn: '2026-12-03', hashes: suite.hashes,
+    version: 1, frozenOn: new Date().toISOString().slice(0, 10), hashes: suite.hashes,
     originalCases: 32, expandedCases: 68, development: 70, holdout: 30,
     officialCommit: suite.provenance.officialCommit,
     protocol: 'Freeze before implementation. No tuning on holdout results. Author-created diagnostic suite, not independent validation.',
@@ -61,7 +61,7 @@ const candidateHashes = {
 const candidateFreezeFile = join(ROOT, 'tools/recall-candidate.freeze.json')
 if (argv.includes('--seal')) {
   writeFileSync(candidateFreezeFile, JSON.stringify({
-    sealedOn: '2026-12-03', beforeHoldout: true,
+  sealedOn: new Date().toISOString().slice(0, 10), beforeHoldout: true,
     sources: candidateHashes, dataset: suite.hashes,
     note: 'Sealed after development and regression checks, before inspecting holdout retrieval results. Same author wrote the synthetic holdout; not an external blind test.',
   }, null, 2) + '\n')
@@ -132,7 +132,7 @@ if (argv.includes('--perf')) {
   }
 }
 const payload = {
-  protocol: 'C1-100-v1', runDate: '2026-12-03', node: process.version, platform: process.platform,
+  protocol: 'C1-100-v1', runDate: new Date().toISOString().slice(0, 10), node: process.version, platform: process.platform,
   clock: new Date(suite.now).toISOString(), timezone: process.env.TZ, split,
   cutoffMode: suite.asOf === undefined ? 'existing API (no asOf)' : 'new optional asOf=now',
   hashes: { ...suite.hashes, baselineSource: sha256(officialBytes), candidateSource: sha256(readFileSync(candidateFile)),

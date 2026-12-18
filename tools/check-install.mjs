@@ -88,7 +88,9 @@ export function parseLinkDep(spec, profileDir) {
 export function readDepEntry(text) {
   let pkg
   try {
-    pkg = JSON.parse(text)
+    // profile 的 package.json 可能带 BOM（Windows 编辑器常见）；不剥掉会被当成坏 JSON，
+    // 把装着 fish 的 profile 误判成「没装」。与 findPackageJsonVersion 保持一致。
+    pkg = JSON.parse(String(text).replace(/^\uFEFF/, ''))
   } catch {
     return null
   }
