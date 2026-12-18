@@ -40,9 +40,10 @@ test('重合块在中间：不挖洞，原样保留', () => {
   assert.equal(stripEchoedStep(text, [PREV]), text)
 })
 
-test('重合块在中间但几乎整段都是抄：整段不记', () => {
+test('重合块在中间但几乎整段都是抄：只裁头尾重合，不吞前面的新话（审计 G06-14）', () => {
   const text = '嗯。' + PREV
-  assert.equal(stripEchoedStep(text, [PREV]), '')
+  // 旧断言锁的是 G06-14 的 bug：命中不在开头却按覆盖率整段删掉，'嗯。' 这段新话也被吞了。
+  assert.equal(stripEchoedStep(text, [PREV]), text)
 })
 
 test('previous 为空（第一轮 / 没有上一句）：原样返回', () => {

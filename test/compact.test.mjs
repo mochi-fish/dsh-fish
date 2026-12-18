@@ -375,7 +375,9 @@ test('followWake 把她说的话一并带出来，调用方才判得出是不是
 test('上游断流的那行红字：既不是她开口，也不是「没什么要说的」', () => {
   const line = '❌ [ACP] stream error: the turn degenerated again after the continuation nudge'
   assert.equal(looksLikeStreamFailure(line), true)
-  assert.equal(looksLikeStreamFailure('  ❌ 上游失败'), true)
+  // 审计 G07-10：裸 ❌ 开头不是断流证据（旧断言锁的是这条过宽判据）。
+  assert.equal(looksLikeStreamFailure('  ❌ 上游失败'), false)
+  assert.equal(looksLikeStreamFailure('❌ 这个说法不对，上一次实验失败的原因不在参数'), false)
   assert.equal(looksLikeStreamFailure('这条通知触发了本轮回复。'), false)
   assert.equal(looksLikeStreamFailure('我想弄清这句话为什么成立'), false)
   assert.equal(looksLikeStreamFailure(''), false)

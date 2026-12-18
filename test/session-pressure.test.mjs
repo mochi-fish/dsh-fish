@@ -231,7 +231,10 @@ test('pressure refuses async read failures, releases the lease and writes no suc
   await observer.view()
   await observer.waitForIdle()
   assert.equal((await observer.view()).usage.analyzedCount, 0)
-  assert.deepEqual(await observer.trend('current'), { id: 'current', status: 'unavailable', points: [] })
+  // 审计 G07-04：失败要带 reason/error 摘要，不能再只剩一个无因的 unavailable。
+  assert.deepEqual(await observer.trend('current'), {
+    id: 'current', status: 'unavailable', reason: 'error', error: 'fixture read failure', points: [],
+  })
   await assert.rejects(readFile(join(root, 'session-pressure-cache', 'current.json')), { code: 'ENOENT' })
   assert.ok(releases >= 2)
 })
