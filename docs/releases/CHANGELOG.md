@@ -1,6 +1,6 @@
 ## 1.4.0 — 2026-12-19
 
-这一版合并三项并行改动（名单管理入口 #264、日记说明统一 #265、锚与交接页 #267）、issue #266 的六项修复，以及 1.3.10 全量审计的 369 条修复；审计另 1 条（导入交接单可带任意工具名）按设计保留不修。测试基线 **4855 条（339 个测试文件）**；`node --test`、`doc-check`、`pack-check`、`build-client --check`、`build-map-html --check`、`tsc --noEmit` 全过。
+这一版合并三项并行改动（名单管理入口 #264、日记说明统一 #265、锚与交接页 #267）、issue #266 的六项修复，以及 1.3.10 全量审计的 369 条修复；审计另 1 条（导入交接单可带任意工具名）按设计保留不修。测试基线 **4858 条（339 个测试文件）**；`node --test`、`doc-check`、`pack-check`、`build-client --check`、`build-map-html --check`、`tsc --noEmit` 全过。
 
 - **名单是她自己的管理入口（#264，07e576e / 9882fc8）。** `herpeople.js` 的说明改为「翻你自己的名单……不是世上所有人的名册」，并支持用候选或名单里的 `p_` 编号查人；`herperson.js` 的说明与 list 回执改为「你自己记下的名单……这份名单只归你自己」；`people.others.enabled` 关掉时不再把「她亲手记下的人」藏掉——身份文档与「她认识的人」仍只展示{T}，但名单列表保留她亲手登记的人；客户端分片与 `webui/ui/settings-schema.js` 的设置提示同步改为「关掉后身份文档里只看得到你，已经记下的不删，她自己记下的名单照旧还在，重新打开都会回来」；`lib/client.js` 重新拼装。**#265（c94b085）** 统一 `her_diary` 与 `her_recall` 的日记说明。
 - **issue #266 六项修复（2bcf940）。** ① `derive.js` 对被推翻的旧句按 `(oldText, newText)` 去重，`persona.js` 渲染时再兜底去重；② `derive.js` 的 `freshVoice` 与身份段过滤 `scene === 'group'`、`【群聊提醒】` 开头以及被 `revise(refuted)` 指向的 voice；③ `use.js` 的 `resumeLines` 不再收 `her_diary`、`her_note` 等翻阅/只读类工具回执，只留真正产出的动作（且只保留成功、非撞墙），与 1.3.10 的核对口径一致；④ `derive.js` 导出 `chatName`，`persona.js` 在「现在」一行照实写她在聊天里叫过的名字，`name` / `namedByHer` / 信念仍不因此改写；⑤ 被推翻的 voice 不再进入身份段；⑥ `people.js` 的 revise 不再从 `refs` 指向 voice/heard 的 `who` 或 `topic` 继承归属，只有显式指到旧判断时才承接，避免「被推翻的提醒」挂到说话人名下；相关测试更新/新增。
@@ -8,11 +8,11 @@
 - **锚与交接页（#267，1a751e4 / eae8e82）。** 认下的锚带 `reviewAt` 时，到重看日（或已过）在醒来段提一次，`pending` 记 `areview:<id>:<reviewAt>`，同一锚同一重看日只提一次，不改判断、不搬进身份段，`her_soul` 关着不提；`growth_commit`、`her_note`、`her_appoint` 的说明与 wiki 同步改为「到某天做一件事写便条或约定」。交接页 V2 每条原话下挂同一轮最新 `exchange` 判断「你还写过：…」，排除 `uncommitted`、与原文重复及隔轮反查；整页超 2000 字先撤该行；新增测试与 wiki 说明。
 - **安全与凭据（审计 P0/P1）。** `observe-config.js` 的 `publicConfig()` 把 `bridge.token` 换为 `hasToken`、云备份目标凭据脱敏；`observe-http.js` 的 `writeDenied()` / `makeGuarded()` 统一 `/dsh-fish/*` 写边界（同源、JSON、`x-fish-webui`），WebUI 自带规则；`autobackup.js` 备份剔除桥 token；记忆星图转义防 XSS；`bridgeclaim.js` 的 claim/release 校验群房归属；`guard.js` 外部输入统一过守卫。
 - **档案、备份与恢复。** `archive.js` 写入/修复加进程锁并校验重复 id，`archive-import.js` 导入串行、失败返回明确；`archive-restore.js` 先列将覆盖/删除的文件；`home.js`、状态与重置走原子写；`autobackup.js` 恢复与重开不再带错云凭据、不把新建局当旧档；`works.js` 超过 200 件上限照实拒绝；`people.js` 的旧 id 复活、别名与名单查找补去重与重试；`events.jsonl` 仍只追加、不改行。
-- **并发、调度与恢复。** `comment.js` 的评论/回复发送串行并复核目标；`scheduler.js` 按 `chat.timezone` 判断本地日期与安静时段；quiet browse 不把未看题目算进看过的视频；收藏、预约、作品、日记的配额检查加锁；`her_people` 与身份/抄本的读取共享一致快照；session 换房与压力统计在并发下保持原子。
+- **并发、调度与恢复。** `comment.js` 的评论/回复发送串行并复核目标；`scheduler.js` 按 `chat.timezone` 判断本地日期与安静时段；quiet browse 不把未看题目算进看过的视频；收藏、预约、作品、日记的配额检查加锁；`her_people` 与身份/抄本的读取共享一致快照；session 换房与压力统计在并发下保持原子；`bridgeclaim.js` 的 Windows 写锁遇 EPERM/EACCES/EBUSY 继续等到超时，不再立即写失败丢记录。
 - **B 站与媒体线路。** 风控错误码统一解析与退避；跳转、封面与图片只访问允许域名并带超时；二维码登录错误回执更明确；`@` 与评论提醒去重；评论/楼层回复串行；`watch`/`sub` 的临时文件与失败清理补齐；Cookie 只发送给 B 站域名；`owner.account` 与 `owner.mid` 的领养人验证口径在评论、回复与 @ 中一致。
 - **人物、作品与抄本。** `her_person` / `her_people` 的名单口径与回执更新（见上）；`peopledoc.js`、`identity.js`、`memorymap.js` 在别名、重名、被推翻引语与旧 id 下不再错挂；作品台账的正确性、上限与恢复路径补齐；抄本与身份段继续以同一 model 渲染。
 - **客户端与设置页。** `lib/client/08-tab-memory-plugins.js` 与 `webui/ui/settings-schema.js` 的设置文案对齐；设置页保存回填、标签切换防丢输入、系统主题跟随、演示模式与文件服务路径拒绝等审计修复；`lib/client.js` 由 `node scripts/build-client.mjs` 重新生成并通过 `--check`。
-- **说明页与文档。** wiki 扩到 100 条 / 9 章，新增「外来的字先过一道闸门」一条，同步名单管理入口、锚的重看提醒、交接页同轮判断、issue #266 的新口径与 #265 日记说明；`README.md`/`README_en.md` 版本与 1.4.0 功能条目、`docs/releases/README.md` 索引、根 `CHANGELOG.md`、本文件与 `RELEASE-NOTES-1.4.0.md` 统一到 2026-12-19；四处测试基线改为 **4855 条 / 339 个测试文件**；版本号 `package.json` 与 `lib/index.js` 的 `VERSION` 均为 **1.4.0**。
+- **说明页与文档。** wiki 扩到 100 条 / 9 章，新增「外来的字先过一道闸门」一条，同步名单管理入口、锚的重看提醒、交接页同轮判断、issue #266 的新口径与 #265 日记说明；`README.md`/`README_en.md` 版本与 1.4.0 功能条目、`docs/releases/README.md` 索引、根 `CHANGELOG.md`、本文件与 `RELEASE-NOTES-1.4.0.md` 统一到 2026-12-19；四处测试基线改为 **4858 条 / 339 个测试文件**；版本号 `package.json` 与 `lib/index.js` 的 `VERSION` 均为 **1.4.0**。
 - **性能与维护优化。** 审计期间完成 O-01～O-05、O-07、O-08、O-10，共 8 项（共享存储与派生缓存失效、记忆图与审计缓存清理、人物检索缓存、日志 JSON 去重、wiki 反链缓存等）；O-06、O-09、O-12 部分完成，O-11 未做，O-13 仅记录当前包体基线，其余留在仓库外 `dsh-fish-待优化项.md`。
 
 ## 1.3.10 — 2026-12-16
