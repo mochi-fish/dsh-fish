@@ -13,7 +13,7 @@
 - **名单是她自己的管理入口。** `her_person` 与 `her_people` 的说明、回执和设置页统一口径：就算关掉「记下她跟群友说过的话」，她亲手登记的人仍留在名单里（关掉只影响身份段与「她认识的人」的展示及自动记录，不删名单）；`her_people` 也能用名单里给出的 `p_` 编号查人。[#264](https://github.com/mochi-fish/dsh-fish/pull/264)
 - **到了重看日的锚，醒来时提一次。** 认下的锚写了 `reviewAt`，到那天（或过了那天）会在醒来那段里看到一行提醒；同一条锚同一个重看日只提一次，提过记一笔，不改判断、不搬进身份段。连续记忆关着（`her_soul` 不在）时不提；要到某天做一件事仍写便条或约定，不写成 `reviewAt`。[#267](https://github.com/mochi-fish/dsh-fish/issues/267)
 - **交接页里，同一轮她写下的判断附在原话下面。** 一行「你还写过」只取同一轮最新写下的一句；说出口自动补记的那种就是原话本身，不重复挂；和原话一字不差的也不挂。隔几轮才指回原话的暂不反查；整页超 2000 字时先撤这一行，不挤掉原话。[#267](https://github.com/mochi-fish/dsh-fish/issues/267)
-- **客户端、设置页与说明页同步。** 设置页的名单口径与保存回填对齐；`her_diary` 与 `her_recall` 的日记说明统一；内置说明（wiki）补上名单管理入口、锚的重看提醒、交接页同轮判断与 issue #266 的口径（99 条 / 9 章）；文档基线与版本号统一到本版。[#265](https://github.com/mochi-fish/dsh-fish/pull/265)
+- **客户端、设置页与说明页同步。** 设置页的名单口径与保存回填对齐；`her_diary` 与 `her_recall` 的日记说明统一；内置说明（wiki）补上名单管理入口、锚的重看提醒、交接页同轮判断与 issue #266 的口径，并新增「外来的字先过一道闸门」一条、更新 19 条条目（100 条 / 9 章）；文档基线与版本号统一到本版。[#265](https://github.com/mochi-fish/dsh-fish/pull/265)
 
 [1.4.0 更新说明](https://github.com/mochi-fish/dsh-fish/blob/main/docs/releases/RELEASE-NOTES-1.4.0.md)
 

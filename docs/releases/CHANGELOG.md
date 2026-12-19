@@ -12,7 +12,7 @@
 - **B 站与媒体线路。** 风控错误码统一解析与退避；跳转、封面与图片只访问允许域名并带超时；二维码登录错误回执更明确；`@` 与评论提醒去重；评论/楼层回复串行；`watch`/`sub` 的临时文件与失败清理补齐；Cookie 只发送给 B 站域名；`owner.account` 与 `owner.mid` 的领养人验证口径在评论、回复与 @ 中一致。
 - **人物、作品与抄本。** `her_person` / `her_people` 的名单口径与回执更新（见上）；`peopledoc.js`、`identity.js`、`memorymap.js` 在别名、重名、被推翻引语与旧 id 下不再错挂；作品台账的正确性、上限与恢复路径补齐；抄本与身份段继续以同一 model 渲染。
 - **客户端与设置页。** `lib/client/08-tab-memory-plugins.js` 与 `webui/ui/settings-schema.js` 的设置文案对齐；设置页保存回填、标签切换防丢输入、系统主题跟随、演示模式与文件服务路径拒绝等审计修复；`lib/client.js` 由 `node scripts/build-client.mjs` 重新生成并通过 `--check`。
-- **说明页与文档。** wiki 仍为 99 条 / 9 章，同步名单管理入口、锚的重看提醒、交接页同轮判断、issue #266 的新口径与 #265 日记说明；`README.md`/`README_en.md` 版本与 1.4.0 功能条目、`docs/releases/README.md` 索引、根 `CHANGELOG.md`、本文件与 `RELEASE-NOTES-1.4.0.md` 统一到 2026-12-19；四处测试基线改为 **4855 条 / 339 个测试文件**；版本号 `package.json` 与 `lib/index.js` 的 `VERSION` 均为 **1.4.0**。
+- **说明页与文档。** wiki 扩到 100 条 / 9 章，新增「外来的字先过一道闸门」一条，同步名单管理入口、锚的重看提醒、交接页同轮判断、issue #266 的新口径与 #265 日记说明；`README.md`/`README_en.md` 版本与 1.4.0 功能条目、`docs/releases/README.md` 索引、根 `CHANGELOG.md`、本文件与 `RELEASE-NOTES-1.4.0.md` 统一到 2026-12-19；四处测试基线改为 **4855 条 / 339 个测试文件**；版本号 `package.json` 与 `lib/index.js` 的 `VERSION` 均为 **1.4.0**。
 - **性能与维护优化。** 审计期间完成 O-01～O-05、O-07、O-08、O-10，共 8 项（共享存储与派生缓存失效、记忆图与审计缓存清理、人物检索缓存、日志 JSON 去重、wiki 反链缓存等）；O-06、O-09、O-12 部分完成，O-11 未做，O-13 仅记录当前包体基线，其余留在仓库外 `dsh-fish-待优化项.md`。
 
 ## 1.3.10 — 2026-12-16
