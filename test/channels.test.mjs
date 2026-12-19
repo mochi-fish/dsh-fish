@@ -22,7 +22,7 @@ import { appendEvent, readEvents } from '../lib/store.js'
 import { validateEvent, normalizeScene, SCENES } from '../lib/schema.js'
 import {
   channelsPath, channelKey, channelTitle, resolveChannel, saveChannel, findChannel, dropChannel,
-  channelExpired, CHANNELS_MAX,
+  channelExpired, CHANNELS_MAX, parseChannelLedger,
 } from '../lib/channels.js'
 import { addExchange, recentExchanges, BUCKET_HOME, BUCKET_GROUP } from '../lib/talkmem.js'
 import { sayToHer, replyWaitMs, delayNote, groupNoteLine } from '../lib/say.js'
@@ -1086,4 +1086,29 @@ test('/say 书房：主人的话不记成外人原话（审计 G11b-01）', asyn
     resetForeignLines()
     await rm(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 })
   }
+})
+
+test('parseChannelLedger：没有 key 的行一律丢弃，三种形状共用同一套严格过滤（issue #271）', () => {
+  const raw = [
+    { key: ' qq:1 ', scene: ' GROUP ', sessionId: ' session-a ', channelId: ' room ' },
+    { channel: 'qq', sessionId: 'session-keyless' },
+    { key: '   ', sessionId: 'session-blank-key' },
+  ]
+  for (const ledger of [raw, { list: raw }, { channels: raw }]) {
+    const parsed = parseChannelLedger(ledger)
+    assert.equal(parsed.malformed, false)
+    assert.equal(parsed.rows.length, 1)
+    const [row] = parsed.rows
+    assert.equal(row.key, 'qq:1')
+    assert.equal(row.scene, 'group')
+    assert.equal(row.sessionId, 'session-a')
+    assert.equal(row.channelId, 'room')
+  }
+  assert.equal(parseChannelLedger(null), null)
+  assert.equal(parseChannelLedger({ list: {} }), null)
+  const malformed = parseChannelLedger({ list: [null, { key: 'qq:1', sessionId: 'session-a' }] })
+  assert.equal(malformed.malformed, true)
+  assert.equal(malformed.rows.length, 1)
+  assert.equal(malformed.rows[0].key, 'qq:1')
+  assert.equal(parseChannelLedger([{ key: 'qq:2', sessionId: 7 }]).rows[0].sessionId, null, '非字符串会话 id 留给调用方 fail-closed')
 })

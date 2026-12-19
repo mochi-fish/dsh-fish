@@ -566,8 +566,8 @@ test('原生客户端只在已登记的主人桌面进入记忆，来源与撤�
   const ids = ['native-desk', 'native-before', 'native-after', 'native-group', 'native-guest', 'native-unknown']
   await writeFile(join(root, 'home.json'), JSON.stringify({ sessionId: ids[0], rotatedFrom: ids[1], rotatedTo: ids[2] }))
   await writeFile(join(root, 'channels.json'), JSON.stringify({ list: [
-    { scene: 'group', channelId: 'room', sessionId: ids[3] },
-    { scene: 'private', channelId: 'guest', sessionId: ids[4] },
+    { key: 'qq:room', scene: 'group', channelId: 'room', sessionId: ids[3] },
+    { key: 'qq:guest', scene: 'private', channelId: 'guest', sessionId: ids[4] },
   ] }))
   const counters = {}
   const service = fakeService({ counters })
@@ -705,7 +705,7 @@ test('BOM 与三种频道台账均保持频道优先，坏台账与归档桌面�
     const { descriptor } = counters
     assert.equal(descriptor.acceptHuman(input, sessionId), true, 'BOM home is readable')
     for (const scene of ['group', 'private']) for (const wrapper of ['array', 'list', 'channels']) for (const bom of ['', '\ufeff']) {
-      const rows = [{ sessionId, scene, channelId: 'external-room' }]
+      const rows = [{ key: `qq:${scene}:external`, sessionId, scene, channelId: 'external-room' }]
       const ledger = wrapper === 'array' ? rows : { [wrapper]: rows }
       await writeFile(join(root, 'channels.json'), bom + JSON.stringify(ledger))
       assert.equal(descriptor.acceptHuman(input, sessionId), false, `${scene}/${wrapper}/${Boolean(bom)}`)

@@ -146,8 +146,10 @@ test('seedHerSessions 从 home.json 与 channels.json 读回她的会话', async
     sessionId: 'session-a', rotatedFrom: 'b', rotatedTo: 'c', pressureRoomIds: ['d'],
   }))
   await writeFile(join(dir, 'channels.json'), bom + JSON.stringify([
-    { channel: 'qq', sessionId: 'session-e' },
-    { channel: 'tg', sessionId: '' },
+    { key: 'qq:1', channel: 'qq', sessionId: 'session-e' },
+    { key: 'tg:1', channel: 'tg', sessionId: '' },
+    // 2026-12-20（issue #271）：没有 key 的行不是有效房间，不能把里面的会话认成她。
+    { channel: 'qq', sessionId: 'session-zzz' },
   ]))
   seedHerSessions(dir, { log: (line) => logs.push(line) })
   const her = join(dir, 'home')

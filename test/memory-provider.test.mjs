@@ -157,11 +157,17 @@ test('unknown private rooms never acquire the owner desk scope', async () => {
   const root = await mkdtemp(join(tmpdir(), 'fish-memory-context-'))
   try {
     await writeFile(join(root, 'home.json'), JSON.stringify({ sessionId: 'home-room', rotatedFrom: 'previous-room' }))
-    await writeFile(join(root, 'channels.json'), JSON.stringify({ list: [{ key: 'qq:group:7', scene: 'group', sessionId: 'group-room' }, { key: 'qq:guest:8', scene: 'private', sessionId: 'guest-room' }] }))
+    await writeFile(join(root, 'channels.json'), JSON.stringify({ list: [
+      { key: 'qq:group:7', scene: 'group', sessionId: 'group-room' },
+      { key: 'qq:guest:8', scene: 'private', sessionId: 'guest-room' },
+      // 2026-12-20（issue #271）：没有 key 的行必须被忽略，不能冒充群聊/私聊房。
+      { scene: 'group', channelId: 'spoofed', sessionId: 'keyless-room' },
+    ] }))
     assert.equal(memoryContextFor(root, 'home-room').channelId, memoryContextFor(root, 'previous-room').channelId)
     assert.notEqual(memoryContextFor(root, 'guest-room').channelId, memoryContextFor(root, 'home-room').channelId)
     assert.notEqual(memoryContextFor(root, 'unknown-room').channelId, memoryContextFor(root, 'home-room').channelId)
     assert.match(memoryContextFor(root, 'group-room').channelId, /^group:/)
+    assert.equal(memoryContextFor(root, 'keyless-room').channelId, 'session:keyless-room')
   } finally { await rm(root, { recursive: true, force: true }) }
 })
 

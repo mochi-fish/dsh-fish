@@ -1159,10 +1159,15 @@ test('sceneOf：channels.json 是 {version,list} 时也要读出场次', async (
   try {
     await writeFile(join(root, 'channels.json'), JSON.stringify({
       version: 1,
-      list: [{ sessionId: 'session-9a7b6c5d', scene: 'group', name: '一个群' }],
+      list: [
+        { key: 'qq:group:1', sessionId: 'session-9a7b6c5d', scene: 'group', name: '一个群' },
+        // 2026-12-20（issue #271）：没有 key 的行不参与场次判定。
+        { sessionId: 'session-keyless-row', scene: 'group' },
+      ],
     }), 'utf8')
     assert.equal(sceneOf(root, 'session-9a7b6c5d'), 'group', '带 session- 的 id 认得出')
     assert.equal(sceneOf(root, '9a7b6c5d'), 'group', '不带前缀也认得出')
+    assert.equal(sceneOf(root, 'session-keyless-row'), '', '没有 key 的行不能决定场次')
     // 2026-12-18（审计 G20-01）：登记表里没有这间房是「不知道在哪」，不能再当成
     // 明确的书房放行；未知场次返回空串，hideOnlyInGroup 时按 fail-closed 藏。
     assert.equal(sceneOf(root, 'session-nobody-here'), '')
