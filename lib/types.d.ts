@@ -562,6 +562,16 @@ export interface ObserveStatePayload {
     version: string
   }
   tenancy: { ok: boolean; instanceId: string; why: string; dataDir: string } | null
+  /** issue #270：最近一次来自别的家的被拒调用（设置页显示）。 */
+  lastDenied: {
+    at: string
+    tool: string
+    code: string
+    sessionId: string
+    cwd: string
+    bornCwd?: string
+    root: string
+  } | null
   homes: { changed: boolean; from: string; to: string } | null
   home: Record<string, any>
   compat: { checked: boolean; userQuestions: boolean }

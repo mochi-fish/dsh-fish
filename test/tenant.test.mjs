@@ -29,6 +29,8 @@ import {
   TENANT_FILE,
   CLAIM_LOCK_FILE,
   CLAIM_TTL_MS,
+  LAST_DENIED_FILE,
+  readLastDenied,
 } from '../lib/tenant.js'
 import { validateEvent } from '../lib/schema.js'
 import { writeSelfDoc } from '../lib/selfdoc.js'
@@ -85,6 +87,28 @@ test('checkCaller：cwd 在 root 里放行；在外面拒绝并说清楚', () =>
   const sys = checkCaller(root, undefined)
   assert.equal(sys.ok, true)
   assert.equal(sys.sessionId, '')
+})
+
+test('issue #270：拒绝带 code/root，并把最近一次被拒写进 last-denied.json', async () => {
+  const root = await tmpRoot()
+  const outside = { agent: { session: { id: 's2', header: { cwd: 'D:\\houses\\b' } } } }
+  const res = checkCaller(root, outside, { tool: 'her_note' })
+  assert.equal(res.ok, false)
+  assert.equal(res.code, 'foreign-home-write')
+  assert.equal(res.root, root)
+  const rec = readLastDenied(root)
+  assert.equal(rec.tool, 'her_note')
+  assert.equal(rec.code, 'foreign-home-write')
+  assert.equal(rec.sessionId, 's2')
+  assert.equal(rec.cwd, 'D:\\houses\\b')
+  assert.equal(rec.root, root)
+  assert.match(String(rec.at), /^\d{4}-\d{2}-\d{2}T/)
+  assert.equal(JSON.parse(await fs.readFile(join(root, LAST_DENIED_FILE), 'utf8')).tool, 'her_note')
+
+  const readRes = checkCaller(root, outside, { tool: 'her_recall', read: true })
+  assert.equal(readRes.code, 'foreign-home-read')
+  assert.equal(readLastDenied(root).code, 'foreign-home-read')
+  assert.equal(readLastDenied(root).tool, 'her_recall')
 })
 
 test('checkCaller：出门那条会话 cwd 在别人家，写事件仍放行；身份文件不放行', async () => {

@@ -2,6 +2,11 @@
 
 这里只放近期面向使用者的摘要。逐版说明见 [发布记录索引](https://github.com/mochi-fish/dsh-fish/blob/main/docs/releases/README.md)，完整历史与迁移细节见 [历史变更记录](https://github.com/mochi-fish/dsh-fish/blob/main/docs/releases/CHANGELOG.md)。历史记录里的日期、测试数量与性能数据属于当时版本，不代表当前验证结果。
 
+## 未发布
+
+- **系统消息不再混进聊天的记忆里。** 带 `source=` / `file=` 标签的系统消息不会再写进私聊记录，也不会被拿去整理成关于你的记忆；之前已经整理过的旧记忆会在下次整理时按新口径重算。[#269](https://github.com/mochi-fish/dsh-fish/issues/269)
+- **读取被拒绝时能看到原因。** 大肥鱼试图读取别的数据目录被拦下时，会记下最近一次被拒的工具、当时所在的目录、数据位置与拒绝类型，可在数据页「数据在哪」里查看。[#270](https://github.com/mochi-fish/dsh-fish/issues/270)
+
 ## 1.4.1 — 2026-12-20
 
 - **翻作品清单不再记成「我做过的事」。** 用 `her_make` 的 `list` 翻看作品清单，只算看，不算动手；她之后看自己的履历时不会再冒出这样的记录。写作品、给作品改名、完工或放下仍照常算。[#266](https://github.com/mochi-fish/dsh-fish/issues/266)

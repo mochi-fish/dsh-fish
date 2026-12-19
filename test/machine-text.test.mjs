@@ -10,7 +10,7 @@
 
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { mkdtemp, rm } from 'node:fs/promises'
+import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
@@ -18,6 +18,7 @@ import { hearTurn, rememberGroupWord, rememberGroupMemberWord } from '../lib/hea
 import { readEvents } from '../lib/store.js'
 import { searchEvents } from '../lib/recall.js'
 import { looksLikeSystemHeard } from '../lib/schema.js'
+import { addExchange, recentExchanges, renderCarry } from '../lib/talkmem.js'
 
 const OWNER = { id: 'owner', name: '' }
 const HEAR_CFG = { memory: { hearEvery: 3 } }
@@ -48,6 +49,52 @@ test('机器文本的判据：只认行首，不误伤句中引用', () => {
   assert.equal(looksLikeSystemHeard('[model changed: assistant turns above this point were folded]'), true)
   assert.equal(looksLikeSystemHeard('宿主注入的那行叫 Time sampled while preparing turn，我照着写就行。'), false)
   assert.equal(looksLikeSystemHeard('今天外面下雨了，你那边呢'), false)
+  // issue #269：宿主注入的带 source=/file= 属性的标签块，不管叫什么名字都算系统文本。
+  assert.equal(looksLikeSystemHeard('<memory-context source="deepseek-harness" file="MEMORY.md">\n旧事\n</memory-context>'), true)
+  assert.equal(looksLikeSystemHeard('  <system-reminder file=\'x.md\'>提醒</system-reminder>'), true)
+  assert.equal(looksLikeSystemHeard('<div class="note">普通标签</div>'), false, '没有 source=/file= 的标签不算')
+  assert.equal(looksLikeSystemHeard('<memory-context>没有属性</memory-context>'), false)
+  assert.equal(looksLikeSystemHeard('他说 <a href="x">这个</a>'), false, '句中标签不算')
+})
+
+test('issue #269：带 source/file 的标签块不落 heard，也不进交接原文', async () => {
+  await withRoot(async (root) => {
+    const tag = '<memory-context source="deepseek-harness" file="home.md">\n材料\n</memory-context>'
+    const h = await hearTurn(root, { text: tag, turns: 3, day: 1, config: HEAR_CFG, who: OWNER })
+    assert.equal(h.written, false)
+    assert.equal(h.why, 'system-text')
+    const added = await addExchange(root, { me: tag, her: '', now: Date.parse('2026-12-01T10:00:00+08:00') })
+    assert.equal(added.ok, false)
+    assert.deepEqual(await recentExchanges(root, 10), [])
+  })
+})
+
+test('issue #269：老的 talk-recent.json 里系统标签行读取时跳过，正常话照留', async () => {
+  await withRoot(async (root) => {
+    const at = '2026-12-01T10:00:00+08:00'
+    await writeFile(
+      join(root, 'talk-recent.json'),
+      JSON.stringify({
+        version: 3,
+        buckets: {
+          home: [
+            { at, me: '<memory-context source="system" file="x.md">\n系统材料\n</memory-context>', her: '' },
+            { at, me: '今天吃什么', her: '面吧' },
+          ],
+        },
+      }),
+      'utf8',
+    )
+    const rows = await recentExchanges(root, 10)
+    assert.equal(rows.length, 1)
+    assert.equal(rows[0].me, '今天吃什么')
+    const carry = renderCarry([
+      { at, me: '<memory-context source="system">x</memory-context>', her: '' },
+      { at, me: '今天吃什么', her: '面吧' },
+    ])
+    assert.doesNotMatch(carry, /memory-context/)
+    assert.match(carry, /今天吃什么/)
+  })
 })
 
 test('写入侧：audit 时间头不落 heard', async () => {
