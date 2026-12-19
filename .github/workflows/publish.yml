@@ -73,6 +73,12 @@ jobs:
       contents: read
       id-token: write
     steps:
+      # npm 发布时从当前 git 仓库取 gitHead；publish job 只下载 tarball 会丢掉
+      # gitHead，发版手册的验收要求 npm 元数据里的 gitHead 对齐发布 commit。
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
           name: npm-tarball
