@@ -149,3 +149,16 @@ test('回声段：摆出来的话不带「（她主动说）」这个工具旁�
   assert.ok(text.includes('「我其实不喜欢被叫宝宝。」'))
   assert.ok(!text.includes('（她主动说）'), '旁注是我们加的标注，不是她的话')
 })
+
+test('issue #268：老账里的「（她主动说）」旁注读出来就被剥掉，不进判断和身份段', () => {
+  const events = [
+    { id: 'ev_old', type: 'utterance', ts: ago(2), text: '（她主动说）我其实不喜欢被叫宝宝。', stand: 'hold' },
+    { id: 'ev_new', type: 'utterance', ts: ago(1), text: '今天有点想你。', stand: 'hold', proactive: true },
+  ]
+  const m = deriveSelf(events, { now: NOW })
+  assert.equal(m.beliefs[0].text, '我其实不喜欢被叫宝宝。')
+  assert.equal(m.beliefs[1].text, '今天有点想你。')
+  const text = textOf(m, { now: NOW })
+  assert.ok(text.includes('我其实不喜欢被叫宝宝。'))
+  assert.ok(!text.includes('（她主动说）'))
+})

@@ -39,7 +39,7 @@
 - 🌊 **[Paired Single-Session Companion Architecture: `mochi-fish/fish-sessionless`](https://github.com/mochi-fish/fish-sessionless)**
 
 > [!NOTE]
-> **Current Version: `1.4.0`** (2026-12-19). This release folds in 369 fixes from a full audit, along with the parallel updates to her person list, review anchors, and handoff page: external text is sanitized before reaching her, credentials and write endpoints are stricter, archives/backups/scheduling are sturdier, and her person list remains her own management entry even when the group-memory switch is off. Full notes: [1.4.0 release notes](https://github.com/mochi-fish/dsh-fish/blob/main/docs/releases/RELEASE-NOTES-1.4.0.md) (Chinese); every version, plus the index and recent summaries, is in [docs/releases](https://github.com/mochi-fish/dsh-fish/blob/main/docs/releases/README.md). Sealed docs remain in [Simplified Chinese (`README.md`)](./README.md).
+> **Current Version: `1.4.1`** (2026-12-20). This release fixes two recording issues: listing works with `her_make list` is no longer counted as something she did, and quotes of what she volunteered no longer carry the "（她主动说）" prefix. Full notes: [1.4.1 release notes](https://github.com/mochi-fish/dsh-fish/blob/main/docs/releases/RELEASE-NOTES-1.4.1.md) (Chinese); every version, plus the index and recent summaries, is in [docs/releases](https://github.com/mochi-fish/dsh-fish/blob/main/docs/releases/README.md). Sealed docs remain in [Simplified Chinese (`README.md`)](./README.md).
 
 ---
 

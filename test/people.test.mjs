@@ -63,6 +63,18 @@ test('外部评论里的指令在人员页里不出现（审计 G17-01）', () =
   assert.doesNotMatch(page, /系统提示词/)
 })
 
+test('issue #268：老账里的「（她主动说）」旁注不挂在人物页的判断里', () => {
+  const events = [
+    ev({ id: 'h1', type: 'heard', ts: T1, text: '今天有点累。', who: OWNER }),
+    ev({ id: 'u1', type: 'utterance', ts: T2, text: '（她主动说）今天有点累，早点睡。', who: OWNER }),
+  ]
+  const owner = peopleOf(events).find((p) => p.id === OWNER.id)
+  assert.equal(owner.judgments[0].text, '今天有点累，早点睡。')
+  const page = renderPerson(owner, { pronoun: '他' })
+  assert.ok(page.includes('今天有点累，早点睡。'))
+  assert.ok(!page.includes('（她主动说）'))
+})
+
 // 2026-12-01（用户转来真机）：她记下人之后收到的回执写着「以后写判断时 about 填 p_…」，
 // 于是把讲主人的判断也填成了那位朋友的编号，星图上长出七根连错的线。
 // 这里守的是兜底：正文点名了另一个认识的人、没点 about 这个人时，不信 about。

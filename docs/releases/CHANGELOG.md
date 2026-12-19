@@ -1,3 +1,10 @@
+## 1.4.1 — 2026-12-20
+
+这一版修 issue #266 与 #268 各一处：`her_make` 的 `list` 回执曾被记进「我做过的事」，以及主控替她主动说出口的话在事件正文前加了「（她主动说）」前缀，引用时连前缀一起露出。测试基线 **4864 条（339 个测试文件）**；`node --test`、`doc-check`、`pack-check`、`build-client --check`、`build-map-html --check`、`tsc --noEmit` 全过。
+
+- **#266：`list` 不再算「做过的事」。** `lib/use.js` 的 `recordUse` 现在把调用参数里的 `action` 一并记进 `use:` meta；`resumeLines` 跳过 `her_make` 且 `action === 'list'`（以及旧格式里正文以「- 《」或「（还什么都没留下）」开头的清单回执）的记录；`lib/didclaim.js` 也按同样口径排除。`lib/doing.js` 的 `isWorkList` 原本已在配额统计前排除清单调用，这次只修回执泄漏。`list` 回执也不再被当作「做到了」去核对。
+- **#268：去掉「（她主动说）」前缀。** `lib/proactive.js` 写入事件时正文只存她说过的话，另存 `proactive: true`；`lib/schema.js` 允许 `utterance` 带 `proactive`、允许 `meta` 带 `action`。`lib/clip.js` 新增 `stripProactive()`，`derive.js`、`recall.js`、`persona.js`、`handoff.js`、`people.js`、`scheduler.js` 等所有会把她说的话再念给她/你听的地方，读旧事件时都去掉这个前缀；旧事件不改写（事件只追加）。新增测试覆盖 #266 与 #268，总基线以 `doc-check --actual` 为准。
+
 ## 1.4.0 — 2026-12-19
 
 这一版合并三项并行改动（名单管理入口 #264、日记说明统一 #265、锚与交接页 #267）、issue #266 的六项修复，以及 1.3.10 全量审计的 369 条修复；审计另 1 条（导入交接单可带任意工具名）按设计保留不修。测试基线 **4858 条（339 个测试文件）**；`node --test`、`doc-check`、`pack-check`、`build-client --check`、`build-map-html --check`、`tsc --noEmit` 全过。

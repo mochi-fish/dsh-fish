@@ -120,6 +120,19 @@ test('取证：动过手与看过读过分成两摞', () => {
   assert.ok(!ev.did.some((t) => t.includes('纸剑')), '他说的话不是她做的事')
 })
 
+test('取证：翻作品清单的回执不算「做过」（issue #266）', () => {
+  const ev = evidenceOf({
+    events: [
+      { type: 'meta', text: 'use:her_make ok 翻到了。', action: 'list' },
+      { type: 'meta', text: 'use:her_make ok - 《旧稿》第 1 版 · 在写' },
+      { type: 'meta', text: 'use:her_make ok （还什么都没留下）' },
+      { type: 'meta', text: 'use:her_make ok 留下了《夜灯》' },
+    ],
+  })
+  assert.ok(ev.did.some((t) => t.includes('夜灯')))
+  assert.ok(!ev.did.some((t) => t.includes('翻到了') || t.includes('旧稿') || t.includes('什么都没留下')))
+})
+
 test('判定：只有看过 → borrowed；动过手 → backed；都没有 → unbacked', () => {
   const read = [{ type: 'meta', text: 'watched:2026-11-27 {"title":"红蝶折扇"}' }, { type: 'meta', text: 'watched:2026-11-27 {"title":"真菰日轮刀教程"}' }]
   const works = [{ title: '面包剑，九格', intent: '只把看见的记下来' }]

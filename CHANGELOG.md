@@ -2,6 +2,13 @@
 
 这里只放近期面向使用者的摘要。逐版说明见 [发布记录索引](https://github.com/mochi-fish/dsh-fish/blob/main/docs/releases/README.md)，完整历史与迁移细节见 [历史变更记录](https://github.com/mochi-fish/dsh-fish/blob/main/docs/releases/CHANGELOG.md)。历史记录里的日期、测试数量与性能数据属于当时版本，不代表当前验证结果。
 
+## 1.4.1 — 2026-12-20
+
+- **翻作品清单不再记成「我做过的事」。** 用 `her_make` 的 `list` 翻看作品清单，只算看，不算动手；她之后看自己的履历时不会再冒出这样的记录。写作品、给作品改名、完工或放下仍照常算。[#266](https://github.com/mochi-fish/dsh-fish/issues/266)
+- **她主动说出口的话，引语里不再带着「（她主动说）」。** 那句话写进事件时改用单独的标记，不在正文里塞前缀；以前已经写进历史的事件，读出来时也会把这个前缀去掉。她自己的判断、回忆、人物卡、交接页和醒来时看到的引语都按同一口径处理。[#268](https://github.com/mochi-fish/dsh-fish/issues/268)
+
+[1.4.1 更新说明](https://github.com/mochi-fish/dsh-fish/blob/main/docs/releases/RELEASE-NOTES-1.4.1.md)
+
 ## 1.4.0 — 2026-12-19
 
 - **这一版把一次全量审计的 369 条问题修完。** 覆盖外部文本清洗、凭据与写接口、档案与备份完整性、并发与重启恢复、B 站线路、客户端设置页和说明文档；另 1 条（导入交接单可带任意工具名）经确认保留原设计，不修。测试扩到 **4858 条（339 个测试文件）**。

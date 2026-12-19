@@ -256,7 +256,7 @@ test('her_say 必须指回真实事件：没 refs、超量、不存在、不是�
   assert.match((await writeSay(root, { text: '   ', refs: ['ev_say'] })).note, /写出来/)
 }))
 
-test('写下的一句会落成 utterance（带「她主动说」前缀）并留一条 proactive-say 记账', () => withRoot(async (root) => {
+test('写下的一句会落成 utterance（原话不带前缀，proactive 标出是她主动说的）并留一条 proactive-say 记账', () => withRoot(async (root) => {
   const now = Date.now()
   line(root, ev({ id: 'ev_say', type: 'utterance', text: '我今天有点累', ts: new Date(now - 3_600_000).toISOString() }))
 
@@ -266,7 +266,8 @@ test('写下的一句会落成 utterance（带「她主动说」前缀）并留�
   const { events } = await readEvents(root)
   const said = events.find((e) => e.id === r.id)
   assert.equal(said.type, 'utterance')
-  assert.match(said.text, /^（她主动说）我想问你/)
+  assert.equal(said.text, '我想问你，晚饭吃了没有。')
+  assert.equal(said.proactive, true)
   assert.deepEqual(said.refs, ['ev_say'])
 
   const meta = events.find((e) => e.type === 'meta' && String(e.text ?? '').startsWith(`proactive-say:${dateKey(new Date(now))}`))

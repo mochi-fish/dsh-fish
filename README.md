@@ -49,7 +49,7 @@
 </p>
 
 > [!NOTE]
-> **当前版本 1.4.0**（2026-12-19）。这一版收进一次全量审计的 369 条修复、几个并行提交的改动，以及她的名单、锚与交接页的新口径：外部文本进她眼前前先清洗，凭据和写接口收紧，档案/备份/调度更稳；名单是她自己的管理入口，关掉群友话开关不会删掉她亲手记下的人。详见 **[1.4.0 更新说明](https://github.com/mochi-fish/dsh-fish/blob/main/docs/releases/RELEASE-NOTES-1.4.0.md)** 和 **[发布记录](https://github.com/mochi-fish/dsh-fish/blob/main/docs/releases/README.md)**。
+> **当前版本 1.4.1**（2026-12-20）。这一版修两处记录问题：`her_make` 翻作品清单不再被记进「我做过的事」；她主动说出口的话在引用时不带「（她主动说）」前缀。详见 **[1.4.1 更新说明](https://github.com/mochi-fish/dsh-fish/blob/main/docs/releases/RELEASE-NOTES-1.4.1.md)** 和 **[发布记录](https://github.com/mochi-fish/dsh-fish/blob/main/docs/releases/README.md)**。
 
 <details>
 <summary>📜 <b>展开近期版本演进记录（1.3.0 – 1.3.10）与历史 CHANGELOG</b></summary>
@@ -399,7 +399,7 @@
 lib/        插件本体，249 个模块。入口是 index.js，她看到的那段提示词在 persona.js，
             她唯一的写入口是 capture.js，判断规则的四层在 rules.js，默认值只在 settings.js，
             契约类型在 types.d.ts；浏览器那半边在 client.js（分片源码在 lib/client/）
-test/       339 个测试文件，node --test 直接跑，全量 4858 条
+test/       339 个测试文件，node --test 直接跑，全量 4864 条
 media/      README 与设置页用到的图
 scripts/    安装迁移与前端拼接脚本（fix-legacy-link.mjs、build-client.mjs）
 tools/      命令行自检（check-install.mjs，零依赖，插件没加载也能跑）

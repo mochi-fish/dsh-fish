@@ -119,6 +119,8 @@ export interface FishEventBase {
 export interface UtteranceEvent extends FishEventBase {
   type: 'utterance'
   topic?: string
+  /** 她主动开的口（2026-12-19，issue #268）：以前正文带「（她主动说）」前缀。 */
+  proactive?: boolean
 }
 
 export interface ReviseEvent extends FishEventBase {
@@ -155,6 +157,8 @@ export interface AbsenceEvent extends FishEventBase {
 
 export interface GenericFishEvent extends FishEventBase {
   type: Exclude<EventType, 'utterance' | 'revise' | 'refusal' | 'ask' | 'answer' | 'grant_offer' | 'grant' | 'heard' | 'absence'>
+  /** use: 账记的动作名（2026-12-19，issue #266）：只出现在 meta 上。 */
+  action?: string
 }
 
 export type FishEvent =

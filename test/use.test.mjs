@@ -28,6 +28,7 @@ import {
   recordUse,
   withUse,
   withUseDuringRegistration,
+  resumeLines,
 } from '../lib/use.js'
 import { searchEvents, renderRecall, USE_PREFIX } from '../lib/recall.js'
 import { readEvents } from '../lib/store.js'
@@ -147,6 +148,44 @@ test('withUse：跑完照旧返回，顺手记一行', async () => {
 test('withUse：没有 execute 的定义原样返回，不包一层空壳', () => {
   const def = { name: 'x', description: '读的' }
   assert.equal(withUse(def, { root: '/tmp/x', tool: 'x' }), def)
+})
+
+// 2026-12-19（issue #266）：回执被截断以后看不出是清单，动作得直接记在 meta 上。
+test('记账：显式传进来的 action 记进 meta，不传就不带这个字段', async () => {
+  await withRoot(async (root) => {
+    await recordUse(root, { tool: 'her_make', out: { ok: true, note: '- 《夜灯》第 1 版 · 在写' }, action: 'list' })
+    await recordUse(root, { tool: 'her_note', out: { ok: true, echo: '记下了：买灯泡' } })
+    const { events } = await readEvents(root)
+    assert.equal(events[0].type, 'meta')
+    assert.equal(events[0].action, 'list')
+    assert.equal('action' in events[1], false, '没传动作的账不长出空字段')
+  })
+})
+
+test('withUse：把参数里的 action 带进账里', async () => {
+  await withRoot(async (root) => {
+    const def = {
+      name: 'her_make',
+      execute: async () => ({ ok: true, echo: '- 《夜灯》第 1 版 · 在写' }),
+    }
+    const wrapped = withUse(def, { root, tool: 'her_make' })
+    await wrapped.execute({ action: 'list' }, { sessionId: 's1' })
+    const { events } = await readEvents(root)
+    assert.equal(events.length, 1)
+    assert.equal(events[0].action, 'list')
+  })
+})
+
+test('履历：翻作品清单不算产出（issue #266）', () => {
+  const events = [
+    { type: 'meta', ts: '2026-12-19T10:00:00Z', text: 'use:her_make ok - 《旧的》第 1 版 · 在写' },
+    { type: 'meta', ts: '2026-12-19T10:00:01Z', text: 'use:her_make ok （还什么都没留下）' },
+    { type: 'meta', ts: '2026-12-19T10:00:02Z', text: 'use:her_make ok 翻到了。', action: 'list' },
+    { type: 'meta', ts: '2026-12-19T10:00:03Z', text: 'use:her_make ok 留下了《夜灯》' },
+  ]
+  const text = resumeLines(events)
+  assert.match(text, /- 我用过 her_make，留下了《夜灯》/)
+  assert.doesNotMatch(text, /《旧的》|还什么都没留下|翻到了/)
 })
 
 test('withUse：工具抛错也留一笔，错误照旧往上抛（用户 m00493 的 ④）', async () => {
