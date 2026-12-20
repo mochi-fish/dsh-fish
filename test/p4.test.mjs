@@ -66,6 +66,15 @@ async function seedBrowse(root, bvid, dk = dateKey()) {
   )
 }
 
+/** 造一条"今天主动打开看过某视频"的记账 */
+async function seedLook(root, bvid, dk = dateKey()) {
+  await appendEvent(
+    { type: 'meta', text: `look:${dk} ${bvid}` },
+    { day: 1, stage: 1, source: 'system' },
+    root,
+  )
+}
+
 /** 写一份打开了说话功能的配置 */
 async function enableComment(root, patch = {}) {
   await mkdir(paths(root).root, { recursive: true })
@@ -544,14 +553,19 @@ test('只能评今天真的看过的视频', async () => {
   await withRoot(async (root) => {
     const dk = dateKey()
     await enableComment(root)
-    await seedBrowse(root, 'BV1', dk)           // 只看过 BV1
+    await seedBrowse(root, 'BV1', dk)           // 刷到、没打开
+    await seedLook(root, 'BV2', dk)             // 打开看过 BV2
     const client = fakeClient()
 
-    const bad = await postComment({ root, client, bvid: 'BV9', text: '路过', dateKey: dk })
-    assert.equal(bad.ok, false)
-    assert.match(bad.why, /没看/)
+    const browsed = await postComment({ root, client, bvid: 'BV1', text: '刷到过', dateKey: dk })
+    assert.equal(browsed.ok, false)
+    assert.match(browsed.why, /没看/)
 
-    const good = await postComment({ root, client, bvid: 'BV1', text: '看完了', dateKey: dk })
+    const unknown = await postComment({ root, client, bvid: 'BV9', text: '路过', dateKey: dk })
+    assert.equal(unknown.ok, false)
+    assert.match(unknown.why, /没看/)
+
+    const good = await postComment({ root, client, bvid: 'BV2', text: '看完了', dateKey: dk })
     assert.equal(good.ok, true)
     assert.equal(good.rpid, 90001)
   })
@@ -561,7 +575,7 @@ test('评论发出前会把主人称呼换成「对方」，@ 前缀保留', asy
   await withRoot(async (root) => {
     const dk = dateKey()
     await enableComment(root)
-    await seedBrowse(root, 'BV1', dk)
+    await seedLook(root, 'BV1', dk)
     const client = fakeClient()
 
     const r = await postComment({
@@ -575,7 +589,7 @@ test('评论发出前会把主人称呼换成「对方」，@ 前缀保留', asy
   })
 })
 
-test('targetsToday：主动看过的、看过画面的都算；递过来没看的不算', () => {
+test('targetsToday：主动看过的、看过画面的都算；刷到的和递过来没看的不算', () => {
   const dk = '2026-10-28'
   const events = [
     { type: 'meta', text: `browse:${dk} [{"bvid":"BVbrowse1"}]` },
@@ -585,7 +599,7 @@ test('targetsToday：主动看过的、看过画面的都算；递过来没看�
     { type: 'meta', text: 'look:2026-10-27 BVold1' },   // 昨天看的
   ]
   const got = targetsToday(events, dk).map((x) => x.bvid).sort()
-  assert.deepEqual(got, ['BVbrowse1', 'BVlook1', 'BVwatch1'])
+  assert.deepEqual(got, ['BVlook1', 'BVwatch1'])
 })
 
 test('他递来的视频：她先看一眼，就能在那条下面说话', async () => {
@@ -621,7 +635,7 @@ test('配额用完就拒绝，且第二次不再打接口', async () => {
   await withRoot(async (root) => {
     const dk = dateKey()
     await enableComment(root, { perDay: 1 })
-    await seedBrowse(root, 'BV1', dk)
+    await seedLook(root, 'BV1', dk)
     const client = fakeClient()
 
     assert.equal((await postComment({ root, client, bvid: 'BV1', text: '第一句', dateKey: dk })).ok, true)
@@ -674,7 +688,7 @@ test('speakOnce 拒绝时只说状态，不说配额和开关', async () => {
   await withRoot(async (root) => {
     const dk = dateKey()
     await enableComment(root, { perDay: 0 })
-    await seedBrowse(root, 'BV1', dk)
+    await seedLook(root, 'BV1', dk)
     const client = fakeClient()
 
     const r = await speakOnce({ root, client, kind: 'comment', bvid: 'BV1', text: '想说点什么', dateKey: dk })
@@ -793,7 +807,7 @@ test('bili_speak：给了 parentRpid 却漏填 kind=reply 时不发新评论，�
   await withRoot(async (root) => {
     const dk = dateKey()
     await enableComment(root)
-    await seedBrowse(root, 'BV1', dk)
+    await seedLook(root, 'BV1', dk)
     const client = fakeClient()
     // kind 缺省：以前会静默走 postComment，变成「@ 了她但没回在那条下面」。
     const r = await speakOnce({ root, client, bvid: 'BV1', parentRpid: '222', text: '回你一句', dateKey: dk })
@@ -823,7 +837,7 @@ test('speakOnce 成功时把真正发出去的那句话回给她', async () => {
   await withRoot(async (root) => {
     const dk = dateKey()
     await enableComment(root)
-    await seedBrowse(root, 'BV1', dk)
+    await seedLook(root, 'BV1', dk)
     const r = await speakOnce({ root, client: fakeClient(), kind: 'comment', bvid: 'BV1', text: '这条挺好', dateKey: dk })
     assert.equal(r.ok, true)
     assert.equal(r.said, '这条挺好')
@@ -932,11 +946,12 @@ test('backupDirFor 落在状态库同级的 dsh-fish-backups 下', async () => {
   })
 })
 
-test('targetsToday 只认今天的 browse 记账', async () => {
+test('targetsToday 只认今天的 look 记账，刷到的 browse 不算', async () => {
   await withRoot(async (root) => {
     const dk = dateKey()
-    await seedBrowse(root, 'BV1', dk)
-    await seedBrowse(root, 'BV9', '1999-01-01')
+    await seedBrowse(root, 'BVbrowse', dk)
+    await seedLook(root, 'BV1', dk)
+    await seedLook(root, 'BV9', '1999-01-01')
     const { events } = await readEvents(root)
     const t = targetsToday(events, dk)
     assert.deepEqual(t.map((x) => x.bvid), ['BV1'])
@@ -1355,7 +1370,7 @@ test('postComment 并发：配额只放行一条，不能两个请求同时跑�
   await withRoot(async (root) => {
     const dk = dateKey()
     await enableComment(root, { perDay: 1 })
-    await seedBrowse(root, 'BV1', dk)
+    await seedLook(root, 'BV1', dk)
     const client = fakeClient({
       replyAdd: async () => {
         await new Promise((r) => setTimeout(r, 30))

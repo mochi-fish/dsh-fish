@@ -74,6 +74,50 @@ test('交接页：还挂着的事写内容、不写条数（不吃状态）', ()
   assert.doesNotMatch(text, /共\s*\d+\s*件/)
 })
 
+test('交接页：便条按到期日排序，没日子的排最后', () => {
+  const text = renderHandoff({
+    exchanges: two,
+    notes: [
+      { id: 'n0', text: '没日子的', status: 'open' },
+      { id: 'n2', text: '晚到的', status: 'open', due: '2026-12-30' },
+      { id: 'n1', text: '快到的', status: 'open', due: '2026-12-21' },
+      { id: 'n3', text: '已经划掉的', status: 'done', due: '2026-12-01' },
+    ],
+  })
+  assert.ok(text.indexOf('快到的') < text.indexOf('晚到的'), '到期日近的排前面')
+  assert.ok(!text.includes('没日子的'), '只取前两条，没日子的排在到期日之后')
+  assert.ok(!text.includes('已经划掉的'), '已经划掉的不摆出来')
+})
+
+test('交接页 v2：便条按到期日排序，没日子的排最后', () => {
+  const now = Date.parse('2026-12-20T12:00:00+08:00')
+  const text = renderHandoffV2({
+    now,
+    exchanges: [],
+    notes: [
+      { id: 'n0', text: '没日子的', status: 'open' },
+      { id: 'n2', text: '晚到的', status: 'open', due: '2026-12-30' },
+      { id: 'n1', text: '快到的', status: 'open', due: '2026-12-21' },
+    ],
+  })
+  assert.ok(text.indexOf('快到的') < text.indexOf('晚到的'), '到期日近的排前面')
+  assert.ok(!text.includes('没日子的'), '没日子的排在到期日之后，不占前两条')
+})
+
+test('交接页 v2：约定槽同样把过了日子的排到未到的后面', () => {
+  const now = Date.parse('2026-12-20T12:00:00+08:00')
+  const text = renderHandoffV2({
+    now,
+    exchanges: [],
+    appointments: [
+      { id: 'a1', what: '过了日子的', due: '2026-12-10', status: 'open' },
+      { id: 'a2', what: '明天要办的', due: '2026-12-21', status: 'open' },
+    ],
+  })
+  assert.ok(text.includes('明天要办的'), '未到期的约定占唯一名额')
+  assert.ok(!text.includes('过了日子的'), '过了日子的排后面，不占唯一名额')
+})
+
 test('交接页：那句「临走前留一句」已经删了，传进来也不写（2026-11-15，用户 m02909）', () => {
   const text = renderHandoff({ exchanges: two, lastWords: '我先去睡了，明天再说。' })
   assert.ok(!text.includes('你临走前留了一句'))

@@ -121,6 +121,25 @@ test('回忆：认识的那几类照旧不报错', async () => {
   })
 })
 
+test('回忆零命中：说清账本记到哪一天，不把没翻到说成没发生', async () => {
+  await withRoot(async (root) => {
+    const tool = recallTool(root)
+    const empty = await tool.execute({ query: '望远镜' })
+    assert.equal(empty.found, false)
+    assert.match(empty.text, /账本里还什么都没有/)
+
+    await appendEvent({ type: 'utterance', text: '晚上风很大。' }, { source: 'system' }, root)
+    const latest = await tool.execute({ query: '望远镜' })
+    assert.equal(latest.found, false)
+    assert.match(latest.text, /账本里最新记到 \d{4}-\d{2}-\d{2}/)
+    assert.match(latest.text, /别把「没翻到」读成「没发生」/)
+
+    const future = await tool.execute({ query: '望远镜', since: '2099-01-01' })
+    assert.equal(future.found, false)
+    assert.match(future.text, /你说的那段时间还没记到/)
+  })
+})
+
 test('回忆：线上写入的成长日有单位', async () => {
   await withRoot(async (root) => {
     await appendEvent({ type: 'meta', text: 'claim:42 unchecked 查过了' }, { day: 42, source: 'system' }, root)
