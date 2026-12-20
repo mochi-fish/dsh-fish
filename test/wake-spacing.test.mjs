@@ -389,3 +389,29 @@ test('审计 G13-04：这一轮结束收尾时立刻摘掉叫醒监听，不等 
     }
   })
 })
+
+test('旧判断对账上桌后叫醒照常记账，不因 appendMeta 抛错整次失败', async () => {
+  await withRoot(async (root) => {
+    await appendEvent({
+      type: 'utterance',
+      text: '他答应过周末陪我去河边。',
+      ts: new Date(Date.now() - 100 * 86_400_000).toISOString(),
+    }, { day: 0, stage: 1, source: 'user' }, root)
+    const h = fakeHost()
+    const s = startScheduler(h.ctx, { root, sessionId: 's-main', log: () => {} })
+    try {
+      await s.tick()
+      assert.equal(h.prompts.length, 1, '旧判断对账不阻塞这次叫醒')
+      const { events } = await readEvents(root)
+      assert.equal(
+        events.filter((e) => e.type === 'meta' && String(e.text).startsWith('reckon:')).length,
+        1,
+        '上桌的旧判断对账记下了七天冷却',
+      )
+      assert.ok(events.some((e) => e.type === 'meta' && String(e.text).startsWith('wake:')), '这次叫醒落成了 wake:')
+      assert.equal(events.filter((e) => e.type === 'meta' && String(e.text).startsWith('wakefail:')).length, 0, '没有叫醒失败')
+    } finally {
+      s.dispose()
+    }
+  })
+})
