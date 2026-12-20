@@ -142,6 +142,12 @@ test('判定：只有看过 → borrowed；动过手 → backed；都没有 → 
   assert.equal(one('面包剑是我做的').state, 'backed', '作品表里真有「面包剑」，就不再是问题')
   assert.equal(one('我一共排了九帧').state, 'unbacked')
   assert.equal(verdictFor({ object: '' }), 'unbacked')
+
+  const notes = [{ title: '材料备忘', intent: '等周末想折纸鹤' }]
+  const text = '我折了纸鹤。'
+  assert.equal(classifyClaims({ text, works: notes })[0].state, 'unbacked', '作品的意图不能替另一件事作证')
+  const events = [{ type: 'meta', text: 'watched:纸鹤教程' }]
+  assert.equal(classifyClaims({ text, works: notes, events })[0].state, 'borrowed', '看过并打算动手仍然只有看过的证据')
 })
 
 test('写日记核对当时的落笔标记，翻阅、其他时段和别的作品都不算', () => {
