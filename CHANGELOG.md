@@ -2,7 +2,7 @@
 
 这里只放近期面向使用者的摘要。逐版说明见 [发布记录索引](https://github.com/mochi-fish/dsh-fish/blob/main/docs/releases/README.md)，完整历史与迁移细节见 [历史变更记录](https://github.com/mochi-fish/dsh-fish/blob/main/docs/releases/CHANGELOG.md)。历史记录里的日期、测试数量与性能数据属于当时版本，不代表当前验证结果。
 
-## 未发布
+## 1.4.2 — 2026-12-20
 
 - **摆出旧判断对账时，不再让整次叫醒失败。** 以前记账用的函数只定义在调度器闭包里，叫醒这一路够不到，一摆对账就报 `appendMeta is not defined`，她收不到那次叫醒；现在「旧判断」正常摆上桌并记下七天冷却。
 - **刷 B 站时，只有自己看过的视频才会被当成「今天看过的」用来发评论。** 只翻浏览列表（`browse`）不再算看过，评论和每日配额都只认 `look` / `watched`。
@@ -11,6 +11,8 @@
 - **系统消息不再混进聊天的记忆里。** 带 `source=` / `file=` 标签的系统消息不会再写进私聊记录，也不会被拿去整理成关于你的记忆；之前已经整理过的旧记忆会在下次整理时按新口径重算。[#269](https://github.com/mochi-fish/dsh-fish/issues/269)
 - **读取被拒绝时能看到原因。** 大肥鱼试图读取别的数据目录被拦下时，会记下最近一次被拒的工具、当时所在的目录、数据位置与拒绝类型，可在数据页「数据在哪」里查看。[#270](https://github.com/mochi-fish/dsh-fish/issues/270)
 - **没有房间标识的旧记录不再被当成有效会话。** 重启恢复、聊天场次判断、旧会话归档和跨插件记忆归属现在共用同一套严格校验；缺少房间标识的记录会被忽略，不会被误认成她的会话。[#271](https://github.com/mochi-fish/dsh-fish/issues/271)
+
+[1.4.2 更新说明](https://github.com/mochi-fish/dsh-fish/blob/main/docs/releases/RELEASE-NOTES-1.4.2.md)
 
 ## 1.4.1 — 2026-12-20
 

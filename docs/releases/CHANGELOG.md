@@ -1,3 +1,16 @@
+## 1.4.2 — 2026-12-20
+
+这一版包含：#269/#270 系统标签过滤与被拒读取留痕、#271 房间台账统一严格过滤、评论门只认真看过的视频、交接页排序统一、回忆零命中诊断，以及旧判断对账叫醒作用域修复。测试基线 **4873 条（339 个测试文件）**；`node --test`、`doc-check`、`pack-check`、`build-client --check`、`build-map-html --check`、`tsc --noEmit` 全过。
+
+- **旧判断对账不再让整次叫醒失败（927a7f1）。** `lib/scheduler.js` 把记账辅助提到模块级 `appendMetaAt(root, log, text, meta, what)`；`startScheduler` 闭包保留同名包装给原有调用方，`wakeAttempt` 的 reckon 记账改走模块级入口，不再因 `ReferenceError: appendMeta is not defined` 让整次叫醒失败。`test/wake-spacing.test.mjs` 新增回归；该问题由 1.4.0 把对账搬进 `wakeAttempt` 时引入，1.3.5 无此调用。
+- **评论门只认当天真正打开过的视频（5e1ab01）。** `lib/comment.js` 的 `targetsToday` 只收 `look:` / `watched:` 两种 meta，`browse:` / `browse-more:` 不再算目标；评论与每日配额同口径。
+- **交接页排序一致（5e1ab01）。** `lib/handoff.js` 抽出 `openAppointsForHandoff`（未到期在前、过期者排后、无日期最后），v1/v2 共用；便条改用 `filterNotes` 的到期日升序、无日期最后，v2 也复用同一排序。
+- **回忆零命中诊断（5e1ab01）。** `lib/recall.js` 渲染零命中时透传 `latestAt` / `eventsCount` / `rangeSince`，带上账本最新日期；账本为空、或查询区间晚于最新记录时分别说明。
+- **#269 系统标签消息不进聊天记忆（809b365）。** `lib/schema.js` 的 `SYSTEM_HEARD` 补上带 `source=` / `file=` 属性的标签；`lib/talkmem.js` 在 `addExchange` 写入侧、`foldRoom`、`recentExchanges`、`renderCarry` 读侧过滤系统材料；`DERIVE_CACHE_FORMAT` 升到 5 让旧派生缓存重算；旧事件不改写，只在读端过滤。
+- **#270 被拒读取留痕（809b365）。** `lib/tenant.js` 新增 `LAST_DENIED_FILE`、`readLastDenied`、`recordLastDenied`，`checkCaller` 返回 `code` / `at` / `tool` / `root` 等并在拒绝时原子写 `last-denied.json`；`lib/observe-state.js` 的 `/state` 透出 `lastDenied`；客户端数据页「数据在哪」新增「最近一次被拒」一行。
+- **#271 房间台账严格过滤（831fd1d）。** `lib/channels.js` 新增 `parseChannelLedger`：兼容裸数组 / `.list` / `.channels`，按 `channelKey` 丢弃无 key 行，`malformed` 标记坏行；`readChannels`、`restrict.seedHerSessions`、`shared.sceneOf`、`retire.otherHomeSessionIds`、`memory-provider` 全部切到同一入口；memory-provider 对坏台账保持 fail-closed；补充多组回归测试。
+- **版本与文档：** 根 `CHANGELOG.md`、`README.md` / `README_en.md`、`docs/releases/README.md`、本文件、`docs/releases/RELEASE-NOTES-1.4.2.md` 同步到 2026-12-20；版本号 `package.json` 与 `lib/index.js` 的 `VERSION` 均为 **1.4.2**。
+
 ## 1.4.1 — 2026-12-20
 
 这一版修 issue #266 与 #268 各一处：`her_make` 的 `list` 回执曾被记进「我做过的事」，以及主控替她主动说出口的话在事件正文前加了「（她主动说）」前缀，引用时连前缀一起露出。测试基线 **4864 条（339 个测试文件）**；`node --test`、`doc-check`、`pack-check`、`build-client --check`、`build-map-html --check`、`tsc --noEmit` 全过。

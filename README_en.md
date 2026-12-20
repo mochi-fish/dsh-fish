@@ -39,7 +39,7 @@
 - 🌊 **[Paired Single-Session Companion Architecture: `mochi-fish/fish-sessionless`](https://github.com/mochi-fish/fish-sessionless)**
 
 > [!NOTE]
-> **Current Version: `1.4.1`** (2026-12-20). This release fixes two recording issues: listing works with `her_make list` is no longer counted as something she did, and quotes of what she volunteered no longer carry the "（她主动说）" prefix. Full notes: [1.4.1 release notes](https://github.com/mochi-fish/dsh-fish/blob/main/docs/releases/RELEASE-NOTES-1.4.1.md) (Chinese); every version, plus the index and recent summaries, is in [docs/releases](https://github.com/mochi-fish/dsh-fish/blob/main/docs/releases/README.md). Sealed docs remain in [Simplified Chinese (`README.md`)](./README.md).
+> **Current Version: `1.4.2`** (2026-12-20). This release fixes seven issues: a failed wake when a stale-belief reconcile note was due; comment targets now only count videos actually opened that day; handoff page ordering is consistent across both versions; empty recall results report the ledger's latest date; system-tagged messages no longer enter chat memory; denied cross-home reads are recorded; and legacy room rows without a channel key are no longer treated as valid sessions. Full notes: [1.4.2 release notes](https://github.com/mochi-fish/dsh-fish/blob/main/docs/releases/RELEASE-NOTES-1.4.2.md) (Chinese); every version, plus the index and recent summaries, is in [docs/releases](https://github.com/mochi-fish/dsh-fish/blob/main/docs/releases/README.md). Sealed docs remain in [Simplified Chinese (`README.md`)](./README.md).
 
 ---
 
