@@ -162,7 +162,7 @@ test('投递没落成：同一拍记一条「没送到」，drive-spend 不再�
     followWake: () => ({ done: Promise.resolve({ startSeq: -1, why: 'no-start' }), off() {} }),
   })
   await s.tick()
-  await sleep(80)
+  await until(() => logs.some((l) => l.includes('没送到')))
   const m = await metas(root)
   assert.ok(m.includes('drive-spend'), '这一拍已经花了劲儿')
   assert.ok(m.includes('proactive-fail'), '这一拍没落成，记成没送到，不当成她选择不说')
