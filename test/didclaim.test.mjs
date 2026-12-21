@@ -77,6 +77,10 @@ test('抽句：并列续句省掉「我」时接上，别的人称/否定/疑问
     claimsIn('我折了扇子，还抄了刀谱，也画了扇面').map((c) => [c.verb, c.object]),
     [['折', '扇子'], ['抄', '刀谱'], ['画', '扇面']],
   )
+  assert.deepEqual(claimsIn('我折了纸鹤，然后又画了扇面').map((c) => c.object), ['纸鹤', '扇面'])
+  for (const next of ['然后小王写了书信，又画了扇面', '还请同桌写了书信', '并非写了书信', '也许写了书信', '又写了书信吗']) {
+    assert.deepEqual(claimsIn('我折了纸鹤，' + next).map((c) => c.object), ['纸鹤'], next)
+  }
   assert.deepEqual(
     claimsIn('我折了纸鹤，她写了书信').map((c) => c.object),
     ['纸鹤'],
