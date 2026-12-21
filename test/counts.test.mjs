@@ -173,6 +173,14 @@ test('第 1 条：记忆页「折成一行」的条数和预算用量跟身份�
     assert.notEqual(want, loose, '前提：上限 2 时那一行确实变短了')
     assert.equal(r2.json.selfDoc.chars, want, '记忆页的字数要和身份文档里那一段一样长')
     assert.equal(r2.json.sections.beliefsFolded, 17)
+
+    // 单列的规矩不占普通判断的名额，也不计入更早的判断。
+    await writeEvents(root, [...events, line('utterance', '过马路先看两边。', Date.now(), { topic: '规矩' })])
+    const { json: mixed } = await call(root, '/memory')
+    assert.equal(mixed.sections.beliefsTotal, 21)
+    assert.equal(mixed.sections.beliefsShown, 3)
+    assert.equal(mixed.sections.beliefsFolded, 17)
+    assert.equal(mixed.sections.beliefsDropped, 17)
   })
 })
 

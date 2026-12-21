@@ -299,6 +299,8 @@ test('体检：判断分给谁——写到人身上的和关于世界的分开�
   ]
   const r = examine(events)
   assert.deepEqual(r.beliefView, { person: 2, world: 2, shown: 2, max: 3 })
+  const mixed = examine([...events, said('过马路先看两边。', 1, { topic: '规矩' })])
+  assert.deepEqual(mixed.beliefView, r.beliefView, '专门列出的规矩不占普通判断的位置')
 })
 
 test('体检：关于世界的判断多过上限时，报出这一段实际能摆几条', () => {
