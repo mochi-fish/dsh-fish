@@ -117,6 +117,7 @@ test('规矩放最末：在「你对自己的说法」之后、「## 这次」�
   assert.ok(at > text.indexOf('## 你对自己的说法'), '要排在后面')
   assert.ok(at < text.indexOf('## 这次'), '要在「这次」之前')
   assert.match(text, /以后所有进程按长任务来/)
+  assert.equal(text.split('以后所有进程按长任务来').length - 1, 1, '规矩在专门一节里，不再占普通判断的位置')
   assert.match(text, /和眼前的事对得上就按它来/)
 })
 
