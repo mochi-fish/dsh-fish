@@ -4,6 +4,7 @@
 
 ## 1.4.x
 
+- [1.4.3](RELEASE-NOTES-1.4.3.md)
 - [1.4.2](RELEASE-NOTES-1.4.2.md)
 - [1.4.1](RELEASE-NOTES-1.4.1.md)
 - [1.4.0](RELEASE-NOTES-1.4.0.md)
@@ -77,5 +78,9 @@
 - [0.8.2](RELEASE-NOTES-0.8.2.md)
 - [0.8.1](RELEASE-NOTES-0.8.1.md)
 - [0.8.0](RELEASE-NOTES-0.8.0.md)
+
+## 0.8 以前
+
+[0.1.0 至 0.7.5 完整改动记录](CHANGELOG-before-0.8.md)
 
 未补造仓库中不存在的逐版说明（0.9.4 缺号，历史如此）。新增正式版本时，在本目录新增 `RELEASE-NOTES-<版本>.md` 并更新此索引、根目录摘要与 README；未发布改动先记入根目录 CHANGELOG 的对应版本段。

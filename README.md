@@ -49,7 +49,7 @@
 </p>
 
 > [!NOTE]
-> **当前版本 1.4.2**（2026-12-20）。这一版修七处问题：摆旧判断对账时不再让整次叫醒失败；评论只认当天真正打开过的视频；交接页两版排序一致；回忆零命中带账本日期；系统标签消息不进聊天记忆；被拒读取留痕；没有房间标识的旧记录不再当成有效会话。详见 **[1.4.2 更新说明](https://github.com/mochi-fish/dsh-fish/blob/main/docs/releases/RELEASE-NOTES-1.4.2.md)** 和 **[发布记录](https://github.com/mochi-fish/dsh-fish/blob/main/docs/releases/README.md)**。
+> **当前版本 1.4.3**（2026-12-21）。核对做过的事时，作品里的计划不再算作动手证据。她自己定的规矩只在专门的段落出现，给其他判断留出位置。详见 **[1.4.3 更新说明](https://github.com/mochi-fish/dsh-fish/blob/main/docs/releases/RELEASE-NOTES-1.4.3.md)** 和 **[发布记录](https://github.com/mochi-fish/dsh-fish/blob/main/docs/releases/README.md)**。
 
 <details>
 <summary>📜 <b>展开近期版本演进记录（1.3.0 – 1.3.10）与历史 CHANGELOG</b></summary>

@@ -2,6 +2,13 @@
 
 这里只放近期面向使用者的摘要。逐版说明见 [发布记录索引](https://github.com/mochi-fish/dsh-fish/blob/main/docs/releases/README.md)，完整历史与迁移细节见 [历史变更记录](https://github.com/mochi-fish/dsh-fish/blob/main/docs/releases/CHANGELOG.md)。历史记录里的日期、测试数量与性能数据属于当时版本，不代表当前验证结果。
 
+## 1.4.3 — 2026-12-21
+
+- **区分打算做的事和已经做过的事。** 核对她说自己做过什么时，保留作品标题作为线索，移除作品里写的意图。只读过资料又打算动手，仍然只算读过。[#190](https://github.com/mochi-fish/dsh-fish/issues/190)
+- **她自己定的规矩只展示一次。** 规矩保留在专门的段落，给其他判断留出位置。面板、健康检查和身份文档对普通判断的计数也统一了。[#273](https://github.com/mochi-fish/dsh-fish/pull/273)
+
+[1.4.3 更新说明](https://github.com/mochi-fish/dsh-fish/blob/main/docs/releases/RELEASE-NOTES-1.4.3.md)
+
 ## 1.4.2 — 2026-12-20
 
 - **摆出旧判断对账时，不再让整次叫醒失败。** 以前记账用的函数只定义在调度器闭包里，叫醒这一路够不到，一摆对账就报 `appendMeta is not defined`，她收不到那次叫醒；现在「旧判断」正常摆上桌并记下七天冷却。
