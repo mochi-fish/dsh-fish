@@ -301,6 +301,10 @@ test('体检：判断分给谁——写到人身上的和关于世界的分开�
   assert.deepEqual(r.beliefView, { person: 2, world: 2, shown: 2, max: 3 })
   const mixed = examine([...events, said('过马路先看两边。', 1, { topic: '规矩' })])
   assert.deepEqual(mixed.beliefView, r.beliefView, '专门列出的规矩不占普通判断的位置')
+  const becoming = examine([...events, said('我想成为一个耐心的人。', 1, { topic: '想成为' })])
+  assert.deepEqual(becoming.beliefView, r.beliefView, '想成为也不占普通判断的位置')
+  const named = examine([...events, said('老王其实挺细心。', 1, { topic: '老王' })])
+  assert.deepEqual(named.beliefView, { person: 3, world: 2, shown: 2, max: 3 }, 'topic 写人名的判断也要算写到人身上')
 })
 
 test('体检：关于世界的判断多过上限时，报出这一段实际能摆几条', () => {
