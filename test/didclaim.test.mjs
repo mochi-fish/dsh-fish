@@ -278,6 +278,20 @@ test('坏账只当空：没有事件流、没有作品表也不抛', async () =>
   })
 })
 
+test('试了哪件工具核对本轮的同名回执，失败不能证明做成，旧回执不能证明重试', () => {
+  const events = [{ type: 'meta', text: 'use:im_send fail 没有这个工具' }]
+  const tried = (toolActions) => classifyClaims({ text: '我又试了一次 im_send，没发出去。', events, toolActions })[0]
+  assert.equal(tried([]).state, 'unbacked')
+  assert.equal(tried([{ name: 'her_people', ok: true }]).state, 'unbacked')
+  assert.equal(tried([{ name: 'im_send', ok: null }]).state, 'unbacked')
+  for (const ok of [false, true]) {
+    assert.equal(tried([{ name: 'im_send', ok }]).state, 'backed')
+  }
+  const toolActions = [{ name: 'her_make', ok: false, action: '纸鹤' }]
+  const rows = classifyClaims({ text: '我试过 her_make。我折了纸鹤。', toolActions })
+  assert.deepEqual(rows.map(r => [r.verb, r.state]), [['试', 'backed'], ['折', 'unbacked']])
+})
+
 test('取证：did: 账按类别分流——真产出算做过，看过算看过，读自己不算', () => {
   const events = [
     { type: 'meta', text: 'did:produce:her_make:ok:her_make:面包剑' },
@@ -363,6 +377,13 @@ test('判据：否 / 问 / 过去 / 转述 / 假设 / 带坐标 / 主语是他�
   no('他说查过了')
   no('要是查过了就能交')
   no('你也查过了吧')
+  no('它确认的同时会把全文一起给你')
+  no('验证：令 x = 1+t')
+  no('要确认她现在还认不认，用 her_recall')
+  no('你可以先核对一下')
+  no('她已经查过了')
+  assert.deepEqual(uncheckedSees('我替她查过了。我核对完了。我确认了。我验证过。', { tools: 0 }).map(s => s.verb),
+    ['查过了', '核对', '确认', '验证过'])
   no('查过了 https://example.com/a')
   no('查过了 lib/turns.js')
   no('查过了 L24')

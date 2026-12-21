@@ -844,6 +844,36 @@ test('她撤称呼 → 结账时落一条 owner-name-clear', async () => {
   }
 })
 
+test('本轮 im_send 失败能证明说过的尝试，下一轮不能沿用这次回执', async () => {
+  const root = await tmpRoot()
+  const { ctx } = fakeCtx()
+  const off = registerTurns(ctx, { root })
+  try {
+    await writeCfg(root, { archive: { enabled: false } })
+    const ask = humanMsg('试了吗')
+    const said = herMsg([{ type: 'text', text: '我又试了一次 im_send，没发出去。' }])
+    const first = [
+      { type: 'turn/start' }, ask,
+      herMsg([{ type: 'tool-call', name: 'im_send', id: 'try', arguments: '{}' }]),
+      { type: 'tool/result', data: { message: { toolCallId: 'try', isError: true } } },
+      said,
+    ]
+    const s = sessionWithLog(HER_SESSION, first)
+    for (const e of first) await ctx.emit('session/event', s, e)
+    await ctx.emit('session/event', s, { type: 'turn/end', seq: first.length })
+    const claims = async () => (await readEvents(root)).events.filter(e => e.type === 'meta' && /^claim:/.test(e.text))
+    assert.equal((await claims()).length, 0)
+    const next = [{ type: 'turn/start' }, humanMsg('现在呢'), said]
+    const again = sessionWithLog(HER_SESSION, [...first, ...next])
+    for (const e of next) await ctx.emit('session/event', again, e)
+    await ctx.emit('session/event', again, { type: 'turn/end', seq: first.length + next.length })
+    assert.match((await claims())[0].text, /unbacked 试 im_send$/)
+  } finally {
+    off()
+    await rm(root, { recursive: true, force: true, maxRetries: 20, retryDelay: 50 })
+  }
+})
+
 test('原文档案按调用编号核对行动，保留顺序，失败和没有回执都不记成做成', async () => {
   const root = await tmpRoot()
   const { ctx } = fakeCtx()
