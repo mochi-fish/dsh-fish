@@ -856,12 +856,15 @@ test('原文档案按调用编号核对行动，保留顺序，失败和没有�
       { type: 'turn/start' }, humanMsg('请收好木雕'),
       herMsg([call('empty'), call('saved'), call('list', 'list')]),
       receipt('saved'), receipt('empty'), receipt('list'),
+      herMsg([{ type: 'tool-call', name: 'her_work', id: 'read', arguments: '{"id":"k-1-book"}' }]),
+      receipt('read'),
       herMsg([call('error'), call('missing')]), receipt('error', true),
     ]
     const s = sessionWithLog(HER_SESSION, entries)
     for (const e of entries) await ctx.emit('session/event', s, e)
     const result = (session, callId, ok) => ctx.emit('tools/result', { agent: { session }, callId }, { isError: false, value: { ok } })
     await result(s, 'saved', true)
+    await result(s, 'read', true)
     await result(s, 'empty', false)
     await result(session('other'), 'empty', true)
     await ctx.emit('session/event', s, { type: 'turn/end', seq: entries.length })
