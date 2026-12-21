@@ -68,6 +68,37 @@ test('抽句：两种说法都认，宾语跟着动词走', () => {
   assert.deepEqual(claimsIn('我折了纸剑，好看吗？').map(c => c.object), ['纸剑'])
 })
 
+test('抽句：并列续句省掉「我」时接上，别的人称/否定/疑问不接', () => {
+  assert.deepEqual(
+    claimsIn('我折了纸鹤，还写了书信').map((c) => [c.verb, c.object]),
+    [['折', '纸鹤'], ['写', '书信']],
+  )
+  assert.deepEqual(
+    claimsIn('我折了扇子，还抄了刀谱，也画了扇面').map((c) => [c.verb, c.object]),
+    [['折', '扇子'], ['抄', '刀谱'], ['画', '扇面']],
+  )
+  assert.deepEqual(
+    claimsIn('我折了纸鹤，她写了书信').map((c) => c.object),
+    ['纸鹤'],
+    '后一句有她，不能算她做的',
+  )
+  assert.deepEqual(
+    claimsIn('我折了纸鹤，还没写书信，又画了扇面').map((c) => c.object),
+    ['纸鹤'],
+    '否定分句后不再往下借主语',
+  )
+  assert.deepEqual(
+    claimsIn('我折了纸鹤，还写了书信吗？').map((c) => c.object),
+    ['纸鹤'],
+    '问句那一分句不算陈述',
+  )
+  assert.deepEqual(
+    claimsIn('她说我笨，还写了信').map((c) => c.object),
+    [],
+    '前一句没有她的动手陈述，后半句不能借「我」',
+  )
+})
+
 test('不判的写法：否定、假设、转述、意愿、空宾语、看见类', () => {
   const cases = [
     '我没折过扇子',
