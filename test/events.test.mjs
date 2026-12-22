@@ -161,7 +161,7 @@ test('firedLog 计数，isSpent 分 once / 冷却两种', () => {
   assert.equal(isSpent(findTemplate('test_first'), log, { now }), false, '没出过的不算用掉')
 })
 
-// 事件复现（2026-10-24）：同一处境隔 N 天能回来，第二次回来要点她别复读。
+// 事件复现（2026-10-24）：同一处境隔 N 天能回来，第二次回来只点次数。
 // 目的不是「多出几条事件」，是让同一处冲突反复出现——性格靠复现长出来。
 test('可重复模板冷却期内不会再出', () => {
   const cfg = normalizeConfig({})
@@ -174,7 +174,7 @@ test('可重复模板冷却期内不会再出', () => {
   assert.notEqual(r?.template?.id, 'want_or_not', '冷却期内不能再回到同一件事')
 })
 
-test('冷却过了同一件事会回来，第二次就带"别复读"那句', () => {
+test('冷却过了同一件事会回来，第二次只报次数、不声称下面有上次说法', () => {
   const cfg = normalizeConfig({})
   const m = model({ stage: 2, beliefCount: 2, beliefs: [{ id: 'a', text: 'x', since: new Date().toISOString() }] })
   const now = Date.now()
@@ -189,8 +189,18 @@ test('冷却过了同一件事会回来，第二次就带"别复读"那句', () 
   const r = pick(m, cfg, today(), events, { now })
   assert.equal(r?.template?.id, 'want_or_not', '冷却过了应该回到这件事')
   assert.equal(r.occurrences, 1, '出过几次要数得清')
-  assert.ok(r.prompt.includes('第 2 次回到这件事'), '第二次回来就要点她别复读')
-  assert.ok(r.prompt.includes('要么说清为什么没变，要么改一句'))
+  assert.ok(r.prompt.includes('第 2 次回到这件事'), '第二次回来只点次数')
+  assert.ok(!r.prompt.includes('上次你的说法'), '桌面材料不保证是这张卡上次的回答')
+  assert.ok(!r.prompt.includes('要么说清为什么没变'), '不再催她解释下面不存在的旧回答')
+
+  // 第三次（occurrences=2）也只报次数，不把桌面材料说成她的回答。
+  const events2 = [...events, { type: 'meta', text: 'fired:want_or_not', ts: at(35) }]
+  const r2 = pick(m, cfg, today(), events2, { now })
+  assert.equal(r2?.template?.id, 'want_or_not')
+  assert.equal(r2.occurrences, 2)
+  assert.ok(r2.prompt.includes('第 3 次回到这件事'))
+  assert.ok(!r2.prompt.includes('上次你的说法'))
+  assert.ok(!r2.prompt.includes('要么说清为什么没变'))
 })
 
 test('refusal_seed 的条件跟自主门用同一个数（口头的「我拒绝」也算拒绝过）', () => {
@@ -210,12 +220,12 @@ test('refusal_seed 的条件在没有 facts 的夹具上也不能恒成立', () 
   assert.equal(tpl.cond(model({ refusals: [] })), true)
 })
 
-test('第一次出现时不加"别复读"那句', () => {
+test('第一次出现时不加次数尾句', () => {
   const cfg = normalizeConfig({})
   const m = model({ stage: 2, beliefCount: 2, beliefs: [{ id: 'a', text: 'x', since: new Date().toISOString() }] })
   const r = pick(m, cfg, today(), [])
   assert.equal(r.occurrences, 0)
-  assert.ok(!r.prompt.includes('次回到这件事'), '第一次没有"上次的说法"可复读')
+  assert.ok(!r.prompt.includes('次回到这件事'), '第一次不加次数尾句')
 })
 
 test('personaLine 不泄露 needs 数值/字段名/路径', () => {
