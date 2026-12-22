@@ -2,11 +2,12 @@
 
 这里只放近期面向使用者的摘要。逐版说明见 [发布记录索引](https://github.com/mochi-fish/dsh-fish/blob/main/docs/releases/README.md)，完整历史与迁移细节见 [历史变更记录](https://github.com/mochi-fish/dsh-fish/blob/main/docs/releases/CHANGELOG.md)。历史记录里的日期、测试数量与性能数据属于当时版本，不代表当前验证结果。
 
-## 1.4.3 — 2026-12-21
+## 1.4.3 — 2026-12-22
 
 - **区分打算做的事和已经做过的事。** 核对她说自己做过什么时，保留作品标题作为线索，移除作品里写的意图。只读过资料又打算动手，仍然只算读过。[#190](https://github.com/mochi-fish/dsh-fish/issues/190)
 - **她自己定的规矩只展示一次。** 规矩保留在专门的段落，给其他判断留出位置。面板、健康检查和身份文档对普通判断的计数也统一了。[#273](https://github.com/mochi-fish/dsh-fish/pull/273)
 - **核对做过的事时，并列句的后半句也认。** 「我折了纸鹤，还写了书信」以前只认前半句，现在两句都核对；续句里出现别的人称、否定或疑问时不硬认。仅在工具里发送、正文里没说的完成声明仍不纳入观察。
+- **重复回到同一件事时，不再把桌面材料说成她上次的说法。** 卡片末尾只保留「这是第 N 次回到这件事」，不再谎称她的上一句话就在下面那段记忆里。[#278](https://github.com/mochi-fish/dsh-fish/issues/278)
 
 [1.4.3 更新说明](https://github.com/mochi-fish/dsh-fish/blob/main/docs/releases/RELEASE-NOTES-1.4.3.md)
 
