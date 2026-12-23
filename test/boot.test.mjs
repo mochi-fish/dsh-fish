@@ -7,7 +7,7 @@ import { join } from 'node:path'
 import { apply, name, inject, VERSION } from '../lib/index.js'
 import { readEvents, paths, writeConfig, appendEvent } from '../lib/store.js'
 import { normalizeConfig } from '../lib/settings.js'
-import { deriveSelf } from '../lib/derive.js'
+import { deriveSelf, growthDay } from '../lib/derive.js'
 import { startScheduler, wakeNow, wakeTimeLine, shouldLogSkip } from '../lib/scheduler.js'
 import { rememberKnownTools } from '../lib/restrict.js'
 import { dateKey } from '../lib/settings.js'
@@ -195,6 +195,54 @@ test('首次启动会播种，且只播一次', async () => {
     assert.equal(events.filter((e) => e.type === 'seed').length, 1, '重启不能重复播种')
 
     h.dispose?.(); h2.dispose?.()
+  })
+})
+
+test('非空事件流没有 seed：不补默认 seed，按最早事件时间校准起点（2026-12-23）', async () => {
+  await withRoot(async (root) => {
+    const twoDaysAgo = new Date(Date.now() - 2 * 86_400_000 - 60_000).toISOString()
+    await appendEvent(
+      { type: 'utterance', text: '我还在这里。', ts: twoDaysAgo },
+      { day: 1, stage: 1, source: 'owner' },
+      root,
+    )
+    const { ctx, routes } = fakeCtx()
+    const h = track(apply(ctx, { root }))
+    assert.ok(await waitFor(() => routes.length > 0), '启动没走完')
+
+    const { events } = await readEvents(root)
+    assert.equal(events.filter((e) => e.type === 'seed').length, 0, '非空账本不能补默认 seed')
+    const start = events.find((e) => e.type === 'meta' && String(e.text).startsWith('start:'))
+    assert.ok(start, '要留一条 meta start: 记录这次起点校准')
+    assert.equal(growthDay(events, Date.now()), 3, '按最早事件时间应算到第 3 天')
+    h.dispose?.()
+  })
+})
+
+test('seed 晚于最早事件：不补新 seed，按最早事件时间校准起点（2026-12-23 用户实例）', async () => {
+  await withRoot(async (root) => {
+    const earliest = new Date(Date.now() - 2 * 86_400_000 - 60_000).toISOString()
+    await appendEvent(
+      { type: 'utterance', text: '我还在。', ts: earliest },
+      { day: 1, stage: 1, source: 'owner' },
+      root,
+    )
+    await appendEvent(
+      { type: 'seed', text: '你刚开始存在。', ts: new Date().toISOString() },
+      { day: 1, stage: 1, source: 'system' },
+      root,
+    )
+    const { ctx, routes } = fakeCtx()
+    const h = track(apply(ctx, { root }))
+    assert.ok(await waitFor(() => routes.length > 0), '启动没走完')
+    const { events } = await readEvents(root)
+    assert.ok(
+      events.some((e) => e.type === 'meta' && String(e.text).startsWith('start:')),
+      '要留一条 meta start: 记录这次起点校准',
+    )
+    assert.equal(events.filter((e) => e.type === 'seed').length, 1, '不能再补一条 seed')
+    assert.equal(growthDay(events, Date.now()), 3, '按最早事件时间应算到第 3 天')
+    h.dispose?.()
   })
 })
 

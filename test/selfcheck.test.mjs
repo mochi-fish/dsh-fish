@@ -24,7 +24,7 @@ import { dirname } from 'node:path'
 
 import { runChecks } from '../lib/selfcheck.js'
 import { registerToolRestrict, blockedTools, forgetBlockedTools } from '../lib/restrict.js'
-import { writeOwner } from '../lib/store.js'
+import { writeOwner, appendEvent } from '../lib/store.js'
 
 const HERE = dirname(fileURLToPath(import.meta.url))
 const ROOT = join(HERE, '..')
@@ -180,4 +180,79 @@ test('自检这一项的话术里没有系统词：不是"权限不足"，是"�
     assert.ok(blockedTools().length === 1)
   })
   forgetBlockedTools()
+})
+
+test('自检：非空账本缺 seed 报红，补回 seed 后转绿（2026-12-23）', async () => {
+  await withRoot(async (root) => {
+    const empty = ITEM(await runChecks({ root, net: false, host: {}, peers: [] }), 'seed')
+    assert.equal(empty.ok, true, '空账本会正常播种，不该报红')
+
+    const twoDaysAgo = new Date(Date.now() - 2 * 86_400_000 - 60_000).toISOString()
+    await appendEvent(
+      { type: 'utterance', text: '我还在。', ts: twoDaysAgo },
+      { day: 1, stage: 1, source: 'owner' },
+      root,
+    )
+    const missing = ITEM(await runChecks({ root, net: false, host: {}, peers: [] }), 'seed')
+    assert.equal(missing.ok, false)
+    assert.match(missing.detail, /没有 seed/)
+    assert.match(missing.fix, /整份数据文件夹|完整备份/)
+
+    await appendEvent(
+      { type: 'seed', text: '醒来了。', ts: twoDaysAgo },
+      { day: 1, stage: 1, source: 'system' },
+      root,
+    )
+    const fixed = ITEM(await runChecks({ root, net: false, host: {}, peers: [] }), 'seed')
+    assert.equal(fixed.ok, true, `补回 seed 后应为绿：${fixed.detail}`)
+    assert.match(fixed.detail, /第 3 天/)
+  })
+})
+
+test('自检：seed 晚于最早事件时报红；校准后转绿并仍提示（2026-12-23 用户实例）', async () => {
+  await withRoot(async (root) => {
+    const earliest = new Date(Date.now() - 2 * 86_400_000 - 60_000).toISOString()
+    await appendEvent(
+      { type: 'utterance', text: '我还在。', ts: earliest },
+      { day: 1, stage: 1, source: 'owner' },
+      root,
+    )
+    await appendEvent(
+      { type: 'seed', text: '你刚开始存在。', ts: new Date().toISOString() },
+      { day: 1, stage: 1, source: 'system' },
+      root,
+    )
+    const late = ITEM(await runChecks({ root, net: false, host: {}, peers: [] }), 'seed')
+    assert.equal(late.ok, false)
+    assert.match(late.detail, /seed 比经历晚|seed.*最早一条事件/)
+
+    await appendEvent(
+      { type: 'meta', text: `start:${Date.parse(earliest)}` },
+      { day: 3, stage: 1, source: 'system' },
+      root,
+    )
+    const calibrated = ITEM(await runChecks({ root, net: false, host: {}, peers: [] }), 'seed')
+    assert.equal(calibrated.ok, true, `校准后应为绿：${calibrated.detail}`)
+    assert.match(calibrated.detail, /起点已校准/)
+    assert.match(calibrated.detail, /seed 晚于最早事件/)
+  })
+})
+
+test('自检：meta start 比最早事件晚也报红（2026-12-23）', async () => {
+  await withRoot(async (root) => {
+    const earliest = new Date(Date.now() - 2 * 86_400_000 - 60_000).toISOString()
+    await appendEvent(
+      { type: 'seed', text: '醒来了。', ts: earliest },
+      { day: 1, stage: 1, source: 'system' },
+      root,
+    )
+    await appendEvent(
+      { type: 'meta', text: `start:${Date.now()}` },
+      { day: 1, stage: 1, source: 'system' },
+      root,
+    )
+    const item = ITEM(await runChecks({ root, net: false, host: {}, peers: [] }), 'seed')
+    assert.equal(item.ok, false)
+    assert.match(item.detail, /起点.*比经历晚/)
+  })
 })

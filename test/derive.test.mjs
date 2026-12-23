@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import {
   stageBounds, stageOf, deriveSelf, consistency, novelty,
   similarity, pickName, pickNameHit, DAY_MS, isProofOnly,
-  detectTensions, envelopeOf, seedStartAt, growthDay, startAtOf, resetDeriveCache,
+  detectTensions, envelopeOf, seedStartAt, growthDay, startAtOf, resetDeriveCache, startRepairPlan,
 } from '../lib/derive.js'
 // 2026-10-26：stability 从 derive.js 搬到 quality.js（它要用到 persona 的渲染，
 // 留在 derive 里会绕出 quality → persona → derive → quality 的环）。
@@ -94,6 +94,25 @@ test('起点可以写进事件流：快照里的 day 不再抬天数，最后一
   assert.equal(growthDay([...withMark, mark(later, 'ev_01J000000000000000000000N')], now), 31)
   // 没有 seed 也没有 start: 的老账本才退回快照，口径维护旧行为。
   assert.equal(growthDay([ev('ev_h2', 'heard', 7, '我在。', { who: { id: 'owner', name: '' } })], now), 7)
+})
+
+test('起点异常：非空账本缺 seed 或 seed 晚于最早事件，都按最早事件校准且不压过已记录的天数（2026-12-23）', () => {
+  const now = T0 + 10 * DAY_MS
+  const old = ev(ulidAt(T0), 'utterance', 1, '我还在。', { ts: new Date(T0).toISOString() })
+  const plan = startRepairPlan([old], now)
+  assert.equal(plan.startAt, T0)
+  assert.equal(plan.day, 11)
+  const lateSeed = ev(ulidAt(T0 + 2 * 3600_000), 'seed', 1, '醒来了。', { ts: new Date(T0 + 2 * 3600_000).toISOString(), source: 'system' })
+  assert.equal(startRepairPlan([old, lateSeed], now).reason, 'late-seed')
+  assert.equal(startRepairPlan([old, lateSeed], now).startAt, T0)
+  const earlySeed = ev(ulidAt(T0), 'seed', 1, '醒来了。', { ts: new Date(T0).toISOString(), source: 'system' })
+  const metaStart = ev(ulidAt(T0 + 3 * 3600_000), 'meta', 1, `start:${now}`, { ts: new Date(T0 + 3 * 3600_000).toISOString(), source: 'system' })
+  assert.equal(startRepairPlan([earlySeed, metaStart], now).reason, 'late-start')
+  const pinned = startRepairPlan([{ ...old, day: 20 }], now)
+  assert.equal(pinned.day, 20)
+  assert.equal(pinned.startAt, now - 19 * DAY_MS)
+  assert.equal(startRepairPlan([{ ...old, type: 'seed', source: 'system' }], now), null)
+  assert.equal(startRepairPlan([], now), null)
 })
 
 test('「第一次说话」不认宿主写进来的系统文本（issue #182 后续）', () => {
