@@ -2,6 +2,10 @@
 
 这里只放近期面向使用者的摘要。逐版说明见 [发布记录索引](https://github.com/mochi-fish/dsh-fish/blob/main/docs/releases/README.md)，完整历史与迁移细节见 [历史变更记录](https://github.com/mochi-fish/dsh-fish/blob/main/docs/releases/CHANGELOG.md)。历史记录里的日期、测试数量与性能数据属于当时版本，不代表当前验证结果。
 
+## 未发布
+
+- **说出去了，也确认别人看得见。** 发完评论后会再读一眼 B 站的状态：只有自己可见、还在审核或已被删除时，会如实说明，不再把「收下了」当作「大家都能看见」。@ 领养人时也补上了 B 站要求的提及信息，对方才会真的收到提醒。
+
 ## 1.4.3 — 2026-12-22
 
 - **区分打算做的事和已经做过的事。** 核对她说自己做过什么时，保留作品标题作为线索，移除作品里写的意图。只读过资料又打算动手，仍然只算读过。[#190](https://github.com/mochi-fish/dsh-fish/issues/190)

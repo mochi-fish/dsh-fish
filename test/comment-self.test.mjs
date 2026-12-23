@@ -320,7 +320,7 @@ test('老数据：探测那次失败、发完补查时，她自己补的那句�
     await postReply({ root, client, bvid: 'BV1', parentRpid: 222, text: '嗯', dateKey: dk })
     // 前提：探测失败拿不到那一条，发之前查不出是她自己的，照发，然后才补查一次记账
     assert.equal(fake.count('replyReply'), 1)
-    assert.equal(fake.count('subReplies'), 2, '探测一次、发完补查一次')
+    assert.equal(fake.count('subReplies'), 3, '探测一次、发完补查一次、读回状态一次')
 
     const rows = await creplies(root)
     assert.equal(rows.length, 1)
@@ -395,7 +395,7 @@ test('postReply：同一个视频只 view 一次，找不到被回复那条也�
     assert.equal(r.ok, true, '哪楼都找不到时退回最近那条，照发')
     assert.deepEqual(fake.posts(), [[100 + N, 7777]])
     assert.equal(fake.count('view'), 1, '候选都是同一个 bvid，aid 问一次就够')
-    assert.equal(fake.count('subReplies'), N, '每楼查一次；发完不再把刚查过的那楼重查一遍')
+    assert.equal(fake.count('subReplies'), N + 1, '每楼查一次；发完只多一次读回状态，不再重查别的楼')
   })
 })
 

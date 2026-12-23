@@ -26,7 +26,7 @@ import {
 } from '../lib/comment.js'
 import { speakOnce, registerSpeak, noteSpeakEnabled } from '../lib/speak.js'
 import { normalizeConfig, dateKey } from '../lib/settings.js'
-import { readEvents, appendEvent, paths, writeConfig, readConfig } from '../lib/store.js'
+import { readEvents, appendEvent, paths, writeConfig, readConfig, writeOwner } from '../lib/store.js'
 import { browseCountToday, itemsFromEvents, recordBrowse } from '../lib/browse.js'
 import { describeState, resetAll, backupDirFor } from '../lib/reset.js'
 
@@ -586,6 +586,58 @@ test('评论发出前会把主人称呼换成「对方」，@ 前缀保留', asy
     assert.equal(r.sent, '@时梦染 对方说你好')
     const sent = client.calls.find((c) => c[0] === 'replyAdd')[2]
     assert.equal(sent, '@时梦染 对方说你好')
+  })
+})
+
+test('发评论：给主人加的 @ 前缀带上 B 站 at_name_to_mid 提及映射（外部反馈）', async () => {
+  await withRoot(async (root) => {
+    const dk = dateKey()
+    await enableComment(root)
+    await seedLook(root, 'BV1', dk)
+    await writeOwner({ mid: 12345, nickname: '主人昵称', cookie: 'SESSDATA=x; bili_jct=y' }, root)
+    const client = fakeClient()
+
+    const r = await postComment({
+      root, client, bvid: 'BV1', dateKey: dk,
+      text: '说一句', prefix: '@主人昵称 ',
+    })
+    assert.equal(r.ok, true)
+    const call = client.calls.find((c) => c[0] === 'replyAdd')
+    assert.equal(call[2], '@主人昵称 说一句')
+    assert.deepEqual(call[3], { atNameToMid: { '主人昵称': 12345 } })
+  })
+})
+
+test('发评论：没加主人的 @ 前缀、或者前缀对不上昵称，就不硬塞提及映射', async () => {
+  await withRoot(async (root) => {
+    const dk = dateKey()
+    await enableComment(root, { perDay: 5 })
+    await seedLook(root, 'BV1', dk)
+    await writeOwner({ mid: 12345, nickname: '主人昵称', cookie: 'SESSDATA=x; bili_jct=y' }, root)
+    const client = fakeClient()
+
+    const noPrefix = await postComment({ root, client, bvid: 'BV1', text: '说一句', dateKey: dk })
+    assert.equal(noPrefix.ok, true)
+    let call = client.calls.filter((c) => c[0] === 'replyAdd').at(-1)
+    assert.deepEqual(call.slice(2), ['说一句'])
+
+    const mismatch = await postComment({
+      root, client, bvid: 'BV1', dateKey: dk,
+      text: '再一句', prefix: '@别人 ',
+    })
+    assert.equal(mismatch.ok, true)
+    call = client.calls.filter((c) => c[0] === 'replyAdd').at(-1)
+    assert.deepEqual(call.slice(2), ['@别人 再一句'])
+
+    // 昵称和正文前缀都对，但领养人没有可用的 uid：不能猜一个号来 @。
+    await writeOwner({ mid: 0, nickname: '主人昵称', cookie: 'SESSDATA=x; bili_jct=y' }, root)
+    const noMid = await postComment({
+      root, client, bvid: 'BV1', dateKey: dk,
+      text: '第三句', prefix: '@主人昵称 ',
+    })
+    assert.equal(noMid.ok, true)
+    call = client.calls.filter((c) => c[0] === 'replyAdd').at(-1)
+    assert.deepEqual(call.slice(2), ['@主人昵称 第三句'])
   })
 })
 
