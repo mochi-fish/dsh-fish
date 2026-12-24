@@ -57,6 +57,7 @@ test('classOf：自家写死，设置覆盖，外部默认 effect', () => {
 test('her_make 是产出、her_work 是只读：不占消耗额度（2026-11-23）', () => {
   assert.equal(classOf('her_make'), 'produce')
   assert.equal(classOf('her_work'), 'self')
+  assert.equal(classOf('her_shelf'), 'self')
   const now = Date.now()
   const spent = [0, 1].map((i) => did({ cls: 'consume', tool: 'bili_watch', key: `bili_watch:BV${i}`, ts: now - HOUR }))
   const r = checkDoing({ name: 'her_make', args: { title: '盆花的空位' }, events: spent, now, config: { proactive: { consumePerDay: 1 } } })

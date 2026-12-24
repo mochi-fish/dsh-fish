@@ -49,6 +49,7 @@ import { registerLetter } from '../lib/letter.js'
 import { registerNote } from '../lib/note.js'
 import { registerAppoint } from '../lib/appoint.js'
 import { registerMake } from '../lib/make.js'
+import { registerShelf } from '../lib/shelf.js'
 import { registerBringBack } from '../lib/keep.js'
 import { registerAsk } from '../lib/ask.js'
 import { registerPronounAsk } from '../lib/pronounask.js'
@@ -109,6 +110,7 @@ function registerAllTools(root) {
     registerNote(ctx, { root })
     registerAppoint(ctx, { root })
     registerMake(ctx, { root })
+    registerShelf(ctx, { root })
     registerBringBack(ctx, { root })
     registerAsk(ctx, { root })
     registerPronounAsk(ctx, { root })
