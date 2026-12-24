@@ -140,7 +140,7 @@
 
 | 你当初怎么装的 | 怎么升 | 会发生什么 |
 | --- | --- | --- |
-| npm / GitHub（含旧裸包名） | 设置 → 大肥鱼 → 插件 → 选择 release / beta → 检查更新 → 下载 → 重启安装 | release 仅在档案声明 scoped 依赖时先移除旧解析，旧裸包安装直接添加正式包；beta 锁定完整 commit。两通道安装后按内容核对每个文件都来自验过的归档（包清单仅忽略 `gitHead` 与 JSON 排版）；自动清理旧裸名依赖键与 `bundles` 条目，旧目录改名为 `.disabled-<时间戳>` 留底。升级前备份 profile 与插件包；中断且插件无法加载时，可通过 `updates/recover-last.cmd` 从本机备份离线恢复。|
+| npm / GitHub（含旧裸包名） | 设置 → 大肥鱼 → 插件 → 选择 release / beta → 检查更新 → 下载 → 重启安装 | release 仅在档案声明 scoped 依赖时先移除旧解析，旧裸包安装直接添加正式包；beta 锁定完整 commit。安装前先关掉当前这个桌面应用（按进程号，不影响同机其他实例），装完自动重开。两通道安装后按内容核对每个文件都来自验过的归档（包清单仅忽略 `gitHead` 与 JSON 排版）；自动清理旧裸名依赖键与 `bundles` 条目，旧目录改名为 `.disabled-<时间戳>` 留底。升级前备份 profile 与插件包；中断且插件无法加载时，可通过 `updates/recover-last.cmd` 从本机备份离线恢复。|
 | `link:` 源码目录 | 先关应用，跑 `node scripts/fix-legacy-link.mjs --write`（不加 `--write` 为预览） | 自动建好 `node_modules/@ssamurias/dsh-fish`、更新依赖键并停用旧裸名链接（中文路径建议先建 ASCII junction） |
 | 停在 0.8.9 或 0.8.8 及更早 | 手动执行 `plugin --profile <profile> add "@ssamurias/dsh-fish"`，再跑一次 `node scripts/fix-legacy-link.mjs --profile <profile> --write` | 清理残留裸名 `dsh-fish` 键与旧 `bundles` 条目，确保满足「`dependencies` 有全名、`bundles` 有全名、`node_modules` 无裸名目录」三条绿线 |
 
@@ -407,7 +407,7 @@
 lib/        插件本体，249 个模块。入口是 index.js，她看到的那段提示词在 persona.js，
             她唯一的写入口是 capture.js，判断规则的四层在 rules.js，默认值只在 settings.js，
             契约类型在 types.d.ts；浏览器那半边在 client.js（分片源码在 lib/client/）
-test/       340 个测试文件，node --test 直接跑，全量 4894 条
+test/       341 个测试文件，node --test 直接跑，全量 4897 条
 media/      README 与设置页用到的图
 scripts/    安装迁移与前端拼接脚本（fix-legacy-link.mjs、build-client.mjs）
 tools/      命令行自检（check-install.mjs，零依赖，插件没加载也能跑）

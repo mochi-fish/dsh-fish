@@ -386,6 +386,38 @@ test('安装脚本：先等宿主退出、备份、装、校验版本、失败�
   assert.doesNotMatch(script, /[\u4e00-\u9fa5]/, '安装脚本不该含中文')
 })
 
+test('安装脚本：桌面版先关主进程再关 host，重开前清掉 Node 模式变量（issue #279）', () => {
+  const base = {
+    version: '0.6.14', profileDir: 'C:\\p', exe: 'C:\\App\\DeepSeek Harness.exe', logFile: 'C:\\l.log',
+    backupDir: 'C:\\b', hostName: 'DeepSeek Harness.exe', pid: 4321,
+  }
+  const lines = scriptFor({ ...base, appPid: 1234 }).split('\r\n')
+  const at = (text) => {
+    const i = lines.findIndex((line) => line.startsWith(text))
+    assert.notEqual(i, -1, `脚本里要有：${text}`)
+    return i
+  }
+  const guard = at('tasklist /FI "PID eq 1234" /FI "IMAGENAME eq DeepSeek Harness.exe"')
+  assert.equal(lines[guard + 1], 'if errorlevel 1 goto killhost', '父进程不是同名应用就不碰它')
+  assert.ok(guard < at('taskkill /F /PID 1234'), '先核对镜像名再关')
+  assert.ok(at('taskkill /F /PID 1234') < at(':appwait'), '关了要等它退出')
+  assert.ok(at(':appwait') < at(':killhost'))
+  assert.ok(at(':killhost') < at('taskkill /F /PID 4321'), '主进程先没，host 再没，才不会弹崩溃框')
+  const kills = lines.filter((line) => line.startsWith('taskkill'))
+  assert.equal(kills.length, 2)
+  for (const line of kills) assert.doesNotMatch(line, / \/(IM|T)\b/, '不按名字杀，也不杀整棵树（脚本自己在树里）')
+  for (const [, label] of lines.join('\n').matchAll(/goto (\w+)/g)) {
+    assert.equal(lines.filter((line) => line === `:${label}`).length, 1, `标签 :${label} 要有且只有一个`)
+  }
+  assert.equal(at('set "ELECTRON_RUN_AS_NODE="'), at('start "" ') - 1, '带着这个变量重开，窗口出不来')
+
+  assert.ok(at('set "PATH=%SystemRoot%\\System32;%PATH%"') < at('timeout /t 2'), 'find / timeout 要用系统自带的，不能被 Git 的同名工具顶掉')
+
+  const hostOnly = scriptFor(base)
+  assert.ok(!hostOnly.includes(':killhost'), '拿不到父进程号时只关 host')
+  assert.equal(hostOnly.match(/^taskkill /gm).length, 1)
+})
+
 test('安装脚本：路径里的百分号与换行不能把批处理念错（2026-12-07，审查报告 P1-11）', () => {
   const script = scriptFor({
     version: '0.6.14',
@@ -699,6 +731,8 @@ test('安装：写好脚本、起在子进程里、状态切到 installing', asy
     const script = cmdBytes.toString('utf8')
     assert.ok(script.includes('v0.6.14'))
     assert.ok(script.includes('taskkill'))
+    assert.ok(script.includes(`taskkill /F /PID ${process.ppid} `), '默认带上父进程号（桌面主进程）')
+    assert.ok(script.includes(`taskkill /F /PID ${process.pid} `), 'host 自己的进程号')
   } finally {
     await rm(base, { recursive: true, force: true })
   }
