@@ -39,7 +39,7 @@
 - 🌊 **[Paired Single-Session Companion Architecture: `mochi-fish/fish-sessionless`](https://github.com/mochi-fish/fish-sessionless)**
 
 > [!NOTE]
-> **Current Version: `1.4.4`** (2026-12-24). Self-updates in the Windows desktop app no longer end with a false crash dialog. If the record of her first day is missing or arrives late, her day count no longer restarts from day 1. After posting a Bilibili comment, she checks whether other people can see it. See the [1.4.4 release notes](https://github.com/mochi-fish/dsh-fish/blob/main/docs/releases/RELEASE-NOTES-1.4.4.md) and [release history](https://github.com/mochi-fish/dsh-fish/blob/main/docs/releases/README.md) in Chinese.
+> **Current Version: `1.4.3`** (2026-12-22). A plan in a work description no longer counts as evidence that she acted on it. Her own rules appear once in their dedicated section, leaving room for other beliefs. Repeated cards no longer claim that the material shown below is her previous answer. See the [1.4.3 release notes](https://github.com/mochi-fish/dsh-fish/blob/main/docs/releases/RELEASE-NOTES-1.4.3.md) and [release history](https://github.com/mochi-fish/dsh-fish/blob/main/docs/releases/README.md) in Chinese.
 
 ---
 

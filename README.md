@@ -49,7 +49,7 @@
 </p>
 
 > [!NOTE]
-> **当前版本 1.4.4**（2026-12-24）。Windows 桌面版自更新后不再误报崩溃。开头那条记录丢了或来迟时，天数不会从第 1 天重算。发完 B 站评论会再确认别人看不看得见。详见 **[1.4.4 更新说明](https://github.com/mochi-fish/dsh-fish/blob/main/docs/releases/RELEASE-NOTES-1.4.4.md)** 和 **[发布记录](https://github.com/mochi-fish/dsh-fish/blob/main/docs/releases/README.md)**。
+> **当前版本 1.4.3**（2026-12-22）。核对做过的事时，作品里的计划不再算作动手证据。她自己定的规矩只在专门的段落出现，给其他判断留出位置；重复摆回同一件事时，卡片也不再谎称下面那段记忆就是她上次的说法。详见 **[1.4.3 更新说明](https://github.com/mochi-fish/dsh-fish/blob/main/docs/releases/RELEASE-NOTES-1.4.3.md)** 和 **[发布记录](https://github.com/mochi-fish/dsh-fish/blob/main/docs/releases/README.md)**。
 
 <details>
 <summary>📜 <b>展开近期版本演进记录（1.3.0 – 1.3.10）与历史 CHANGELOG</b></summary>
