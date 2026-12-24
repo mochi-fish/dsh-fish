@@ -1,3 +1,11 @@
+## 1.4.4 — 2026-12-24
+
+测试基线 **4897 条（341 个测试文件）**，其中 2 条只在 Windows 上跑。
+
+- **Windows 桌面版自更新不再误报崩溃（#279、#282）。** `lib/selfupdate.js` 的安装脚本先按 `process.ppid` 关桌面主进程（核对镜像名，对不上就只关 host），最多等 10 秒，再按进程号关 host；重开前清掉继承来的 `ELECTRON_RUN_AS_NODE`。脚本把 `System32` 放到 `PATH` 最前，免得 Git for Windows 的同名 `find` / `timeout` 让等待和进程检查失效。新增 `test/selfupdate-win32-run.test.mjs`，在 Windows 上用 node 副本代替 Electron，真的执行一遍脚本。
+- **起点缺失或迟到时不再重算天数（1342411）。** `lib/derive.js` 新增 `startRepairPlan()`：非空账本没有 seed、起点晚于最早一条事件，或按现有起点算出的天数小于记录里最大的 `day` 时，只追加一条 `meta start:` 校准，不改旧行；`lib/selfcheck.js` 新增「起点」项。
+- **B 站评论读回可见性并补上提及映射（253284e）。** 发出后读一次状态，`self` / `audit` / `gone` 如实写进回执，读不到不影响「已发出」的结论；正文确实以 `@主人` 开头时才带 `at_name_to_mid`。
+
 ## 1.4.3 — 2026-12-22
 
 - **区分打算做的事和已经做过的事。** 核对她说自己做过什么时，保留作品标题作为线索，移除作品里写的意图。只读过资料又打算动手，仍然只算读过。[#190](https://github.com/mochi-fish/dsh-fish/issues/190)
