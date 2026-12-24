@@ -110,6 +110,12 @@ async function run({ parentIsApp }) {
       FISH_NODE: process.execPath, FISH_PNPM: file('pnpm.mjs'), FISH_SELFUPDATE: SELFUPDATE,
       NODE_OPTIONS: `--require "${file('preload.cjs').replaceAll('\\', '/')}"`,
     }
+    // 模拟 PATH 里排在前面的同名工具（Git for Windows 的 GNU find / timeout）：脚本必须用系统自带的。
+    const shadow = join(base, 'shadow')
+    await mkdir(shadow)
+    for (const name of ['find.cmd', 'timeout.cmd']) await writeFile(join(shadow, name), '@exit /b 1\r\n')
+    const pathKey = Object.keys(env).find((key) => key.toUpperCase() === 'PATH')
+    env[pathKey] = `${shadow};${env[pathKey]}`
     delete env.ELECTRON_RUN_AS_NODE
     delete env.NODE_TEST_CONTEXT
     const start = (exe, script) => {

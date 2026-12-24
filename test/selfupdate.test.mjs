@@ -411,6 +411,8 @@ test('安装脚本：桌面版先关主进程再关 host，重开前清掉 Node 
   }
   assert.equal(at('set "ELECTRON_RUN_AS_NODE="'), at('start "" ') - 1, '带着这个变量重开，窗口出不来')
 
+  assert.ok(at('set "PATH=%SystemRoot%\\System32;%PATH%"') < at('timeout /t 2'), 'find / timeout 要用系统自带的，不能被 Git 的同名工具顶掉')
+
   const hostOnly = scriptFor(base)
   assert.ok(!hostOnly.includes(':killhost'), '拿不到父进程号时只关 host')
   assert.equal(hostOnly.match(/^taskkill /gm).length, 1)
