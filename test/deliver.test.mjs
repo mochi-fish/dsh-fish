@@ -63,15 +63,31 @@ test('正文是空的：她不该看见一句可被解读的话', () => {
   assert.equal(fishMessage(undefined).content[0].text, WAKE_PING)
 })
 
-test('不许再挂 form/summary：那是轮触发条，宿主根本不读', () => {
+test('仍不挂 form/summary：这一轮只给标题 label', () => {
   // 2026-11-05（用户 m02223）真机复核：叫醒消息是开启这一轮的那条，前端走
   // TurnTriggerNodeView，标题只看 source.kind；contextBody 的 notice 分支画的是
-  // 轮内注入的上下文。form/summary 写上去没有任何效果，留着只会骗下一个人。
+  // 轮内注入的上下文。2026-12-25（issue #281）：支持来源说明的前端会读
+  // source.summary，但这次仍然决定不写它；form 依旧无效。
   const plain = fishMessage(WAKE_PING, { rpcId: 'wake-2' })
   assert.equal('form' in plain.source, false)
   assert.equal('summary' in plain.source, false)
   assert.deepEqual(Object.keys(plain.source).sort(), ['kind', 'rpcId'])
   assert.equal(plain.content[0].text, WAKE_PING)
+})
+
+test('label：只写这一轮怎么醒的，可选，去空白；没有就不写', () => {
+  const a = fishMessage(WAKE_PING, { label: '  你手动叫醒了她 \n' })
+  assert.equal(a.source.label, '你手动叫醒了她')
+  assert.equal('summary' in a.source, false, '标题之外不写说明')
+  assert.equal('form' in a.source, false)
+  assert.deepEqual(Object.keys(a.source).sort(), ['kind', 'label'])
+  assert.equal(a.content[0].text, WAKE_PING, 'label 不改正文')
+
+  for (const label of [undefined, '', ' \n\t ']) {
+    const m = fishMessage(WAKE_PING, { label })
+    assert.equal('label' in m.source, false, '空 label 不该落字段')
+    assert.deepEqual(Object.keys(m.source).sort(), ['kind'])
+  }
 })
 
 test('来源名落在机器消息那一档：她自己醒来的话不算「他来过」', () => {
@@ -90,6 +106,16 @@ test('投递：走 followup，并立刻 flush 一次', async () => {
   assert.equal(agent.got[0].source.rpcId, 'wake-1')
   assert.equal(flushed.length, 1, 'followup 之后必须显式 flush，否则卡片要等宿主下一拍')
   assert.equal(flushed[0], agent.session, 'flush 的对象是 agent 上那条会话')
+})
+
+test('投递把 label 带进 source；正文仍是空白信号', async () => {
+  const agent = fakeAgent({ id: 'session-1' })
+  const out = await deliverWake({}, fakeSc({ agent }), 'session-1', { label: '翻一翻 B 站' })
+  assert.equal(out.ok, true)
+  assert.equal(agent.got.length, 1)
+  assert.equal(agent.got[0].source.label, '翻一翻 B 站')
+  assert.equal('summary' in agent.got[0].source, false)
+  assert.equal(agent.got[0].content[0].text, WAKE_PING)
 })
 
 test('flush 抛错不影响投递结论：消息已经进了收件箱', async () => {

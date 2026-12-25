@@ -8,7 +8,7 @@ import { apply, name, inject, VERSION } from '../lib/index.js'
 import { readEvents, paths, writeConfig, appendEvent } from '../lib/store.js'
 import { normalizeConfig } from '../lib/settings.js'
 import { deriveSelf, growthDay } from '../lib/derive.js'
-import { startScheduler, wakeNow, wakeTimeLine, shouldLogSkip } from '../lib/scheduler.js'
+import { startScheduler, wakeNow, wakeTimeLine, wakeLabel, shouldLogSkip } from '../lib/scheduler.js'
 import { rememberKnownTools } from '../lib/restrict.js'
 import { dateKey } from '../lib/settings.js'
 import { writeSelfDoc } from '../lib/selfdoc.js'
@@ -547,12 +547,13 @@ test('唤醒消息只剩一句触发语，处境走 system prompt 段不进对�
     assert.equal(prompts.length, 1)
     const text = prompts[0].content[0].text
 
-    // 2026-11-05（用户 m02223 真机复核）：这条消息是开启这一轮的「回合触发条」，
-    // 前端标题只看 source.kind；form/summary 对触发条无效，客户端也没有小胶囊那种画法。
-    // 正文仍是空白信号 —— 写什么都会被她当成别人说的话。
+    // 2026-11-05（用户 m02223 真机复核）：这条消息是开启这一轮的「回合触发条」。
+    // 2026-12-25（issue #281）：前端支持来源标题后，手动叫醒要带上可读的 label；
+    // form 仍然无效、summary 这次仍然不写。正文仍是空白信号。
     assert.equal(prompts[0].source.kind, 'fish-wake', '来源必须是 fish-wake，否则前端又画成用户气泡')
-    assert.equal('form' in prompts[0].source, false, '触发条不读 form，别再加回来')
-    assert.equal('summary' in prompts[0].source, false, '触发条不读 summary，别再加回来')
+    assert.equal(prompts[0].source.label, '你手动叫醒了她')
+    assert.equal('form' in prompts[0].source, false, '不写 form')
+    assert.equal('summary' in prompts[0].source, false, '本轮不写 summary')
     assert.equal(text.trim(), '', `正文必须还是空白信号，现在是：${text.slice(0, 80)}`)
     // 2026-10-26（用户 m00507）：原来是「……」，她当成用户发来的一句话去猜，
     // 侧栏标题还被生成成「Error」。
@@ -948,6 +949,15 @@ test('叫醒的时间行：手动的说清谁按的，定时的说清是她自�
     '现在是 20:43。',
     '约定对象也叫「到点」',
   )
+})
+
+test('叫醒的来意：每种醒法都有短标签，没对上的不写', () => {
+  assert.deepEqual(
+    ['mention', 'proactive', 'browse', 'manual', 'appoint', 'think', 'free', 'scheduled'].map(wakeLabel),
+    ['B 站有人 @ 她', '主动开口', '翻一翻 B 站', '你手动叫醒了她', '约定到点', '想一想', '空醒', '定时醒来'],
+  )
+  assert.equal(wakeLabel('unknown'), '', '没对上的缘由不写')
+  assert.equal(wakeLabel(), '')
 })
 
 // 回归（2026-10-28 用户发来的运行日志）：22:15→23:00 每分钟一条
