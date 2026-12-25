@@ -1245,3 +1245,26 @@ test('到了重看日的锚：醒来只提一次并记 meta；soul 关着不提'
     clearWakeSection()
   })
 })
+
+// 首醒那几行「隔了多久没有动静、睡前最后写下的」可以在配置里关掉；「你刚醒」照说。
+test('dream.sleepFacts：缺省照摆；写 false 时首醒不摆那几行', async () => {
+  assert.deepEqual(normalizeConfig({}).dream, { enabled: true }, '没写就不加，config.json 形状不变')
+  assert.deepEqual(normalizeConfig({ dream: { sleepFacts: false } }).dream, { enabled: true, sleepFacts: false })
+  assert.deepEqual(normalizeConfig({ dream: { sleepFacts: true } }).dream, { enabled: true })
+  for (const [dream, shown] of [[{}, true], [{ sleepFacts: false }, false]]) {
+    await withRoot(async (root) => {
+      clearWakeSection()
+      await writeConfig(normalizeConfig({ browse: { enabled: false }, dream }), root)
+      const now = new Date()
+      now.setHours(9, 0, 0, 0)
+      const night = new Date(now.getTime() - 10 * 3_600_000).toISOString()
+      await appendEvent({ type: 'utterance', text: '睡前想着那盏灯。', ts: night }, { day: 1, stage: 1, source: 'system' }, root)
+      const { ctx } = fakeCtx()
+      const r = await wakeNow(ctx, { root, now })
+      assert.equal(r.ok, true, JSON.stringify(r))
+      const wake = getWakeSection()
+      assert.match(wake, /你刚醒。/)
+      assert.equal(/没有别的动静/.test(wake), shown, wake)
+    })
+  }
+})
