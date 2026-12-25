@@ -17,7 +17,7 @@ import { join } from 'node:path'
 
 import { registerMake, noteKeepVersions } from '../lib/make.js'
 import { useText } from '../lib/use.js'
-import { readWorks, listWorks } from '../lib/works.js'
+import { readWorks, listWorks, worksFile } from '../lib/works.js'
 import { askKeepsake, decideKeepsake, keepsakesDir, keepsakesFile, readKeepsakes } from '../lib/keepsake.js'
 
 async function withRoot(fn) {
@@ -343,5 +343,107 @@ test('「只留最后一版」开关换了，两个工具的说明跟着换，�
 
     noteKeepVersions(true)
     assert.match(make.description, /每一版都留着/)
+  })
+})
+
+test('her_make list：超过一屏说明总件数，keyword 能筛出最早的旧作品', async () => {
+  await withRoot(async (root) => {
+    const items = Array.from({ length: 12 }, (_, i) => {
+      const last = i === 11
+      return {
+        id: `w-${i}`,
+        title: last ? '冬夜的纸灯' : `寻常作品${i}`,
+        state: last ? 'done' : 'wip',
+        line: last ? '纸灯与夏夜，烧了一半。' : `普通摘要${i}`,
+        intent: last ? '把纸灯画得安静一点。' : '',
+        versions: [
+          { v: 1, at: NOW + i, file: `works/w-${i}/v1.md`, kind: 'text' },
+          { v: 2, at: NOW + i + 1, file: `works/w-${i}/v2.md`, kind: 'text' },
+        ],
+        createdAt: NOW + i,
+        updatedAt: NOW + 1000 - i,
+      }
+    })
+    await writeFile(worksFile(root), JSON.stringify({ version: 1, items }))
+    const make = withTools(root).get('her_make')
+
+    const first = await make.execute({ action: 'list' })
+    assert.equal(first.ok, true)
+    assert.equal(first.text.split('\n').length, 11, '十件作品 + 一行总数提示')
+    assert.ok(!first.text.includes('冬夜的纸灯'), '默认只列最近十件')
+    assert.match(first.text, /一共留过 12 件，这里先列最近 10 件/)
+    assert.equal(make.output.render({ action: 'list' }, first)[0].text, first.text)
+
+    const hit = await make.execute({ action: 'list', keyword: '纸灯' })
+    assert.match(hit.text, /《冬夜的纸灯》第 2 版 · 收起来了/)
+    assert.match(hit.text, /和「纸灯」对得上的有 1 件/)
+    assert.ok(!hit.text.includes('寻常作品0'))
+
+    const lineHit = await make.execute({ action: 'list', keyword: '夏夜' })
+    assert.match(lineHit.text, /《冬夜的纸灯》/)
+    const intentHit = await make.execute({ action: 'list', keyword: '安静一点' })
+    assert.match(intentHit.text, /《冬夜的纸灯》/)
+
+    const miss = await make.execute({ action: 'list', keyword: '不存在' })
+    assert.equal(miss.text, '（没有和「不存在」对得上的作品；现在一共留过 12 件）')
+  })
+})
+
+test('her_work：翻不到准确名字时列出相近标题与版本状态，写入口仍要全名', async () => {
+  await withRoot(async (root) => {
+    const { get } = withTools(root)
+    const make = get('her_make')
+    const read = get('her_work')
+    await make.execute({ title: '冬夜的纸灯', text: '一稿。' })
+    await make.execute({ action: 'revise', title: '冬夜的纸灯', text: '二稿。' })
+    await make.execute({ action: 'finish', title: '冬夜的纸灯' })
+
+    const miss = await read.execute({ title: '纸灯' })
+    assert.equal(miss.ok, false)
+    assert.match(miss.note, /相近/)
+    assert.match(miss.note, /《冬夜的纸灯》/)
+    assert.match(miss.note, /第 2 版 · 收起来了/)
+    assert.match(read.output.render({ title: '纸灯' }, miss)[0].text, /^\[没翻到：.*《冬夜的纸灯》/)
+
+    const exact = await read.execute({ title: '冬夜的纸灯' })
+    assert.equal(exact.ok, true)
+    assert.match(exact.text, /二稿/)
+
+    const badWrite = await make.execute({ action: 'revise', title: '纸灯', text: '不该写进旧账。' })
+    assert.equal(badWrite.ok, false)
+    assert.equal((await readWorks(root)).items.length, 1)
+    assert.equal((await readWorks(root)).items[0].versions.length, 2)
+  })
+})
+
+test('her_work：相近候选最多五件，按最近留下排序', async () => {
+  await withRoot(async (root) => {
+    const items = Array.from({ length: 7 }, (_, i) => ({
+      id: `w-${i}`,
+      title: `旧纸灯${i}`,
+      state: 'wip',
+      versions: [{ v: 1, at: NOW + i, file: `works/w-${i}/v1.md`, kind: 'text' }],
+      createdAt: NOW + i,
+      updatedAt: NOW + 1000 - i,
+    }))
+    await writeFile(worksFile(root), JSON.stringify({ version: 1, items }))
+    const miss = await withTools(root).get('her_work').execute({ title: '纸灯' })
+    assert.equal(miss.ok, false)
+    assert.equal((miss.note.match(/《/g) || []).length, 5)
+    assert.match(miss.note, /旧纸灯0/)
+    assert.doesNotMatch(miss.note, /旧纸灯6/)
+  })
+})
+
+test('回看类工具说明从入口写起，不出现文件工具或权限字样', async () => {
+  await withRoot(async (root) => {
+    const { get } = withTools(root)
+    const work = get('her_work')
+    assert.match(work.description, /回看自己以前留下的东西/)
+    assert.match(work.description, /做过的作品都收在这里/)
+    assert.doesNotMatch(work.description, /文件|权限|限制/)
+    const make = get('her_make')
+    assert.match(make.description, /keyword/)
+    assert.ok(!make.description.includes('他'))
   })
 })

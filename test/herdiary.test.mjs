@@ -80,6 +80,20 @@ test('list=true：只回日期清单，不带正文', async () => {
   }
 })
 
+test('说明从回看日记写起，保留 her_recall 的入口且不提文件工具', async () => {
+  const root = await tmpRoot()
+  try {
+    const desc = toolFor(root).description
+    assert.match(desc, /普通回忆里不会混进日记/)
+    assert.match(desc, /旧日记按日期收在这里/)
+    assert.match(desc, /her_recall/)
+    assert.match(desc, /kind="diary"/)
+    assert.doesNotMatch(desc, /文件|权限|限制/)
+  } finally {
+    await rm(root, { recursive: true, force: true, maxRetries: 20, retryDelay: 50 })
+  }
+})
+
 test('参数只认 YYYY-MM-DD：路径传不进来', async () => {
   const root = await tmpRoot()
   try {
