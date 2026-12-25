@@ -462,6 +462,28 @@ test('pre-step 注入过受众门：共用会话不摆，自己屋里才摆', as
   } finally { await dispose?.() }
 }))
 
+test('旧历史压缩或归档以后，摆过的日常记忆还会再摆', async () => withRoot(async root => {
+  const { hooks, dispose } = await boot(root)
+  try {
+    const { events } = await readEvents(root)
+    await writeFile(dailyFile(root), JSON.stringify({ ownerId: events[0].id, throughEventId: events.at(-1).id,
+      snapshot: { schema: 'dsh.memory-snapshot', version: 1, ownerId: events[0].id, entries: [{ id: 'mem-1',
+        entry: { content: '黄铜望远镜放在柜子里。', title: '黄铜望远镜', status: 'active', context: { channelId: 'owner:desk' } } }] } }))
+    const session = { header: { id: 'fish-desk' } }
+    const decision = { kind: 'enter', messages: [{ id: 'h1', role: 'user', source: { kind: 'user', rpcId: 'r-1' }, content: [{ type: 'text', text: '望远镜在哪' }] }] }
+    const placed = async () => (await hooks['agent/pre-step']({ agent: { session } }, async () => decision)).messages.length === 2
+    const ended = (id, data = {}) => hooks['session/event']({ header: { id } }, { type: 'compaction/end', data })
+    assert.equal(await placed(), true)
+    assert.equal(await placed(), false, '同一段不每轮重摆')
+    ended('fish-other')
+    ended('fish-desk', { error: 'busy' })
+    assert.equal(await placed(), false, '别的会话压缩、这条会话没压成，都不重摆')
+    ended('fish-desk')
+    assert.equal(await placed(), true, '压缩以后上次那段已经不在请求里')
+    assert.equal(await placed(), false)
+  } finally { await dispose?.() }
+}))
+
 test('事件触发的自动隐私保护也拦住 pre-step 的私聊记忆注入', async () => withRoot(async root => {
   const { hooks, dispose, tool } = await boot(root)
   try {
