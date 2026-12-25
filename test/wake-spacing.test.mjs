@@ -192,7 +192,7 @@ test('落点之后不再一分钟一个地连着叫；第二次等时间到、�
       h.emit('turn/end')
       advance(61_000); await s.tick()
       assert.equal(h.prompts.length, 2, '她说完了再叫第二次')
-      assert.equal(h.prompts[1].req.message.source.label, '空醒')
+      assert.equal(h.prompts[1].req.message.source.label, '定时醒来')
 
       h.emit('turn/start') // 第二次醒来的这一轮迟迟没结束
       await sleep(40)
