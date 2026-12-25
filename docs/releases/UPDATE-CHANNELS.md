@@ -6,6 +6,10 @@
 
 安装脚本对已下载归档执行内容核对：`pnpm add github:…#<sha>` 会重新拉一份 beta 归档，release 也可能因缓存或同版本锁定而保留旧目录，包名、版本和顶层目录名都不足以证明装上的就是下载时验过的那份字节。安装脚本会把 `node_modules/@ssamurias/dsh-fish` 里每个文件按 SHA-256 与本地验过的归档逐一对上；`package.json` 解析后仅忽略包管理器补入的 `gitHead`，忽略对象键顺序和排版差异，再核对全部字段，入口、模块类型、依赖和脚本均不能变化。归档里没有的、内容不同的、缺入口文件的，一律回滚到升级前的备份。仓库归档里还带着测试和 CI 文件，它们本来就不进 `node_modules`，所以只要求「装进去的每一份都能在归档里找到同一份」，不要求两边文件数相同。切回 release 前会先清掉旧 beta 的包解析，避免同版本号被 pnpm 判成 `Already up to date`。
 
+Windows 安装脚本先关桌面主进程，再关 host（[#279](https://github.com/mochi-fish/dsh-fish/issues/279)）。host 是主进程的子进程，主进程没要求它停时，它只要退出就会被报成崩溃，与退出码无关。主进程号取自 host 的 `process.ppid`，关之前核对镜像名与当前 exe 一致，对不上就只关 host；全程按进程号，不按镜像名，也不用 `taskkill /T`（脚本自己就在这棵进程树里）。主进程 10 秒内没退出时记进 `last.log` 并继续。重开应用前清掉从 host 继承的 `ELECTRON_RUN_AS_NODE`，否则 Electron 会以普通 Node 启动、没有窗口。脚本开头把 System32 放到 `PATH` 最前：Git for Windows 的 GNU `find` / `timeout` 若排在前面，等待会被跳过，进程检查也会失效。
+
+`test/selfupdate-win32-run.test.mjs` 在 Windows CI 上真的执行这份脚本（走 `armInstall`、wscript 和 `.vbs`），核对主进程先没、host 后没，两者都没了以后仍能装完并重开，重开时环境里没有 `ELECTRON_RUN_AS_NODE`，同名的无关进程还活着，以及父进程不是同名应用时只关 host。测试里的主进程和 host 都是改名的 `node.exe`，pnpm 是假的。**没有测到的是 Electron 本体**：真实的 DSH Desktop 是否不再弹窗、窗口是否重新出现、安装体里 host 的父进程是否就是主进程，仍需真机确认。
+
 检查过的目标会落盘（`updates/verified-target.json`），下载只接受 24 小时内检查过的那一个目标；服务重启、换个页面点下载都仍按它校验，不会退回「只要版本号形状对就下」。这个文件只是防误操作的界面闸门，**不是安全边界**：能写数据目录的同进程插件或本机程序仍可改它。仅 npm 官方源提供的 `dist.integrity` / `dist.shasum` 会保存为下载校验依据；镜像或 GitHub 返回同版本时不会采信镜像自报摘要。设置页选择通道会作废此前准备的下载与检查目标，并把界面提示从「有新版」改成「切回正式版」。下载/安装进行中不能切换；切回 release 时即使正式包版本号相同或较低，也可以用正式包替换 beta。开发用 `link:` / `file:` 安装仍禁止自动覆盖。检查、下载、重启安装继续分别由用户触发；不会自动跟随提交部署。
 
 release 安装前先检查档案 `package.json` 是否声明 `@ssamurias/dsh-fish`，存在时才移除以清掉 beta 解析；只有旧裸包 `dsh-fish` 的档案跳过这一步，继续添加正式包，再由整理脚本停用旧裸包。每次安装的备份目录追加独立事务 ID，重试相同版本或相同 beta 提交也不会混入上次备份的文件。备份失败时终止安装，整理旧依赖失败时回滚；PATH 上的 `pnpm.cmd` 通过 `call` 调用，执行后继续校验。回滚在 `pnpm install` 完成后重新恢复备份里的 `.dsh-update.json`，确保安装通道与恢复后的代码一致。
@@ -16,4 +20,4 @@ release 安装前先检查档案 `package.json` 是否声明 `@ssamurias/dsh-fis
 
 切通道、下载与安装的写请求都要求宿主核实的 `principal.kind === 'owner'`，并校验 JSON、自定义请求头与同源条件；旧宿主未提供主人身份证明时拒绝写操作。仅有浏览器请求头不构成主人身份。
 
-自动测试使用模拟 GitHub、临时 profile 和安装脚本。另在 Windows 本机以 pnpm 10.20.0、本地临时 registry 和独立档案执行生成的安装事务，验证旧裸包升级、同版本 beta 归档切回 release，以及安装后故意改动入口触发校验失败并恢复 beta 字节与通道标记。该验证跳过真实宿主的终止和重启，不操作实际用户档案；日志先脱敏再用于评审。
+自动测试使用模拟 GitHub、临时 profile 和安装脚本。另在 Windows 本机以 pnpm 10.20.0、本地临时 registry 和独立档案执行生成的安装事务，验证旧裸包升级、同版本 beta 归档切回 release，以及安装后故意改动入口触发校验失败并恢复 beta 字节与通道标记。那次验证跳过真实宿主的终止和重启（终止与重开的顺序现由上面的 Windows CI 用例覆盖，仍不含 Electron），不操作实际用户档案；日志先脱敏再用于评审。
