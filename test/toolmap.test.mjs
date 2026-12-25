@@ -24,6 +24,7 @@ import {
   NOTE_BRIEF,
   APPOINT_BRIEF,
   MAKE_BRIEF,
+  SHELF_BRIEF,
   ASK_BRIEF,
   DREAM_BRIEF,
   PROACTIVE_BRIEF,
@@ -155,6 +156,7 @@ const MAP = [
   ['her_appoint', APPOINT_BRIEF, /什么时候想起它/],
   ['her_make', MAKE_BRIEF, /值得留下/],
   ['her_work', MAKE_BRIEF, /读回来/],
+  ['her_shelf', SHELF_BRIEF, /书/],
   ['ask_owner', ASK_BRIEF, /什么时候想起它/],
   ['ask_pronoun', PRONOUN_ASK_BRIEF, /什么时候想起它/],
   ['her_dream', DREAM_BRIEF, /什么时候想起它/],
@@ -203,6 +205,7 @@ test('身份文档：家里能用的一个不少，场景工具一个不提', ()
     soul: true,
     scene: true,
     archive: true,
+    shelf: true,
   })
   for (const [tool] of MAP) {
     assert.ok(doc.includes(tool), `身份文档里少了 ${tool}：她手里有、文档却不说，伸手就会以为工具坏了`)

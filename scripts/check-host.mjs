@@ -138,7 +138,7 @@ try {
     ['archive.js', 'registerArchive'], ['herdiary.js', 'registerHerDiary'], ['herpeople.js', 'registerHerPeople'],
     ['herperson.js', 'registerHerPerson'], ['stance.js', 'registerHerStance'], ['watch.js', 'registerWatch'],
     ['sub.js', 'registerSub'], ['letter.js', 'registerLetter'], ['note.js', 'registerNote'],
-    ['appoint.js', 'registerAppoint'], ['make.js', 'registerMake'], ['keep.js', 'registerBringBack'],
+    ['appoint.js', 'registerAppoint'], ['make.js', 'registerMake'], ['shelf.js', 'registerShelf'], ['keep.js', 'registerBringBack'],
     ['ask.js', 'registerAsk'], ['pronounask.js', 'registerPronounAsk'], ['dream.js', 'registerDream'],
     ['proactive.js', 'registerProactive'],
   ]
@@ -149,7 +149,7 @@ try {
     off.push(disposerOf(disposer))
   }
   const registered = ctx.tools.getAll()
-  assert.equal(registered.length, 23, 'registerMake contributes both her_make and her_work')
+  assert.equal(registered.length, 24, 'registerMake contributes both her_make and her_work; registerShelf contributes her_shelf')
   for (const definition of registered) assert.equal(definition.parameters.type, 'object')
   for (const dispose of off) await dispose()
   assert.equal(ctx.tools.getAll().length, 0)
