@@ -46,6 +46,7 @@ import {
   attachAssembleFix,
   clockLine,
   attachIdentity,
+  detachOutside,
   clearWakeSection,
   catalogText,
   clearWakeSectionFor,
@@ -75,7 +76,7 @@ import { armHandoff, disarmHandoff, handoffShown, resetHandoff } from '../lib/ha
 import { notesPath } from '../lib/note.js'
 import { appointPath } from '../lib/appoint.js'
 import { paths } from '../lib/store.js'
-import { rememberHerSession, resetHerSessions } from '../lib/restrict.js'
+import { rememberHerSession, resetHerSessions, seedHerSessions } from '../lib/restrict.js'
 import { DEFAULTS } from '../lib/settings.js'
 import { BELIEF_SHOWN, SELF_DOC_BUDGET, dateLine } from '../lib/persona.js'
 
@@ -692,6 +693,75 @@ test('registerIdentity：他开在她工作区里的会话（有 id、不在台�
 
   assert.equal(hers.length, 9, '她在台账里，照常挂（六 system 段 + 三条 context）')
   assert.equal(his.length, 0, '同一个目录里他的会话一条都不许挂')
+  resetHerSessions()
+})
+
+test('registerIdentity：冷恢复的会话在监听前就活着，启动补扫补挂身份且不重复', (t) => {
+  resetIdentityCache()
+  resetHerSessions()
+  const root = tmp(t)
+  const herDir = join(root, 'home')
+  fs.mkdirSync(herDir, { recursive: true })
+  fs.writeFileSync(selfDocPath(root), '我是她', 'utf8')
+  fs.writeFileSync(join(root, 'home.json'), JSON.stringify({ sessionId: 'session-cold' }), 'utf8')
+  seedHerSessions(root, { log: () => {} })
+
+  const sections = []
+  const agent = {
+    session: { header: { id: 'session-cold', cwd: herDir } },
+    ctx: { systemPrompt: { section: (o) => sections.push(o), context: (o) => sections.push(o) } },
+  }
+  let handler = null
+  const ctx = {
+    on: (evt, fn) => {
+      if (evt === 'agent/created') handler = fn
+      return () => {}
+    },
+    get: (key) => (key === 'agents' ? { list: () => [agent] } : null),
+  }
+  registerIdentity(ctx, { root, herDir, log: () => {} })
+
+  assert.equal(sections.length, 9, '监听注册前就活着的会话也要补挂身份')
+  assert.equal(typeof handler, 'function')
+  handler({ agent })
+  assert.equal(sections.length, 9, '补扫后再收到 agent/created 不能重复挂')
+  resetHerSessions()
+})
+
+test('registerIdentity：拆掉身份后同一条 agent 还能重新补挂（/release 后再认领）', (t) => {
+  resetIdentityCache()
+  resetHerSessions()
+  const root = tmp(t)
+  const herDir = join(root, 'home')
+  fs.mkdirSync(herDir, { recursive: true })
+  fs.writeFileSync(selfDocPath(root), '我是她', 'utf8')
+  fs.writeFileSync(join(root, 'home.json'), JSON.stringify({ sessionId: 'session-reclaim' }), 'utf8')
+
+  const sections = []
+  const agent = {
+    session: { header: { id: 'session-reclaim', cwd: herDir } },
+    ctx: {
+      systemPrompt: {
+        section: (o) => { sections.push(o); return () => {} },
+        context: (o) => { sections.push(o); return () => {} },
+      },
+    },
+  }
+  rememberHerSession('session-reclaim')
+  let handler = null
+  const ctx = {
+    on: (evt, fn) => {
+      if (evt === 'agent/created') handler = fn
+      return () => {}
+    },
+  }
+  registerIdentity(ctx, { root, herDir, log: () => {} })
+  handler({ agent })
+  assert.equal(mountedCount(agent), 9)
+  assert.equal(detachOutside(agent).ok, true)
+  assert.equal(mountedCount(agent), 0)
+  handler({ agent })
+  assert.equal(mountedCount(agent), 9, '拆掉后要能重新挂上，不能被防重集合永久挡住')
   resetHerSessions()
 })
 

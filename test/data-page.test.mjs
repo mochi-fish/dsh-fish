@@ -255,6 +255,22 @@ test('数据页的说明照代码说：迁移到放着一份档的文件夹会�
   assert.match(backup, /别随手发给别人/)
 })
 
+// ---- 2026-12-25，用户反馈：搬家提醒原来直接当卡片的文字子节点，继承正文字号，夹在小字说明里很突兀 ----
+
+test('备份卡里的搬家提醒收进提示块，不跟着正文字号走', async () => {
+  const { tree } = await render({ tab: 'data' })
+  const card = findAll(tree, (n) => n.type === 'div' && (n.children ?? []).some((c) => c?.type === 'h3' && textOf(c).join('') === '备份与恢复'))[0]
+  assert.ok(card, '页面上要有「备份与恢复」这张卡')
+  const bare = (card.children ?? []).filter((c) => typeof c === 'string' && c.includes('换机器或换盘时'))
+  assert.equal(bare.length, 0, '提醒不能再直接当卡片的文字子节点，否则会继承正文字号')
+  const note = findAll(card, (n) => n.type === 'div' && n.props?.className === 'migratenote')[0]
+  assert.ok(note, '提醒要收进 migratenote 提示块')
+  assert.match(textOf(note).join(''), /换机器或换盘时，请把整个数据文件夹一起搬/)
+  const src = await readFile(CLIENT, 'utf8')
+  assert.match(src, /\.dfish \.migratenote\{[^}]*font-size:12px;line-height:18px/, '提示块的字号要跟旁边的说明同一个量级')
+  assert.match(src, /\.dfish \.migratenote\{[^}]*border-left:[^;]*state-business-primary/, '左侧强调条走主题色，深浅主题都看得见')
+})
+
 // ---- 审查后补的（接 #65）----
 
 test('备份回执：顶层以外照规矩没带的文件夹要单独说出来，卡片上说过的 logs/、backups/ 不重复', async () => {

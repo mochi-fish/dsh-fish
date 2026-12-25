@@ -12,19 +12,19 @@ import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
-import { writeFileSync } from 'node:fs'
+import { readFileSync, writeFileSync } from 'node:fs'
 
 import {
   agentFor, bridgeAllowsKind, equipClaimed, isBridgeSessionId, rememberAgent, resetClaimWaiters,
   seedBridgeSessions, whenClaimed, whenHers,
 } from '../lib/claim.js'
-import { registerToolRestrict, isHerSessionId, resetHerSessions } from '../lib/restrict.js'
+import { registerToolRestrict, isHerSessionId, rememberHerSession, resetHerSessions } from '../lib/restrict.js'
 import { registerIdentity } from '../lib/identity.js'
 import { claimBridgeSession, releaseBridgeSession, CLAIM_MAX_AGE_MS, bridgeRecordFile, bridgeSessions, readBridgeRecord, recordBridgeClaim } from '../lib/bridgeclaim.js'
 import { normalizeConfig } from '../lib/settings.js'
 import { paths } from '../lib/store.js'
 
-function fakeCtx() {
+function fakeCtx(live = []) {
   const listeners = new Map()
   return {
     on(ev, fn) {
@@ -34,6 +34,10 @@ function fakeCtx() {
     },
     emit(ev, ...args) {
       for (const fn of listeners.get(ev) ?? []) fn(...args)
+    },
+    get(key) {
+      if (key === 'agents') return { list: () => live }
+      return undefined
     },
   }
 }
@@ -204,3 +208,37 @@ test('重启认回：/release 过的不灌回来，/claim 的 via 不被当成�
   assert.equal(bridgeSessions(root).some((r) => r.sessionId === 'released-bridge-3'), true)
 })
 
+test('冷恢复：bridge.json 已认领的会话在监听前活着，启动补扫补挂身份与工具面', async (t) => {
+  resetHerSessions()
+  resetClaimWaiters()
+  const root = await mkdtemp(join(tmpdir(), 'fish-bridge-cold-'))
+  t.after(() => rm(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 }))
+  const her = paths(root).herDir
+  const bridgeDir = join(root, 'qq-bridge')
+  assert.equal(recordBridgeClaim({ root, sessionId: 'session-cold-bridge-1', via: 'user' }), true)
+
+  // 启动时先把 bridge.json 的已认领会话灌回 claim 与她的会话台账（index.js 做的事）。
+  const bridge = bridgeSessions(root)
+  seedBridgeSessions(bridge)
+  for (const rec of bridge) rememberHerSession(rec.sessionId, her)
+
+  const { agent, calls, sections } = agentOf('session-cold-bridge-1', join(bridgeDir, 'room'))
+  const ctx = fakeCtx([agent])
+  registerToolRestrict(ctx, { root, herDir: her, log: () => {}, bridgeDirs: [bridgeDir] })
+  registerIdentity(ctx, { root, herDir: her, log: () => {}, bridgeDirs: [bridgeDir] })
+
+  assert.equal(isHerSessionId('cold-bridge-1', her), true, 'bridge.json 已认领的要进她的台账')
+  assert.ok(calls.length >= 1, '启动补扫要收窄工具面')
+  assert.ok(sections.length >= 7, `启动补扫要补挂身份段（实挂 ${sections.length}）`)
+  resetHerSessions()
+  resetClaimWaiters()
+})
+
+test('index 启动：bridge.json 的已认领会话在注册监听前就进她的台账', () => {
+  const index = readFileSync(new URL('../lib/index.js', import.meta.url), 'utf8')
+  const iSeed = index.indexOf('seedBridgeSessions(')
+  const iRemember = index.indexOf('rememberHerSession(')
+  const iRestrict = index.indexOf('registerToolRestrict(ctx')
+  assert.ok(iSeed > 0 && iRemember > 0 && iRestrict > 0, '启动里要灌 bridge.json 并记进她的台账')
+  assert.ok(iSeed < iRestrict && iRemember < iRestrict, '要在注册 agent/created 监听前完成')
+})
