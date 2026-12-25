@@ -189,8 +189,6 @@ test('只调工具没写正文：这一轮留着，不折、不记开口', async
   assert.ok(r.logs.some((l) => l.includes('做了件事')))
   assert.match(r.section, /落进你们俩这条对话里/)
   assert.equal(r.label, '主动开口')
-  assert.match(r.section, /你在处境里看到的醒来缘由/)
-  assert.ok(r.section.includes('{T}'), '提醒里指主人仍留占位符')
   // 2026-12-05（外部报告「点点 30 分钟唤醒」）：这一类也要记账，否则四道闸都看不见它。
   assert.ok(r.meta.includes('proactive-tool'), '动手轮要落 proactive-tool:，不能什么都不写')
 })

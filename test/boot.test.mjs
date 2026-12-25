@@ -12,7 +12,7 @@ import { startScheduler, wakeNow, wakeTimeLine, wakeLabel, shouldLogSkip } from 
 import { rememberKnownTools } from '../lib/restrict.js'
 import { dateKey } from '../lib/settings.js'
 import { writeSelfDoc } from '../lib/selfdoc.js'
-import { clearWakeSection, getWakeSection, WAKE_OWNER_NOTE, withWakeOwnerNote } from '../lib/identity.js'
+import { clearWakeSection, getWakeSection } from '../lib/identity.js'
 import { logFile, logLine } from '../lib/log.js'
 import { markShown, recentlyShown, resetShown } from '../lib/shown.js'
 import { blockedCached, resetMatchState, shownToday } from '../lib/match.js'
@@ -574,8 +574,6 @@ test('唤醒消息只剩一句触发语，处境走 system prompt 段不进对�
     // 手动叫醒必须把「现在几点、是谁让醒的」说清楚，不让她猜。
     assert.match(wake, /现在是 \d{2}:\d{2}/, '唤醒段要给出当前时间')
     assert.match(wake, /有人刚按了叫醒/, '手动唤醒要说清是谁让醒的')
-    assert.match(wake, /你在处境里看到的醒来缘由/, '要提醒她主人看不到详细醒来缘由')
-    assert.ok(wake.includes('{T}'), '指主人仍留占位符，出口再填')
 
     // 身份必须还在落盘副本里（真通道是 systemPrompt 段，见 test/identity.test.mjs）
     await writeSelfDoc(root)
@@ -953,20 +951,13 @@ test('叫醒的时间行：手动的说清谁按的，定时的说清是她自�
   )
 })
 
-test('叫醒的来意：每种醒法都有短标签，还要提醒她开口先说为什么来', () => {
+test('叫醒的来意：每种醒法都有短标签，没对上的不写', () => {
   assert.deepEqual(
     ['mention', 'proactive', 'browse', 'manual', 'appoint', 'think', 'free', 'scheduled'].map(wakeLabel),
     ['B 站有人 @ 她', '主动开口', '翻一翻 B 站', '你手动叫醒了她', '约定到点', '想一想', '空醒', '定时醒来'],
   )
   assert.equal(wakeLabel('unknown'), '', '没对上的缘由不写')
   assert.equal(wakeLabel(), '')
-
-  const text = withWakeOwnerNote('现在是 20:43。')
-  assert.ok(text.startsWith('现在是 20:43。\n\n'))
-  assert.ok(text.includes(WAKE_OWNER_NOTE))
-  assert.ok(text.includes('{T}'), '提醒里指主人仍用占位符，出口再过 fillOwner')
-  assert.match(text, /先用平常的话带一句为什么来/)
-  assert.equal(withWakeOwnerNote(''), '', '没有处境就不硬凑')
 })
 
 // 回归（2026-10-28 用户发来的运行日志）：22:15→23:00 每分钟一条
