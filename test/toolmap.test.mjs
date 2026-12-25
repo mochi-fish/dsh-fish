@@ -205,6 +205,7 @@ test('身份文档：家里能用的一个不少，场景工具一个不提', ()
     soul: true,
     scene: true,
     archive: true,
+    shelf: true,
   })
   for (const [tool] of MAP) {
     assert.ok(doc.includes(tool), `身份文档里少了 ${tool}：她手里有、文档却不说，伸手就会以为工具坏了`)

@@ -6,6 +6,13 @@ import { mkdtemp, rm, readFile, readdir, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
+test('书架默认关：只认配置里明确写的布尔 true', () => {
+  assert.equal(DEFAULTS.shelf.enabled, false)
+  assert.equal(normalizeConfig({}).shelf.enabled, false)
+  assert.equal(normalizeConfig({ shelf: { enabled: 'yes' } }).shelf.enabled, false)
+  assert.equal(normalizeConfig({ shelf: { enabled: true } }).shelf.enabled, true)
+})
+
 test('空配置得到完整默认值（含用户新加的 three 配额项）', () => {
   const c = normalizeConfig({})
   assert.equal(c.growthDays, 30)

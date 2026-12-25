@@ -28,6 +28,7 @@ import { normalizeConfig } from '../lib/settings.js'
 import { DREAM_BRIEF, scheduleBrief } from '../lib/persona.js'
 import { registerSoul, syncSoul } from '../lib/soul.js'
 import { registerScene, syncScene } from '../lib/scene.js'
+import { registerShelf, syncShelf } from '../lib/shelf.js'
 import { registerObserve } from '../lib/observe.js'
 import { runChecks } from '../lib/selfcheck.js'
 
@@ -266,6 +267,36 @@ test('打开画面：her_scene 注册并重下收窄，设置页不再报缺 out
     } finally {
       obs?.dispose?.()
       syncScene(root, false)
+    }
+  })
+})
+
+test('打开书架：her_shelf 当场挂上并重下收窄，关掉后当场卸下', async () => {
+  await withRoot(async (root, herDir) => {
+    await writeConfig(normalizeConfig({ tools: { restrict: true, allow: [] } }), root)
+    for (const n of HER_TOOLS.filter((x) => x !== 'her_shelf')) noteRegisteredTool(n)
+    const bus = busCtx()
+    registerToolRestrict(bus, { herDir, extra: [], dream: true, log: () => {} })
+    const host = hostAgent(herDir, () => [...HER_TOOLS, 'her_shelf'])
+    bus.emit('agent/created', { agent: host.agent })
+    assert.notEqual(host.guards[0]({ name: 'her_shelf' }), undefined, '前提：书架关着时守卫拦着')
+
+    registerShelf({ tools: { register: () => () => {} } }, { root, enabled: false })
+    const ctx = observeCtx(root)
+    const obs = registerObserve(ctx, { root })
+    try {
+      const on = await hit(ctx.routes, '/config', 'POST', { shelf: { enabled: true } })
+      assert.equal(on.status, 200, JSON.stringify(on.payload))
+      assert.equal(host.guards[0]({ name: 'her_shelf' }), undefined, '打开之后守卫当场放行')
+      assert.ok(host.sent.at(-1)?.includes('her_shelf'), `收窄名单要重下给她：${JSON.stringify(host.sent.at(-1))}`)
+
+      const off = await hit(ctx.routes, '/config', 'POST', { shelf: { enabled: false } })
+      assert.equal(off.status, 200, JSON.stringify(off.payload))
+      assert.notEqual(host.guards[0]({ name: 'her_shelf' }), undefined, '关掉之后守卫当场拦住')
+      assert.ok(!host.sent.at(-1)?.includes('her_shelf'), '关掉之后的新名单里不再有 her_shelf')
+    } finally {
+      obs?.dispose?.()
+      syncShelf(root, false)
     }
   })
 })

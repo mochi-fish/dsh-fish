@@ -295,12 +295,13 @@ test('toolsByConfig 是纯函数：几颗开关各自管自己那几件', () => 
   )
 })
 
-test('按需注册的三件跟着各自的开关走：关着就不进 allow（1.3.3，2026-12-12）', () => {
+test('按需注册的四件跟着各自的开关走：关着就不进 allow（1.3.3，2026-12-12）', () => {
   // 用户报告《工具收窄失败》的根因：soul / scene / archive 关着时 index.js 根本不注册，
   // 它们却无条件留在 allow 里，一路交到 restrict() → 宿主抛
   // `names unknown inherited tools "her_soul", "her_archive"` → 整条收窄失效。
-  const names = ['her_soul', 'her_scene', 'her_archive', 'her_recall']
-  assert.deepEqual(toolsByConfig(names, {}), ['her_recall'], '默认全关：三件都不在她的名单里')
+  // 书架也一样：默认关着，不注册也不该拿一个没收下的名字去给宿主认。
+  const names = ['her_soul', 'her_scene', 'her_archive', 'her_shelf', 'her_recall']
+  assert.deepEqual(toolsByConfig(names, {}), ['her_recall'], '默认全关：四件都不在她的名单里')
   assert.deepEqual(toolsByConfig(names, null), ['her_recall'], 'null 配置按默认算，同样摘掉')
   assert.deepEqual(
     toolsByConfig(names, { soul: { enabled: true } }),
@@ -308,12 +309,18 @@ test('按需注册的三件跟着各自的开关走：关着就不进 allow（1.
     '只开人格：只回来 her_soul',
   )
   assert.deepEqual(
-    toolsByConfig(names, { soul: { enabled: true }, scene: { enabled: true }, archive: { enabled: true } }),
+    toolsByConfig(names, { soul: { enabled: true }, scene: { enabled: true }, archive: { enabled: true }, shelf: { enabled: true } }),
     names,
-    '三颗全开：一件都不摘',
+    '四颗全开：一件都不摘',
+  )
+  assert.deepEqual(
+    toolsByConfig(names, { shelf: { enabled: true } }),
+    ['her_shelf', 'her_recall'],
+    '只开书架：只回来 her_shelf',
   )
   // 判据与注册侧一致：只有 === true 才算开，'yes' / 1 这类真值不算（那边也是 === true）。
   assert.deepEqual(toolsByConfig(names, { soul: { enabled: 'yes' } }), ['her_recall'], '非布尔真值不算开')
+  assert.deepEqual(toolsByConfig(names, { shelf: { enabled: 'yes' } }), ['her_recall'], '书架的字符串真值同样不算开')
 })
 
 test('额外放行会并进 allow，且去重', () => {

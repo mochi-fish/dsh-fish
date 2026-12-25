@@ -7,6 +7,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
+import fs from 'node:fs'
 import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -28,6 +29,13 @@ import {
   readShelf,
   readShelfNotes,
 } from '../lib/shelf.js'
+import {
+  classifyMessage,
+  clearDeclaredSources,
+  clearShelfSourceNotes,
+  declareSource,
+  noteShelfSource,
+} from '../lib/turns.js'
 import { useText } from '../lib/use.js'
 
 async function withRoot(fn) {
@@ -279,6 +287,23 @@ test('her_shelf：只认主人本轮的直来消息；唤醒、桥、群聊、�
     assert.equal((await shelf.execute({ action: 'keep' }, homeExec(root, [start(1), event]))).ok, false)
     assert.equal(readShelf(root).books.length, 0)
   })
+})
+
+test('her_shelf：到达时是桥登记过的来源就不收，声明过期也不改口', () => {
+  const a = attachment('桥递来的.txt', '桥那边递来的话。').ref
+  declareSource({ rpcId: 'qq-shelf-1', scene: 'private', owner: true })
+  try {
+    const event = userEvent([a])
+    event.data.id = 'm-bridge-arrived'
+    event.data.source = { kind: 'user', rpcId: 'qq-shelf-1', clientTimeZone: 'Asia/Shanghai' }
+    assert.equal(classifyMessage(event.data), 'human')
+    noteShelfSource(event.data, classifyMessage(event.data))
+    clearDeclaredSources() // 模拟声明的 5 分钟过去，读的时候已经查不到了
+    assert.deepEqual(shelfTurnFiles([start(1), event]), [])
+  } finally {
+    clearDeclaredSources()
+    clearShelfSourceNotes()
+  }
 })
 
 test('her_shelf：书名和文件名也过 guard，不让冒充指令的文字混进书名', async () => {
@@ -595,6 +620,53 @@ test('her_shelf：退书写到一半失败，会把书、台账和旁注都放�
     let trash = []
     try { trash = await readdir(shelfTrashDir(root)) } catch (error) { if (error?.code !== 'ENOENT') throw error }
     assert.deepEqual(trash, [])
+  })
+})
+
+test('her_shelf：书放不回原处时不删退书处，原文仍留着一份', async (t) => {
+  await withRoot(async (root) => {
+    const item = attachment('放不回去.txt', '唯一的一份原文。\n')
+    const shelf = withTools(root, attachmentService([item])).get('her_shelf')
+    await shelf.execute({ action: 'keep' }, homeExec(root, [start(1), userEvent([item.ref])]))
+    const beforeShelf = readShelf(root)
+    const beforeNotes = readShelfNotes(root)
+    const book = beforeShelf.books[0]
+    const movedTo = join(shelfTrashDir(root), book.id, book.file)
+
+    // 让 writeShelfNotes 写临时文件时撞上占位目录，退书流程进 catch；
+    // 再把「从退书处往回搬」这一步一直占住，模拟挪不回去。
+    const blocked = `${shelfNotesFile(root)}.${process.pid}.3.tmp`
+    await mkdir(blocked)
+    const realNow = Date.now
+    const values = [1798090000001, 1798090000002, 3, 4, 5, 6, 7, 8]
+    let clock = 0
+    Date.now = () => values[clock++]
+    const realRename = fs.renameSync.bind(fs)
+    const mock = t.mock.method(fs, 'renameSync', (from, to) => {
+      if (from === movedTo) {
+        const error = new Error('resource busy')
+        error.code = 'EBUSY'
+        throw error
+      }
+      return realRename(from, to)
+    })
+    let result
+    try {
+      result = await shelf.execute({ action: 'return', title: '放不回去' })
+    } finally {
+      Date.now = realNow
+      mock.mock.restore()
+      await rm(blocked, { recursive: true, force: true })
+    }
+
+    assert.equal(result.ok, false)
+    assert.match(result.note, /还在退书处/)
+    assert.deepEqual(readShelf(root), beforeShelf)
+    assert.deepEqual(readShelfNotes(root), beforeNotes)
+    await assert.rejects(readFile(join(shelfDir(root), book.file)), { code: 'ENOENT' })
+    assert.deepEqual(await readFile(movedTo), item.bytes)
+    const meta = JSON.parse(await readFile(join(shelfTrashDir(root), book.id, 'book.json'), 'utf8'))
+    assert.equal(meta.book.title, '放不回去')
   })
 })
 
