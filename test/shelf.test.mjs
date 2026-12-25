@@ -2,7 +2,7 @@
  * shelf.test.mjs —— her_shelf 的锁定测试（2026-12-23，用户 m01046）
  *
  * 守最小的一圈：主人这一轮递来的 txt 才能收；原文原样留住；续读才动书签，
- * 回看上一份也把书签退回去；只看书名，不把编号和页码交给模型；只在自己家里翻。
+ * 回看上一段也把书签退回去；只看书名，不把编号和页码交给模型；只在自己家里翻。
  */
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
@@ -36,6 +36,8 @@ import {
   declareSource,
   noteShelfSource,
 } from '../lib/turns.js'
+import { SHELF_BRIEF } from '../lib/persona.js'
+import { SETTINGS_GROUPS } from '../lib/webui/ui/settings-schema.js'
 import { useText } from '../lib/use.js'
 
 async function withRoot(fn) {
@@ -124,6 +126,23 @@ test('her_shelf：注册一个工具，只有动作、书名和旁注字段，�
     assert.ok(!shelf.description.includes('他'))
     assert.ok(shelf.description.includes('{T}'))
     assert.doesNotMatch(shelf.description, /第几页|page|id:/)
+  })
+})
+
+test('her_shelf：回看说上一段，退书是条件描述；处境说明只在书房和只有主人能用；设置提示带这一轮', async () => {
+  await withRoot(async (root) => {
+    const shelf = withTools(root).get('her_shelf')
+    for (const text of [SHELF_BRIEF, shelf.description, shelf.parameters.properties.action.description]) {
+      assert.doesNotMatch(text, /回看上一份|别自己退|没说要退/)
+      assert.match(text, /回看上一段/)
+    }
+    assert.match(SHELF_BRIEF, /只在自己家里、只有\{T\}能用/)
+    assert.match(shelf.description, /退书只在\{T\}明确说要退时做/)
+    const field = SETTINGS_GROUPS.flatMap((g) => g.fields).find((f) => f.path === 'shelf.enabled')
+    assert.match(field.hint, /这一轮/)
+    const client = await readFile(new URL('../lib/client.js', import.meta.url), 'utf8')
+    assert.match(client, /打开她的书架/)
+    assert.match(client, /只收你在会话里这一轮递给她的 txt/)
   })
 })
 

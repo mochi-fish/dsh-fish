@@ -692,6 +692,20 @@ test('辅助页签按需读取，短期重访复用', async () => {
   } finally { app.unmount() }
 })
 
+test('记忆页有原生书架开关：从配置读状态，点击只提交 shelf 组', async () => {
+  const cfg = normalizeConfig({ shelf: { enabled: false } })
+  const app = await mount({ cfg })
+  try {
+    await app.tab('记忆')
+    const sw = () => switchOf(app.field('打开她的书架'))
+    assert.equal(sw().props['aria-checked'], 'false')
+    sw().props.onClick()
+    await app.settle()
+    assert.deepEqual(app.posts().map((c) => c.body), [{ shelf: { enabled: true } }])
+    assert.equal(sw().props['aria-checked'], 'true')
+  } finally { app.unmount() }
+})
+
 test('重置清理页签与日记缓存，旧请求晚到不能灌回上一局', async () => {
   const oldDay = gate()
   const oldList = gate()
