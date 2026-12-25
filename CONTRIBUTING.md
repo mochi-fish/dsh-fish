@@ -11,7 +11,7 @@
 不需要装任何东西。Node 20.11 以上（测试用到的 `mock.timers` 从 20.11 起才齐全），零依赖，没有 install 步骤。
 
 ```bash
-node --test        # 在仓库根目录，约 45 秒，当前基线 4928 条
+node --test        # 在仓库根目录，约 45 秒，当前基线 4934 条
 ```
 
 别写成 `node --test "test/*.test.mjs"`（Node 20 不展开 glob），也别写成 `node --test test/`（Node 26 + Windows 下 `MODULE_NOT_FOUND`）。沙箱里用 `node --test --test-isolation=none`，但有两条跨文件假红，逐文件跑才是准的。

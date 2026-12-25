@@ -1,5 +1,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import {
   BROWSE_REVIEW_MAX,
   browseReviewNamesFor,
@@ -9,7 +12,11 @@ import {
   lastBrowseReviewAt,
   browseReviewDue,
   browseReviewText,
+  reviewNow,
 } from '../lib/scheduler.js'
+import { clearWakeSection, getWakeSection } from '../lib/identity.js'
+import { appendEvent, writeConfig } from '../lib/store.js'
+import { normalizeConfig } from '../lib/settings.js'
 
 const NOW = new Date('2026-11-17T10:00:00+08:00').getTime()
 const DK = '2026-11-17'
@@ -211,4 +218,56 @@ test('browseReviewDue：没有积压时，12 小时清尾也不开空回合', ()
 
 test('BROWSE_REVIEW_MAX 是一天最多四次', () => {
   assert.equal(BROWSE_REVIEW_MAX, 4)
+})
+
+test('browseReviewText：看 B 站的工具被收起来时不点名；读不到工具表照旧点名', () => {
+  const pending = mkItems(3)
+  for (const tools of [undefined, null, ['bili_look', 'bili_watch', 'her_diary']]) {
+    assert.match(browseReviewText(pending, 3, { left: 2, tools }), /想细看哪条用 bili_watch，想翻标题和评论用 bili_look/)
+  }
+  for (const tools of [['bili_look'], ['bili_watch'], ['her_diary']]) {
+    const text = browseReviewText(pending, 3, { left: 2, tools })
+    assert.match(text, /今天还能看 2 条视频的画面/)
+    assert.match(text, /手边看 B 站的工具/)
+    assert.doesNotMatch(text, /bili_/)
+  }
+})
+
+test('「翻一翻」真递出去时，按她那条会话此刻看得见的工具决定点不点名', async () => {
+  for (const [names, named] of [[['bili_look', 'bili_watch'], true], [['her_diary'], false]]) {
+    const root = await mkdtemp(join(tmpdir(), 'fish-review-'))
+    const oldHomes = process.env.DSH_FISH_HOMES
+    process.env.DSH_FISH_HOMES = join(root, 'homes.json')
+    clearWakeSection()
+    try {
+      await writeConfig(normalizeConfig({}), root)
+      await writeFile(join(root, 'home.json'), JSON.stringify({ wsId: 'ws1', sessionId: 's1' }), 'utf8')
+      await appendEvent({ type: 'meta', text: `browse:${DK} ${JSON.stringify(mkItems(3))}` }, { source: 'timer' }, root)
+      let section = ''
+      const agent = {
+        session: { header: { id: 's1' } },
+        ctx: { tools: { view: () => ({ visible: new Map(names.map((n) => [n, {}])), restrictableNames: new Set(names) }) } },
+        followup: () => { section = getWakeSection('s1') },
+      }
+      const services = {
+        agents: { get: (id) => (id === 's1' ? agent : undefined), list: () => [agent] },
+        workspaceRegistry: { get: () => ({ sessionIds: ['s1'] }), archivedSessionIds: [] },
+      }
+      const ctx = {
+        on: () => () => {},
+        get: (key) => services[key],
+        sessionController: { create: async () => {}, prompt: async () => {}, resolveAgent: async () => ({ agent }) },
+        logger: { info() {}, warn() {}, error() {} },
+      }
+      const r = await reviewNow(ctx, { root })
+      assert.equal(r.ok, true, JSON.stringify(r))
+      assert.match(section, /今天还能看/)
+      assert.equal(section.includes('bili_watch'), named, section)
+    } finally {
+      clearWakeSection()
+      if (oldHomes === undefined) delete process.env.DSH_FISH_HOMES
+      else process.env.DSH_FISH_HOMES = oldHomes
+      await rm(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 })
+    }
+  }
 })

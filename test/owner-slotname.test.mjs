@@ -218,3 +218,27 @@ test('称呼只换填进 {T} 的字，不参与认称呼（认称呼仍看 owner
     drop(root)
   }
 })
+
+test('settings：owner.namePronoun 没写不加；认得的照存；认不出存成空串，不收成「他」', () => {
+  assert.equal(Object.hasOwn(normalizeConfig({ owner: { pronoun: '她' } }).owner, 'namePronoun'), false)
+  for (const [raw, want] of [['他', '他'], [' 她 ', '她'], ['ta', 'TA'], ['祂', ''], ['', ''], [null, '']]) {
+    assert.equal(normalizeConfig({ owner: { pronoun: '她', namePronoun: raw } }).owner.namePronoun, want, JSON.stringify(raw))
+  }
+})
+
+test('her_person 名单第一行：写了称呼时不说「兔（兔本人）」；没写照旧', async () => {
+  for (const [cfg, want] of [
+    [{ owner: { pronoun: '她', slotName: '兔' } }, '- 兔（这一行就是兔）'],
+    [{ owner: { pronoun: '她' } }, '- 兔（她本人）'],
+  ]) {
+    const root = tmpHome(cfg)
+    try {
+      await appendEvent({ type: 'utterance', text: '以后叫你兔。' }, { day: 1, stage: 1, source: 'system' }, root)
+      const out = await register(root, [registerHerPerson]).get('her_person').execute({ action: 'list' }, {})
+      const s = JSON.stringify(out)
+      assert.ok(s.includes(want), s.slice(0, 300))
+    } finally {
+      drop(root)
+    }
+  }
+})

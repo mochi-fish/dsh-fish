@@ -1480,3 +1480,24 @@ test('nameForDisplay：拿不出手的名字退回兜底', async () => {
   assert.equal(nameForDisplay('', '你'), '你')
   assert.equal(nameForDisplay(null, ''), '')
 })
+
+test('owner.namePronoun：代称是「她」时也可以只按「他」认称呼，说群友的「她」不再盖掉定好的', async () => {
+  const { namePronounOf } = await import('../lib/derive.js')
+  // 没写、写了认不出，都跟着 owner.pronoun 走
+  for (const owner of [{ pronoun: '她' }, { pronoun: '她', namePronoun: '' }, { pronoun: '她', namePronoun: '祂' }]) {
+    assert.equal(namePronounOf(owner), '她')
+  }
+  assert.equal(namePronounOf({ pronoun: '她', namePronoun: ' 他 ' }), '他')
+  assert.equal(namePronounOf({ pronoun: '她', namePronoun: 'ta' }), 'TA')
+  assert.equal(namePronounOf(undefined), '他')
+
+  const evs = [
+    ev('ev_np1', 'utterance', 2, '以后叫你阿岸。'),
+    ev('ev_np2', 'utterance', 3, '她以后就叫小月。'),
+  ]
+  const now = T0 + 4 * DAY_MS
+  // 同一份事件流先后按两种口径派生：派生缓存不能串
+  assert.equal(deriveSelf(evs, { now, owner: { pronoun: '她' } }).name, '小月', '没写这个键时和以前一样')
+  assert.equal(deriveSelf(evs, { now, owner: { pronoun: '她', namePronoun: '他' } }).name, '阿岸')
+  assert.equal(deriveSelf(evs, { now, owner: { pronoun: '她' } }).name, '小月')
+})
