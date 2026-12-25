@@ -172,6 +172,9 @@ test('落点之后不再一分钟一个地连着叫；第二次等时间到、�
       await s.tick()
       assert.equal(h.prompts.length, 1, '落点到了醒第一次')
       assert.match(h.prompts[0].section, /这一轮是你自己的/, '递进去时处境还在（叫醒说明常驻 system 段，不再随处境走）')
+      assert.equal(h.prompts[0].req.message.source.label, '定时醒来')
+      assert.match(h.prompts[0].section, /你在处境里看到的醒来缘由/)
+      assert.ok(h.prompts[0].section.includes('{T}'), '提醒里指主人仍留占位符')
       h.emit('turn/start'); h.emit('turn/end')
       assert.equal(getWakeSection(), '', '这一轮结束处境撤掉')
 
@@ -189,6 +192,7 @@ test('落点之后不再一分钟一个地连着叫；第二次等时间到、�
       h.emit('turn/end')
       advance(61_000); await s.tick()
       assert.equal(h.prompts.length, 2, '她说完了再叫第二次')
+      assert.equal(h.prompts[1].req.message.source.label, '空醒')
 
       h.emit('turn/start') // 第二次醒来的这一轮迟迟没结束
       await sleep(40)
