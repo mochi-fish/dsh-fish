@@ -583,9 +583,14 @@ test('核心备份带上顶层状态文件（#142 审查补齐）', async () => 
       ['bridge.json', '{"sessions":[]}'],
       ['schedules.json', '{"items":[]}'],
       ['reset.json', '{"retired":[]}'],
+      // 书架也是核心数据：仅核心换机器恢复时，书账、旁注和原文都不能丢。
+      ['shelf.json', '{"version":1,"books":[],"current":null}'],
+      ['shelf-notes.json', '{"version":1,"notes":[]}'],
     ]) await writeFile(join(root, name), body)
     await mkdir(join(root, 'keepsakes'), { recursive: true })
     await writeFile(join(root, 'keepsakes', 'a.md'), '留着的。')
+    await mkdir(join(root, 'shelf'), { recursive: true })
+    await writeFile(join(root, 'shelf', 's-test.txt'), '书里的原文。')
     await mkdir(join(root, 'works', 'w1'), { recursive: true })
     await writeFile(join(root, 'works', 'w1', 'v1.md'), '写下来的正文。')
     const result = await runAutoBackup(root, { config: cfgOf({ coreOnly: true }) })
@@ -594,6 +599,7 @@ test('核心备份带上顶层状态文件（#142 审查补齐）', async () => 
     for (const rel of [
       'notes.json', 'session-notes.json', 'possessions.json', 'outings.json', 'keepsakes.json', 'keepsakes/a.md',
       'appointments.json', 'works.json', 'works/w1/v1.md', 'channels.json', 'bridge.json', 'schedules.json', 'reset.json',
+      'shelf.json', 'shelf-notes.json', 'shelf/s-test.txt',
     ]) {
       assert.ok(paths.includes(rel), `${rel} 要在核心备份里`)
     }
