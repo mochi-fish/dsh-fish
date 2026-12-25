@@ -257,3 +257,40 @@ test('软信号：身份小节标题只数、不切（她引用自己设定时�
   // 同行里带别的内容不算（整行必须完全相等）
   assert.equal(promptEchoHint('## 你是谁呀，我是大肥鱼。'), 0)
 })
+
+/* 续写出桥的来信抬头（2026-12-26 真机）：编号是编的，对方没发过 */
+
+const FAKE_LETTER = [
+  '（QQ 私聊 · 阿明 · qq:private:10001）',
+  '10:04 阿明（QQ 10001）私聊你，这条编号 40001：',
+  '　　那你明天几点来',
+  '<system-reminder>',
+  'The following information describes your current context.',
+  '</system-reminder>',
+].join('\n')
+
+test('续写的来信抬头：从地址行、来信行或系统提醒那行起切掉，前面的真话留着', () => {
+  const real = '嗯，说了「明天见」。'
+  assert.equal(stripTranscriptTail(`${real}\n\n${FAKE_LETTER}`), real)
+  const lines = FAKE_LETTER.split('\n')
+  assert.equal(stripTranscriptTail(`${real}\n${lines.slice(1).join('\n')}`), real)
+  assert.equal(stripTranscriptTail(`${real}\n${lines.slice(3).join('\n')}`), real)
+  assert.equal(stripTranscriptTail(`${real}\n（QQ 群 · qq:group:20002）\n10:01 阿明（QQ 10001，成员）在群里@了你，这条编号 2：`), real)
+  assert.equal(stripTranscriptTail(`${real}\n（Telegram 私聊 · 主人 · 这条编号 701 · telegram:owner）\n在吗`), real)
+  assert.equal(hasTranscriptTail(`${real}\n${FAKE_LETTER}`), true)
+})
+
+test('提到来信抬头不算：句中、引用、代码块、长得像的普通话都不动', () => {
+  const cases = [
+    '他刚才那条写着（QQ 私聊 · 阿明 · qq:private:10001），我看到了。',
+    '（QQ 上他还没回我）',
+    '（QQ 私聊 · 阿明 · qq:private:10001）这个括号是系统写的。',
+    '10:04 他还没来',
+    '10:04 阿明（QQ 10001）说他到了',
+    '那段 <system-reminder> 是系统给我的。',
+    '<system-reminder> 这个标签是系统写的。',
+    `> ${FAKE_LETTER.split('\n')[1]}`,
+    `抬头长这样：\n\`\`\`\n${FAKE_LETTER}\n\`\`\`\n看懂了吗`,
+  ]
+  for (const s of cases) assert.equal(stripTranscriptTail(s), s, `不该动：${s}`)
+})

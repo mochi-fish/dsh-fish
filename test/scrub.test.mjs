@@ -755,3 +755,46 @@ test('llm/stream：cp 定位标记被拆进多个 chunk 时也不漏出来（iss
     assert.equal(result.find((c) => c.type === 'block-end').block.text, want)
   }
 })
+
+test('llm/stream：续写的来信抬头，不管怎么切块都不会露出来，普通文字一个字不少（2026-12-26）', async () => {
+  const run = async (text, size) => {
+    let handler = null
+    const agent = { ctx: { on: (evt, fn) => { if (evt === 'llm/stream') handler = fn; return () => {} } }, session: { header: { id: 's1' } } }
+    attachStreamScrub(agent)
+    const chunks = []
+    for (let i = 0; i < text.length; i += size) chunks.push({ type: 'text-delta', index: 0, text: text.slice(i, i + size) })
+    chunks.push({ type: 'block-end', index: 0, block: { type: 'text', text } }, { type: 'finish', reason: 'stop' })
+    const out = await collect(handler({ sessionId: 's1' }, () => streamOf(chunks)))
+    return {
+      deltas: out.filter((c) => c.type === 'text-delta').map((c) => c.text).join(''),
+      block: out.find((c) => c.type === 'block-end').block.text,
+    }
+  }
+  const real = '嗯，说了「明天见」。'
+  const letter = [
+    '（QQ 私聊 · 阿明 · qq:private:10001）',
+    '10:04 阿明（QQ 10001）私聊你，这条编号 40001：',
+    '　　那你明天几点来',
+    '<system-reminder>',
+    'The following information describes your current context.',
+    '</system-reminder>',
+  ]
+  const kept = [
+    '10:04 他还没来，`10:05` 也没来。\n（QQ 上他没回我）\n12 点了\n<system-reminder> 这个标签是系统写的。',
+    `抬头长这样：\n\`\`\`\n${letter.join('\n')}\n\`\`\`\n看懂了吗`,
+    '那条写着（QQ 私聊 · 阿明 · qq:private:10001），我看到了',
+    '现在是\n10:04',
+  ]
+  for (const size of [1, 2, 3, 5, 7, 11, 16, 40, 1000]) {
+    for (const from of [0, 1, 3]) {
+      const got = await run(`${real}\n\n${letter.slice(from).join('\n')}`, size)
+      assert.equal(got.deltas.trimEnd(), real, `每块 ${size} 字，从第 ${from} 行起`)
+      assert.equal(got.block, real)
+    }
+    for (const text of kept) {
+      const got = await run(text, size)
+      assert.equal(got.deltas, text, `每块 ${size} 字，不该动：${text}`)
+      assert.equal(got.block, text)
+    }
+  }
+})
