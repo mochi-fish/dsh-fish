@@ -1268,9 +1268,9 @@ test('attachIdentity 顺手挂上组装钩子与正文清洗钩子，且拆卸�
   const r = attachIdentity(agent, root)
   assert.equal(r.ok, true)
   assert.equal(calls.length, 9, 'assemble 钩子不是 system prompt 的段，不许占段位；六段 + 处境/旧话/时钟三条 context')
-  // 组装钩子（0.8.5 摘 persona-prefix）、正文清洗钩子（0.9.8 llm/stream）、空正文重试（1.0.2）各一条
-  assert.deepEqual(hooks.map((h) => h.evt), ['system-prompt/assemble', 'llm/stream', 'agent/request-error'])
-  for (const h of hooks) assert.equal(h.o?.prepend, true, '三个钩子都要排最外层')
+  // 组装钩子（0.8.5 摘 persona-prefix）、正文清洗钩子（0.9.8 llm/stream）、空正文重试（1.0.2，新旧宿主的事件名各挂一个）
+  assert.deepEqual(hooks.map((h) => h.evt), ['system-prompt/assemble', 'llm/stream', 'agent/request-error', 'agent/request-finish'])
+  for (const h of hooks) assert.equal(h.o?.prepend, true, '钩子都要排最外层')
   // mountedCount 只数段与守卫；钩子单独记，但回家时必须一起拆
   assert.equal(mountedCount(agent), 9)
 })
