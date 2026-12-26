@@ -386,14 +386,14 @@ test('出门时也会挂上组装钩子与正文清洗钩子，回家一起拆',
     assert.equal(attachIdentity(agent, root, { frozen: '走的时候的我' }).ok, true)
     assert.equal(sections.length, 9, '钩子不是段，不许占段位；六段 + 处境/旧话/时钟三条 context')
     assert.equal(mountedCount(agent), 9, 'mountedCount 只数段：六 system 段 + 处境/旧话/时钟三条 context')
-    assert.deepEqual(events, ['system-prompt/assemble', 'llm/stream', 'agent/request-error'], '组装钩子 + 正文清洗钩子 + 空正文重试')
+    assert.deepEqual(events, ['system-prompt/assemble', 'llm/stream', 'agent/request-error', 'agent/request-finish'], '组装钩子 + 正文清洗钩子 + 空正文重试')
     assert.equal(hookDisposed(), 0, '还没拆')
 
     const r = detachOutside(agent)
     assert.equal(r.ok, true)
-    assert.equal(r.removed, 11, '九段 + 两个钩子（清洗那个 disposer 里包着两条监听）')
+    assert.equal(r.removed, 11, '九段 + 两个钩子（清洗那个 disposer 里包着三条监听）')
     assert.equal(sections.length, 0)
-    assert.equal(hookDisposed(), 3, '两个钩子都要拆；清洗那个一次性摘两条监听')
+    assert.equal(hookDisposed(), 4, '两个钩子都要拆；清洗那个一次性摘三条监听')
     assert.equal(mountedCount(agent), 0)
   } finally {
     rmSync(root, { recursive: true, force: true })

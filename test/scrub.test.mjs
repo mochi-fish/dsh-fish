@@ -556,7 +556,20 @@ test('agent/request-error：别的错误码、别的 agent 一律放行', async 
   assert.equal(nexts, 2)
 })
 
-test('attachStreamScrub：返回的 disposer 把两个监听都摘掉', () => {
+test('agent/request-finish（DSH 0.4）：错误在 reason.failure 里，只重试一次；成功的请求不碰', async () => {
+  const { agent, hooks } = scrubAgent()
+  const finish = hooks['agent/request-finish']
+  let nexts = 0
+  const next = () => { nexts += 1; return Promise.resolve('host') }
+  const payload = { agent, turn: 7, step: 2, reason: { kind: 'error', failure: { code: EMPTY_AFTER_SCRUB } } }
+
+  assert.equal(await finish({ agent, turn: 7, step: 1, reason: { kind: 'stop' } }, next), 'host')
+  assert.deepEqual(await finish(payload, next), { kind: 'retry' })
+  assert.equal(await finish(payload, next), 'host')
+  assert.equal(nexts, 2)
+})
+
+test('attachStreamScrub：返回的 disposer 把监听都摘掉', () => {
   const hooks = {}
   const offs = []
   const agent = {
@@ -571,10 +584,10 @@ test('attachStreamScrub：返回的 disposer 把两个监听都摘掉', () => {
   }
   const dispose = attachStreamScrub(agent)
   assert.equal(typeof dispose, 'function')
-  assert.deepEqual(Object.keys(hooks).sort(), ['agent/request-error', 'llm/stream'])
+  assert.deepEqual(Object.keys(hooks).sort(), ['agent/request-error', 'agent/request-finish', 'llm/stream'])
   dispose()
   assert.deepEqual(hooks, {})
-  assert.deepEqual(offs.sort(), ['agent/request-error', 'llm/stream'])
+  assert.deepEqual(offs.sort(), ['agent/request-error', 'agent/request-finish', 'llm/stream'])
 })
 
 /* ---------------------------------------------------------------------------
