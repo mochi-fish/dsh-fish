@@ -47,8 +47,8 @@ test('O-05：appendEvent 参数错位在写入口直接抛 TypeError', async () 
   })
 })
 
-test('O-03：派生模型同引用去重可无损还原，且缓存版本已升到 5', () => {
-  assert.equal(DERIVE_CACHE_FORMAT, 5)
+test('O-03：派生模型同引用去重可无损还原，且缓存版本已升到 6', () => {
+  assert.equal(DERIVE_CACHE_FORMAT, 6)
   const ranked = [{ id: 'a' }, { id: 'b' }, { id: 'c' }]
   const model = { day: 1, ranked, beliefs: ranked, faded: [ranked[0], ranked[2]] }
   const packed = packModel(model)

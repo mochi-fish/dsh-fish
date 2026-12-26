@@ -1387,6 +1387,46 @@ test('聊天行里的认错照旧不进计数（uncommitted 只留证，m00680 �
   const m = deriveSelf(evs, { now: T0 + 2 * DAY_MS })
   assert.equal(m.facts.corrected, 0)
 })
+
+// 2026-12-27（用户 m00063，外部评估报告）：真机 50 天 corrected 恒 0 的漏判。
+// 同族认错词根（判错/念反…）和带宾语的「翻账」都要算；引文、否定转述与自责归因不算。
+test('同族认错词根与翻账回查都算 corrected（2026-12-27）', () => {
+  const evs = [
+    ev('ev_seed', 'seed', 1, '种', { source: 'system' }),
+    ev('ev_u1', 'utterance', 2, '同一件事我判错过三回。'),
+    ev('ev_u2', 'utterance', 3, '名字我念反了一处。'),
+    ev('ev_u3', 'utterance', 4, '我翻了自己账，11-08 用过三次 bili_watch。'),
+  ]
+  const m = deriveSelf(evs, { now: T0 + 5 * DAY_MS })
+  assert.equal(m.facts.corrected, 3)
+})
+
+test('引文、否定转述与自责归因里的「认错」不计 corrected（2026-12-27）', () => {
+  const lines = [
+    '他说：「我错了，是我记错了」',
+    '我没说我记错了。',
+    '其实不是我的错。',
+    '不是我记错了，是他没发过来。',
+    '并非是我记错了。',
+  ]
+  const evs = [
+    ev('ev_seed', 'seed', 1, '种', { source: 'system' }),
+    ...lines.map((text, i) => ev(`ev_n${i}`, 'utterance', 2 + i, text)),
+  ]
+  const m = deriveSelf(evs, { now: T0 + 8 * DAY_MS })
+  assert.equal(m.facts.corrected, 0)
+})
+
+test('revise 里引用别人的「我错了」不计 corrected（2026-12-27）', () => {
+  const evs = [
+    ev('ev_seed', 'seed', 1, '种', { source: 'system' }),
+    ev('ev_u', 'utterance', 2, '那条评论昨天已经回过了。'),
+    ev('ev_v', 'revise', 3, '他说：「我错了，是我记错了」', { refs: ['ev_u'], verdict: 'refined' }),
+  ]
+  const m = deriveSelf(evs, { now: T0 + 3 * DAY_MS })
+  assert.equal(m.facts.corrected, 0)
+})
+
 test('最近听到的两句不引宿主塞进来的系统文本（issue #181 后续）', () => {
   const now = T0 + 3 * DAY_MS
   const evs = [
