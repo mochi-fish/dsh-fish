@@ -882,6 +882,30 @@ test('这七项都是数字框、不是下拉：放宽范围不能被残留的 S
   } finally { app.unmount() }
 })
 
+test('换新会话时最多带几轮原话：0–20 自己填，1 和 4 都能存进 chat.carry', async () => {
+  // 2026-12-26 用户报：这一项原来只有 0/3/6/12 的档位下拉，1 和 4 选不到。
+  const app = await mount({ cfg: normalizeConfig({}) })
+  try {
+    await app.tab('记忆')
+    const fld = () => app.field('换新会话时最多带几轮原话')
+    const box = () => inputOf(fld(), 'input')
+    assert.ok(box(), '要是数字框')
+    assert.equal(box().props.type, 'number')
+    assert.equal(box().props.min, 0)
+    assert.equal(box().props.max, 20)
+    assert.equal(findAll(fld(), (n) => n.type === 'select').length, 0, '不该再是下拉')
+    for (const value of ['1', '4']) {
+      box().props.onChange({ target: { value } })
+      await app.settle()
+      await app.advance(700)
+      const posts = app.posts()
+      assert.equal(posts.at(-1).body.chat.carry, Number(value), `填 ${value} 要按原数存进 chat.carry`)
+      assert.equal(String(box().props.value), value, '框里显示的是自己填的数，不跳回档位')
+    }
+    assert.deepEqual(app.posts().map((c) => c.body.chat.carry), [1, 4])
+  } finally { app.unmount() }
+})
+
 test('记忆页的档案引导按钮：忙完不会一直卡在禁点（审计 G24-01）', async () => {
   const cfg = normalizeConfig({ archive: { enabled: true, hearEveryAdjusted: true } })
   const postGate = gate()
