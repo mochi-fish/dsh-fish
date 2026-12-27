@@ -462,3 +462,48 @@ test('有 agent lookup 时 wake-fresh 走 fish-wake（source.kind 不是 user，
   assert.equal(got[0].source.label, '新房间醒来')
   assert.match(got[0].content[0].text, /屋子刚建好/)
 })
+
+test('取 typert 抛错时 wake-fresh 不崩，仍走旧提示路径', async () => {
+  const calls = []
+  const sc = {
+    list: async () => ({ items: [{ sessionId: 's1', blank: true }] }),
+    prompt: async (req) => { calls.push(req) },
+  }
+  const ctx = {
+    get(name) {
+      if (name === 'typert') throw new Error('这个宿主没给 typert')
+      if (name === 'sessionController') return sc
+      return undefined
+    },
+  }
+  const r = await wakeIfBlank(ctx, { sessionId: 's1' })
+  assert.equal(r.woke, true)
+  await tick()
+  assert.equal(calls.length, 1)
+})
+
+test('取 typert 抛错但 sessionController.resolveAgent 可用时，仍走 fish-wake', async () => {
+  const got = []
+  const agent = {
+    id: 's1',
+    session: { header: { id: 's1' } },
+    followup(message) { got.push(message) },
+  }
+  const sc = {
+    list: async () => ({ items: [{ sessionId: 's1', blank: true }] }),
+    resolveAgent: async (id) => ({ agent: id === 's1' ? agent : null }),
+    prompt: async () => { throw new Error('有 resolveAgent 时不该退回 sc.prompt') },
+  }
+  const ctx = {
+    get(name) {
+      if (name === 'typert') throw new Error('这个宿主没给 typert')
+      if (name === 'sessionController') return sc
+      return undefined
+    },
+  }
+  const r = await wakeIfBlank(ctx, { sessionId: 's1' })
+  assert.equal(r.woke, true)
+  assert.equal(await waitFor(() => got.length === 1), true)
+  assert.equal(got[0].source.kind, 'fish-wake')
+  assert.equal(got[0].source.label, '新房间醒来')
+})
