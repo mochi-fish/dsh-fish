@@ -124,10 +124,10 @@ node -p "require('C:/Users/你/.dsh/profiles/desktop/node_modules/@ssamurias/dsh
 `package.json` 里写了两处，跟市场上的插件用同一套写法：
 
 ```json
-"engines": { "dsh": ">=0.2.0-rc.1 <0.4.0" },
+"engines": { "dsh": ">=0.2.0-rc.1 <0.5.0" },
 "dsh": {
   "compatibility": {
-    "dsh": ">=0.2.0-rc.1 <0.4.0",
+    "dsh": ">=0.2.0-rc.1 <0.5.0",
     "dshReleases": { "0.2.1-rc.2": "compatible", "0.2.1-rc.3": "compatible", "...": "unknown" },
     "profiles": ["desktop", "web"]
   }
@@ -136,9 +136,9 @@ node -p "require('C:/Users/你/.dsh/profiles/desktop/node_modules/@ssamurias/dsh
 
 - `engines.dsh` 是宿主安装/检查时真读的那一条；不满足会作为 `engines.dsh` 报出来。
 - `dsh.compatibility.dshReleases` 是逐版本的态度：只在**真跑过**的版本上写 `compatible`，其余写 `unknown`——写 `unknown` 不是「不支持」，是「没测过」。
-- 当前写 `compatible` 的是 `0.2.1-rc.2`、`0.2.1-rc.3`（房客与开发机在 0.8.x 上跑过的两个），具体清单以 `package.json` 为准。
+- 当前写 `compatible` 的是 `0.2.1-rc.2`、`0.2.1-rc.3` 与 `0.4.0-rc.1`（`0.4.0-rc.1` 为升级指南适配后的登记，具体清单以 `package.json` 为准）。
 
-运行时还会自己对一次账（`lib/hostver.js`）：优先从宿主提供的 `profileContext.installAnchor` 读当前应用版本，没有有效 anchor 才从旧安装树和 asar 查找。上界 `<0.4.0` 覆盖 0.3.x（含 0.3.1）与 0.4.0 预发布，0.4.0 正式版仍拒绝；`0.3.0-alpha.1` 已有隔离 Web、假模型回合、设置页与重启证据，仍未覆盖桌面壳及真实模型，所以逐版状态保留 `unknown`；后续正式版再做完整验证并标记 `compatible`。具体证据统一见 [宿主适配与接线](宿主适配与接线.md)。
+运行时还会自己对一次账（`lib/hostver.js`）：优先从宿主提供的 `profileContext.installAnchor` 读当前应用版本，没有有效 anchor 才从旧安装树和 asar 查找。上界 `<0.5.0` 覆盖 0.3.x 与 0.4.x（含 0.4.0 正式版）；`0.4.0-rc.1` 已按升级指南完成适配并登记为 `compatible`，但桌面壳与真实模型完整验证仍待补。具体证据统一见 [宿主适配与接线](宿主适配与接线.md)。
 
 - 在范围里：什么也不说。
 - 比自己要求的下限还旧、或超出上限：`logger.warn` 一行，设置页「数据」页多一张卡说明**只提醒、不拦人**——插件照常跑。

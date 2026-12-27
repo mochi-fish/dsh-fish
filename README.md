@@ -89,7 +89,7 @@
 
 ## 🚀 快速安装与升级
 
-适用 DSH 的 desktop/web profile。声明范围 `>=0.2.0-rc.1 <0.4.0` 覆盖 0.3.x（含 0.3.1）与 0.4.0 预发布，0.4.0 正式版仍拒绝，不再为单个小版本收紧上界；`0.3.0-alpha.1` 上做过隔离 Web、假模型工具回合、设置页和重启验证，`0.3.0-rc.1` 上做了兼容初查并修掉 `tools.view()` 缺失导致的工具面收窄失效（见 1.3.4），`0.3.0-rc.2` 上核对了变更并确认在运行 profile 中加载；桌面壳、真实模型与完整回合尚未验证，后续正式版发布后再做完整验证并标记 compatible。宿主升级、登录失效与逐项证据见 [宿主适配与接线](https://github.com/mochi-fish/dsh-fish/blob/main/docs/宿主适配与接线.md)。
+适用 DSH 的 desktop/web profile。声明范围 `>=0.2.0-rc.1 <0.5.0` 覆盖 0.3.x 与 0.4.x（含 0.4.0 预发布与正式版）；`0.4.0-rc.1` 已按升级指南做兼容适配（版本准入、系统提示词清理、工具面收窄、PTC 启动提醒），逐版本状态登记为 `compatible`；`0.3.0-alpha.1` 上做过隔离 Web、假模型工具回合、设置页和重启验证，`0.3.0-rc.1` 上做了兼容初查并修掉 `tools.view()` 缺失导致的工具面收窄失效（见 1.3.4），`0.3.0-rc.2` 上核对了变更并确认在运行 profile 中加载；桌面壳、真实模型与完整回合尚未验证，后续正式版再做完整验证。宿主升级、登录失效与逐项证据见 [宿主适配与接线](https://github.com/mochi-fish/dsh-fish/blob/main/docs/宿主适配与接线.md)。
 
 `dsh-fish` 没有独立启动器，它是 **DSH profile 的插件**，随 DSH 一并启动。运行时 **0 第三方依赖**。
 
@@ -413,7 +413,7 @@
 lib/        插件本体，249 个模块。入口是 index.js，她看到的那段提示词在 persona.js，
             她唯一的写入口是 capture.js，判断规则的四层在 rules.js，默认值只在 settings.js，
             契约类型在 types.d.ts；浏览器那半边在 client.js（分片源码在 lib/client/）
-test/       342 个测试文件，node --test 直接跑，全量 4950 条
+test/       342 个测试文件，node --test 直接跑，全量 4954 条
 media/      README 与设置页用到的图
 scripts/    安装迁移与前端拼接脚本（fix-legacy-link.mjs、build-client.mjs）
 tools/      命令行自检（check-install.mjs，零依赖，插件没加载也能跑）

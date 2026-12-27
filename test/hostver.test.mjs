@@ -69,7 +69,7 @@ test('parseRange：>=X <Y 两头都认', () => {
 test('checkHost：范围内的判 supported', () => {
   for (const v of ['0.2.0-rc.1', '0.2.1-rc.2', '0.2.1-rc.3', '0.2.1-rc.5', '0.2.2-alpha.2',
     '0.3.0-alpha.1', '0.3.0-alpha.2', '0.3.0-alpha.10', '0.3.0-beta.1', '0.3.0-rc.1',
-    '0.3.0', '0.3.1-alpha.1', '0.3.1', '0.4.0-alpha.1']) {
+    '0.3.0', '0.3.1-alpha.1', '0.3.1', '0.4.0-alpha.1', '0.4.0-rc.1', '0.4.0']) {
     const r = checkHost({ version: v })
     assert.equal(r.status, 'supported', v)
     assert.equal(r.ok, true, v)
@@ -80,7 +80,7 @@ test('checkHost：比下线旧 / 超上线都判出来', () => {
   assert.equal(checkHost({ version: '0.1.7-rc.2' }).status, 'older')
   assert.equal(checkHost({ version: '0.2.1-alpha.5' }).status, 'supported')
   assert.equal(checkHost({ version: '1.0.0' }).status, 'newer')
-  for (const version of ['0.4.0', '0.5.0']) {
+  for (const version of ['0.5.0', '0.5.1', '0.6.0']) {
     assert.equal(checkHost({ version }).status, 'newer', version)
   }
 })

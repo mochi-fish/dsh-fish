@@ -48,7 +48,7 @@ test('G26 docs: CONTRIBUTING points at the real README heading for external tool
 test('G26 docs: issue templates use current versions and constraint wording', () => {
   const adapter = read('.github/ISSUE_TEMPLATE/adapter_request.yml')
   assert.doesNotMatch(adapter, /0\.3\.1-0/)
-  assert.match(adapter, /0\.4\.0/)
+  assert.match(adapter, /0\.5\.0/)
   const bug = read('.github/ISSUE_TEMPLATE/bug_report.yml')
   assert.doesNotMatch(bug, /placeholder:\s*1\.0\.0/)
   assert.doesNotMatch(bug, /0\.2\.1-rc\.3/)

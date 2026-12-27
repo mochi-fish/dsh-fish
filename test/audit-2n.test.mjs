@@ -20,11 +20,11 @@ test('公开入口清单在 package.json 与三份契约文档里都包含 ./ada
 
 test('README_en 与 README 的宿主兼容口径一致，npm 安装提示不再与 EPERM 警告冲突', () => {
   const en = read('README_en.md')
-  assert.match(en, /`>=0\.2\.0-rc\.1 <0\.4\.0`/)
+  assert.match(en, /`>=0\.2\.0-rc\.1 <0\.5\.0`/)
   assert.match(en, /0\.3\.1/)
   assert.match(en, /0\.3\.0-rc\.2/)
   assert.match(en, /1\.3\.4/)
-  assert.match(en, /0\.4\.0 release is still rejected/i)
+  assert.match(en, /0\.4\.0 prereleases and final/i)
   const zh = read('README.md')
   assert.match(zh, /升级、重装或替换已加载的版本前，请先退出 DSH/)
 })

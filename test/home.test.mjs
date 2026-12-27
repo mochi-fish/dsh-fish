@@ -19,6 +19,7 @@ import {
   ensureTalkSession,
   bootstrapHome,
   homeStatus,
+  isPtcPreset,
   ensureHomeDir,
   talkSessionId,
   armHandoffFor,
@@ -507,6 +508,15 @@ test('preset：没配就按 standard 建，不跟宿主当前选中走（2026-12
     assert.equal(created[0].agentPreset, 'standard', '留空 = 按标准打开；不能跟着宿主当前选中的 PTC 走')
     assert.equal(r.preset, 'standard')
   } finally { await rm(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }) }
+})
+
+test('isPtcPreset：认 PTC 作为独立片段出现，standard 与带 ptc 的普通词不算', () => {
+  for (const name of ['ptc', 'PTC', 'ptc-minimal', 'fish-home/ptc', 'fish_ptc', 'custom-ptc-extra']) {
+    assert.equal(isPtcPreset(name), true, name)
+  }
+  for (const name of ['', null, undefined, 'standard', 'fish-home', 'ptcx', 'ptcish']) {
+    assert.equal(isPtcPreset(name), false, String(name))
+  }
 })
 
 // ---------- 老档改名（2026-10-25）----------

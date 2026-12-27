@@ -943,6 +943,34 @@ test('trimToolDocs：宿主的组装结果里没有 tools 时，用调用方传�
   assert.equal(lastTrimReport().dropped[0].name, 'free-search:engines')
 })
 
+test('trimToolDocs：0.4 的进度播报 / checkout 说明 / @ 文件引用规则即使她手上有 read 也摘掉', () => {
+  const out = trimToolDocs({
+    sections: [
+      { name: 'fish:identity', order: 8500, text: '我是她' },
+      { name: 'behavior:progress-updates', order: 9000, text: 'Send the user a 1–2 sentence update before starting and at natural checkpoints so they can follow along.' },
+      { name: 'harness:source', order: 500, text: 'The runtime context names the DeepSeek Harness implementation checkout. Use pwd to determine the current working directory.' },
+      { name: 'context:file-reference', order: 600, text: 'Tokens prefixed with @ are paths the user explicitly referenced. Use the read tool when its contents are needed.' },
+    ],
+    tools: [{ name: 'read' }, { name: 'her_recall' }],
+  })
+  assert.deepEqual(out.sections.map((s) => s.name), ['fish:identity'])
+  assert.deepEqual(lastTrimReport().dropped.map((d) => d.name).sort(), [
+    'behavior:progress-updates', 'context:file-reference', 'harness:source',
+  ].sort())
+})
+
+test('trimToolDocs：0.4 新段名字像但正文签名对不上时留着（宁可多留）', () => {
+  const out = trimToolDocs({
+    sections: [
+      { name: 'behavior:progress-updates', order: 9000, text: '改天再说的别的规则' },
+      { name: 'context:file-reference', order: 600, text: '完全不同的说明' },
+    ],
+    tools: [{ name: 'read' }],
+  })
+  assert.deepEqual(out.sections.map((s) => s.name), ['behavior:progress-updates', 'context:file-reference'])
+  assert.equal(lastTrimReport().dropped.length, 0)
+})
+
 // ---------------------------------------------------------------------------
 // 公开包加固（2026-11-14）：不同宿主版本、不同插件、不同白名单下都要摘得对
 // 这里守的是「万一判错」的那几条线——判错就会删掉她需要的提示词。
@@ -1539,6 +1567,24 @@ test('reorderForHer：没开 quietForeign 时原样留着（别人家的鱼不�
   const out = reorderForHer(assembly, { quietForeign: false })
   assert.equal(out.sections.some((s) => s?.name === 'evolve:memory-index'), true)
   assert.equal((out.contexts ?? []).some((c) => c?.name === 'dsh:auto-memory-pre'), true)
+})
+
+test('reorderForHer：0.4 的两条宿主开发者 context 无论 quietForeign 关/开都摘掉', () => {
+  for (const quietForeign of [false, true]) {
+    const assembly = {
+      sections: [
+        { name: 'harness:identity', text: 'You are an AI agent powered by DeepSeek Harness.' },
+        { name: IDENTITY_SECTION, text: '## 你是谁\n我是她' },
+      ],
+      contexts: [
+        { name: 'harness:source', text: 'Current DeepSeek Harness implementation checkout: "D:/DeepSeek Harness".' },
+        { name: 'app:web-surface', text: 'Current DeepSeek Harness Web GUI URL: "http://127.0.0.1:5672".' },
+        { name: 'other-context', text: '别的东西' },
+      ],
+    }
+    const out = reorderForHer(assembly, { quietForeign })
+    assert.deepEqual((out.contexts ?? []).map((c) => c.name), ['other-context'], `quietForeign=${quietForeign}`)
+  }
 })
 
 test('promptPrefs：会变的段挪到最后默认开，config 里可以关（2026-11-14，用户 m02835）', (t) => {
