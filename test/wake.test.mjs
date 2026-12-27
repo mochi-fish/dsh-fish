@@ -434,3 +434,31 @@ test('wakeIfBlank 默认不复核：测试里的替身不会真跑 turn，12 秒
   await new Promise((ok) => setTimeout(ok, 30))
   assert.equal(calls.length, 1, '不传 verify 时不该自己再挂一次复核')
 })
+
+test('有 agent lookup 时 wake-fresh 走 fish-wake（source.kind 不是 user，带来源标题）', async () => {
+  const got = []
+  const agent = {
+    id: 's1',
+    session: { header: { id: 's1' } },
+    followup(message) { got.push(message) },
+  }
+  const sc = {
+    list: async () => ({ items: [{ sessionId: 's1', blank: true }] }),
+    prompt: async () => { throw new Error('有 lookup 时不该退回 sc.prompt') },
+  }
+  const ctx = {
+    get(name) {
+      if (name === 'typert') return { lookups: { get: (n) => (n === 'agent' ? { resolve: async (id) => (id === 's1' ? agent : null) } : null) } }
+      if (name === 'sessionController') return sc
+      return undefined
+    },
+  }
+  const r = await wakeIfBlank(ctx, { sessionId: 's1' })
+  assert.equal(r.woke, true)
+  await tick()
+  assert.equal(got.length, 1)
+  assert.equal(got[0].source.kind, 'fish-wake', '前端应画成折叠条，不是用户气泡')
+  assert.ok(String(got[0].source.rpcId).startsWith('wake-fresh-'))
+  assert.equal(got[0].source.label, '新房间醒来')
+  assert.match(got[0].content[0].text, /屋子刚建好/)
+})
