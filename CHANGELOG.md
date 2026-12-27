@@ -2,6 +2,10 @@
 
 这里只放近期面向使用者的摘要。逐版说明见 [发布记录索引](https://github.com/mochi-fish/dsh-fish/blob/main/docs/releases/README.md)，完整历史与迁移细节见 [历史变更记录](https://github.com/mochi-fish/dsh-fish/blob/main/docs/releases/CHANGELOG.md)。历史记录里的日期、测试数量与性能数据属于当时版本，不代表当前验证结果。
 
+## 未发布
+
+- **外部插件更容易分辨主人书房里的话。** 主人书房私聊经 `/say` 递进来的消息，`source.rpcId` 现在以 `say-owner-` 开头；群聊、外客前缀不变。约定写在《桥接契约》与《外接扩展插件适配规则》里。[#294](https://github.com/mochi-fish/dsh-fish/issues/294)
+
 ## 1.4.5 — 2026-12-27
 
 - **支持 DSH 0.4。** 已适配 `0.4.0-rc.1`（也放行 0.4.0 预发布与正式版），可以正常安装和使用。

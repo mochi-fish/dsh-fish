@@ -534,6 +534,29 @@ test('不传 channel / scene：老调用点行为完全不变', async () => {
   } finally { await rm(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }) }
 })
 
+test('/say 的 requestId：主人书房私聊带 say-owner-，群聊和外客不带', async () => {
+  const root = await tmpRoot()
+  try {
+    await seed(root)
+    const { ctx, calls } = fakeCtx()
+    const desk = await sayToHer(ctx, '书房里说一句', { root, waitMs: 5_000 })
+    const group = await sayToHer(ctx, '群里有人问你在不在', {
+      root, waitMs: 5_000, channel: 'qq-group:1', scene: 'group', speaker: '路人',
+    })
+    const guest = await sayToHer(ctx, '外客私聊一句', { root, waitMs: 5_000, guest: true })
+    assert.equal(desk.ok, true)
+    assert.equal(group.ok, true)
+    assert.equal(guest.ok, true)
+    const ids = calls
+      .filter((c) => c.op === 'prompt' && String(c.req?.requestId ?? '').startsWith('say-'))
+      .map((c) => String(c.req?.requestId ?? ''))
+    assert.equal(ids.length, 3)
+    assert.match(ids[0], /^say-owner-/, '主人书房私聊用 say-owner- 前缀')
+    assert.match(ids[1], /^say-(?!owner-)/, '群聊仍用 say- 前缀')
+    assert.match(ids[2], /^say-(?!owner-)/, '外客私聊仍用 say- 前缀')
+  } finally { await rm(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }) }
+})
+
 // ------------------------------------------------------------------ /whoami
 
 function fakeObserveCtx() {
