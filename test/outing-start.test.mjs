@@ -57,7 +57,7 @@ function fakeAgent(id, cwd) {
  * @param {{ create?: Function, registry?: object[], agents?: object[] }} opts
  *   `create` 模拟宿主的 `sessionController.create`：返回一条 agent（或抛错）。
  */
-function harness(root, { create = async () => fakeAgent('session-new', root), registry = [], agents = [] } = {}) {
+function harness(root, { create = async () => fakeAgent('session-new', root), registry = [], environments, agents = [] } = {}) {
   const routes = new Map()
   const prompts = []
   const created = []
@@ -87,7 +87,7 @@ function harness(root, { create = async () => fakeAgent('session-new', root), re
           },
         }
       }
-      if (name === 'workspaceRegistry') return { list: () => registry }
+      if (name === 'workspaceRegistry') return { list: () => registry, environments }
       if (name === 'agents') {
         return {
           get: (id) => agentMap.get(String(id ?? '')) ?? null,
@@ -121,6 +121,21 @@ function harness(root, { create = async () => fakeAgent('session-new', root), re
 
 const line = (id, ts, type = 'utterance', text = '在家') =>
   JSON.stringify({ id, v: 1, ts, day: 1, stage: 1, type, source: 'her', text, refs: [], verdict: null, confidence: 0.5, flags: [] }) + '\n'
+
+test('/outing：DSH 0.4 的工作区没有 path，照样列出目录、标风险、不列她的家', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'fish-outing-start-'))
+  try {
+    const dirs = { e1: join(root, 'fish-plugin'), e2: join(root, 'home') }
+    const h = harness(root, {
+      registry: [{ id: 'w1', defaultEnvironmentId: 'e1', title: '源码' }, { id: 'w2', defaultEnvironmentId: 'e2', title: '家' }],
+      environments: { mainDirectory: (id) => dirs[id] },
+    })
+    const r = await h.call('GET')
+    assert.deepEqual(r.json.workspaces.map(({ id, path, risky }) => ({ id, path, risky })), [{ id: 'w1', path: dirs.e1, risky: true }])
+  } finally {
+    rmSync(root, { recursive: true, force: true })
+  }
+})
 
 test('/outing start：建会话、绑台账、记身份快照、递首轮，一个都不能少', async () => {
   const root = mkdtempSync(join(tmpdir(), 'fish-outing-start-'))

@@ -35,6 +35,24 @@ test('口袋已经登记过：认出来直接复用，不再 create 一次', asy
   assert.equal(existsSync(dir), true, '目录要真的建出来')
 })
 
+test('DSH 0.4 的工作区没有 path：按默认环境的目录认口袋，环境没了也不抛', async (t) => {
+  const root = tmp()
+  t.after(() => rmSync(root, { recursive: true, force: true }))
+  const dir = join(root, 'pocket')
+  const reg = {
+    list: () => [{ id: 'ws-gone', defaultEnvironmentId: 'env-gone' }, { id: 'ws-pocket', defaultEnvironmentId: 'env-pocket', title: POCKET_TITLE }],
+    environments: {
+      mainDirectory(id) {
+        if (id !== 'env-pocket') throw new Error('unknown environment')
+        return dir
+      },
+    },
+    create: async () => assert.fail('已经登记过就不该再建一个'),
+  }
+  assert.equal((await ensurePocket({ get: () => reg }, root, { outingPocket: dir })).wsId, 'ws-pocket')
+  assert.equal(findPocketWorkspace({ get: () => reg }, { outingPocket: dir }).wsId, 'ws-pocket')
+})
+
 test('口袋没登记过：建目录 + 登记工作区', async (t) => {
   const root = tmp()
   t.after(() => rmSync(root, { recursive: true, force: true }))
