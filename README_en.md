@@ -39,7 +39,7 @@
 - 🌊 **[Paired Single-Session Companion Architecture: `mochi-fish/fish-sessionless`](https://github.com/mochi-fish/fish-sessionless)**
 
 > [!NOTE]
-> **Current Version: `1.4.4`** (2026-12-25). She now has an opt-in bookshelf for `.txt` files you hand her in the current turn; wake-up cards show why she woke, and Bilibili comment posting rechecks who can see the comment. Windows desktop updates no longer report a normal restart as a crash, and a missing growth start or a restored session keeps its identity and day count. See the [1.4.4 release notes](https://github.com/mochi-fish/dsh-fish/blob/main/docs/releases/RELEASE-NOTES-1.4.4.md) and [release history](https://github.com/mochi-fish/dsh-fish/blob/main/docs/releases/README.md) in Chinese.
+> **Current Version: `1.4.5`** (2026-12-27). Supports DSH 0.4.0-rc.1 with cleaner host prompts, empty-reply retry and workspace detection; claim corrections are counted more accurately, daily memory can be shown again after compaction, `chat.carry` is now a 0–20 number field, fake incoming-letter headers are stripped, and browsing old works and diary entries is easier. See the [1.4.5 release notes](https://github.com/mochi-fish/dsh-fish/blob/main/docs/releases/RELEASE-NOTES-1.4.5.md) and [release history](https://github.com/mochi-fish/dsh-fish/blob/main/docs/releases/README.md) in Chinese.
 
 ---
 
