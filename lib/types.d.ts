@@ -324,6 +324,8 @@ export interface DerivedSelf {
   stageForced: boolean
   stageGate: StageGate
   name: string | null
+  /** 主人手动锁住了称呼：true 时自动认名、他改口、撤回、导入名都不生效（2026-12-27）。 */
+  nameFrozen: boolean
   beliefs: BeliefItem[]
   ranked: BeliefItem[]
   solid: BeliefItem[]
@@ -513,6 +515,8 @@ export interface ObserveStatePayload {
   gateTimes: { belief: number; refuse: number; revise: number }
   forcedGates: Array<'belief' | 'refuse' | 'revise'>
   name: string | null
+  /** 主人手动锁住了称呼：true 时自动认名、他改口、撤回、导入名都不生效（2026-12-27）。 */
+  nameFrozen: boolean
   beliefCount: number
   absenceDays: number
   tension: { count: number; a: string; b: string } | null
