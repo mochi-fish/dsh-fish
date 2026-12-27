@@ -118,7 +118,7 @@ function fakeHost({ hostTools = ['bash', 'read', 'read_image'], toolsReady } = {
         return { sessionId: id }
       },
       async prompt() { host.atWake = host.sent.at(-1) ?? [] },
-      async resolveAgent() { return { agent: { followup() {} } } },
+      async resolveAgent() { return { agent: { followup() { host.atWake = host.sent.at(-1) ?? [] } } } },
     },
     logger: {
       info: (...a) => host.logs.push(a.map(String).join(' ')),
