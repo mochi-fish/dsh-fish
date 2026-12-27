@@ -13,7 +13,7 @@
 
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
@@ -63,6 +63,21 @@ test('home.json 已被 resetAll 搬走时，用调用方提前读好的记录', 
     assert.deepEqual([...r.archived].sort(), ['s-7', 's-9'])
     assert.equal(calls.length, 2)
   } finally { await rm(root, { recursive: true, force: true }) }
+})
+
+test('工作区的目录问不出来：不能当成进程的当前目录，把别处的会话收走', async () => {
+  const root = await tmpRoot()
+  const cwd = process.cwd()
+  try {
+    await mkdir(join(root, 'home'))
+    process.chdir(join(root, 'home'))
+    const { ctx, calls } = fakeCtx({ ws: { id: 'ws-x', defaultEnvironmentId: 'env-gone', sessionIds: ['s-other'] } })
+    await retireHomeSessions(ctx, { root, home: null })
+    assert.deepEqual(calls, [])
+  } finally {
+    process.chdir(cwd)
+    await rm(root, { recursive: true, force: true })
+  }
 })
 
 test('宿主没有 workspaceRegistry：明确降级，不假装成功', async () => {
