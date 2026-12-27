@@ -707,6 +707,12 @@ svg { display: block; }
   gap: 12px 16px; padding-top: var(--sp-2); align-items: stretch;
 }
 .set-group-note { padding: 10px var(--sp-5) 4px; margin: 0; font-size: var(--fs-xs); color: var(--muted); line-height: 1.65; }
+.memory-backend .card-body { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.memory-backend .field-row, .memory-backend p, .memory-request { flex: 1 1 100%; }
+.memory-backend p { font-size: var(--fs-sm); color: var(--ink-soft); overflow-wrap: anywhere; }
+.memory-backend .select { width: 100%; max-width: 240px; }
+.memory-request { display: flex; flex-wrap: wrap; gap: 8px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 10px; }
+.memory-request h3 { flex: 1 1 100%; font-size: var(--fs-sm); }
 .field-row { display: flex; flex-direction: column; justify-content: space-between; gap: 6px; min-width: 0; width: 100%; padding: 12px 14px; border: 1px solid var(--line); border-radius: 12px; background: #FAFBFD; }
 .field-row[data-type="toggle"] { flex-direction: row; align-items: center; justify-content: space-between; gap: 14px; }
 .field-row[data-type="toggle"] .field-main { flex: 1 1 auto; }
