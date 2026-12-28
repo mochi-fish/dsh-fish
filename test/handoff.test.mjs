@@ -495,3 +495,20 @@ test('buildHandoff 把同一轮她写下的那句也挂上（从盘上读事件�
   const text = await buildHandoff(root, { turns: 4 })
   assert.match(text, /你还写过：「我不是躲他，只是他靠得太近时我会慌」/)
 }))
+
+test('buildHandoff 带上最近一次自醒轮说的话，不拿普通对话顶替', () => withRoot(async (root) => {
+  await appendEvent(
+    { type: 'utterance', text: '书里第 0 页有个名字 X，下次可以问问。', flags: ['uncommitted'], sessionId: 's-wake' },
+    { source: 'timer' },
+    root,
+  )
+  await appendEvent(
+    { type: 'utterance', text: '这是主人打字说的话。' },
+    { source: 'user' },
+    root,
+  )
+  const text = await buildHandoff(root, { turns: 2 })
+  assert.match(text, /刚才自己醒来时：/)
+  assert.match(text, /书里第 0 页有个名字 X，下次可以问问。/)
+  assert.doesNotMatch(text.slice(text.indexOf('刚才自己醒来时：')), /这是主人打字说的话/)
+}))

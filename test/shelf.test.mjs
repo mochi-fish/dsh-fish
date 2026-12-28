@@ -119,7 +119,7 @@ test('her_shelf：注册一个工具，只有动作、书名和旁注字段，�
     assert.deepEqual(defs.map((d) => d.name), ['her_shelf'])
     const shelf = get('her_shelf')
     assert.equal(shelf.parameters.type, 'object')
-    assert.deepEqual(shelf.parameters.properties.action.enum, ['list', 'keep', 'continue', 'back', 'jump', 'return', 'note', 'notes'])
+    assert.deepEqual(shelf.parameters.properties.action.enum, ['list', 'keep', 'continue', 'back', 'jump', 'mark', 'return', 'note', 'notes'])
     assert.deepEqual(Object.keys(shelf.parameters.properties).sort(), ['action', 'query', 'quote', 'text', 'title'])
     assert.equal(typeof shelf.execute, 'function')
     assert.equal(typeof shelf.output.render, 'function')
@@ -550,6 +550,105 @@ test('her_shelf：jump 按没读过的一句原文往前跳；跳过的不露，
     assert.equal(readShelf(root).books[0].jumpPage, undefined)
     assert.equal(readShelf(root).books[0].jumpFrom, undefined)
     assert.equal((await shelf.execute({ action: 'continue' })).text, page1)
+  })
+})
+
+test('her_shelf：mark 只认整本书唯一的原文，不吐正文，note 不消费它，continue 从标记句读起', async () => {
+  await withRoot(async (root) => {
+    const first = '开头。' + '甲'.repeat(SHELF_PAGE_CHARS - '开头。'.length)
+    const pre = '乙'.repeat(100)
+    const markQuote = '唯一的标记句。'
+    const dup = '重复句。'
+    const page1 = pre + markQuote + '乙'.repeat(20) + dup + '乙'.repeat(20) + dup + '乙'.repeat(SHELF_PAGE_CHARS - pre.length - markQuote.length - 40 - dup.length * 2)
+    const text = first + page1 + '结尾。'
+    const at = first.length + pre.length
+    assert.equal(shelfPage(text, 1), page1)
+
+    const item = attachment('标记.txt', text)
+    const shelf = withTools(root, attachmentService([item])).get('her_shelf')
+    await shelf.execute({ action: 'keep' }, homeExec(root, [start(1), userEvent([item.ref])]))
+    await shelf.execute({ action: 'continue' })
+    const before = readShelf(root).books[0]
+
+    const missing = await shelf.execute({ action: 'mark', quote: '书里没有的句子。' })
+    assert.equal(missing.ok, false)
+    assert.match(missing.note, /没在书里找到/)
+    const ambiguous = await shelf.execute({ action: 'mark', quote: dup })
+    assert.equal(ambiguous.ok, false)
+    assert.match(ambiguous.note, /不止一处/)
+    assert.equal(readShelf(root).books[0].markAt, undefined)
+    assert.equal(readShelf(root).books[0].bookmark, 0)
+
+    const marked = await shelf.execute({ action: 'mark', quote: markQuote })
+    assert.equal(marked.ok, true)
+    assert.equal(marked.action, 'mark')
+    assert.equal(marked.text, undefined)
+    assert.equal(shelf.output.render({}, marked)[0].text, '把这句的位置标下了；下次 continue 从这一句接着读。')
+    const after = readShelf(root).books[0]
+    assert.equal(after.bookmark, 1)
+    assert.equal(after.markAt, at)
+    assert.equal(after.lastShown, before.lastShown)
+    assert.equal(after.lastShownAt, before.lastShownAt)
+    assert.equal(after.lastReadAt, before.lastReadAt)
+    assert.equal(after.jumpStack, undefined)
+
+    const note = await shelf.execute({ action: 'note', text: '先记一笔。' })
+    assert.equal(note.ok, true)
+    assert.equal(readShelf(root).books[0].markAt, at)
+    assert.equal((await shelf.execute({ action: 'notes' })).ok, true)
+    assert.equal(readShelf(root).books[0].markAt, at)
+
+    const read = await shelf.execute({ action: 'continue' })
+    assert.equal(read.ok, true)
+    assert.equal(read.text, page1.slice(pre.length))
+    assert.equal(readShelf(root).books[0].markAt, undefined)
+    assert.equal(readShelf(root).books[0].bookmark, 1)
+    assert.equal(readShelf(root).books[0].lastShownAt, at)
+    assert.equal((await shelf.execute({ action: 'continue' })).text, '结尾。')
+  })
+})
+
+test('her_shelf：mark 后 jump 从标记句往后找；back 会清 markAt；失效 markAt 续读时清掉', async () => {
+  await withRoot(async (root) => {
+    const first = '第一页。' + '甲'.repeat(SHELF_PAGE_CHARS - '第一页。'.length)
+    const pre = '乙'.repeat(80)
+    const markQuote = '标记句。'
+    const jumpQuote = '后面的分界。'
+    const page1 = pre + markQuote + '乙'.repeat(50) + jumpQuote + '乙'.repeat(SHELF_PAGE_CHARS - pre.length - markQuote.length - 50 - jumpQuote.length)
+    const text = first + page1 + '尾页。'
+    const at = first.length + pre.length
+    const jumpAt = first.length + pre.length + markQuote.length + 50
+    assert.equal(shelfPage(text, 1), page1)
+
+    const item = attachment('标后跳.txt', text)
+    const shelf = withTools(root, attachmentService([item])).get('her_shelf')
+    await shelf.execute({ action: 'keep' }, homeExec(root, [start(1), userEvent([item.ref])]))
+    await shelf.execute({ action: 'continue' })
+    await shelf.execute({ action: 'mark', quote: markQuote })
+    const jumped = await shelf.execute({ action: 'jump', quote: jumpQuote })
+    assert.equal(jumped.ok, true)
+    assert.equal(jumped.text, page1.slice(jumpAt - first.length))
+    assert.equal(readShelf(root).books[0].markAt, undefined)
+    assert.deepEqual(readShelf(root).books[0].jumpStack, [{ fromPage: 1, fromAt: at, toPage: 1, toAt: jumpAt }])
+    const backed = await shelf.execute({ action: 'back' })
+    assert.equal(backed.ok, true)
+    assert.equal(backed.text, page1.slice(pre.length))
+    assert.equal(readShelf(root).books[0].markAt, undefined)
+
+    await shelf.execute({ action: 'mark', quote: markQuote })
+    const markBack = await shelf.execute({ action: 'back' })
+    assert.equal(markBack.ok, true)
+    assert.equal(markBack.text, first)
+    assert.equal(readShelf(root).books[0].markAt, undefined)
+
+    const shelfData = readShelf(root)
+    shelfData.books[0].bookmark = 0
+    shelfData.books[0].markAt = text.length + 10
+    await writeFile(shelfFile(root), JSON.stringify(shelfData), 'utf8')
+    const cleaned = await shelf.execute({ action: 'continue' })
+    assert.equal(cleaned.ok, true)
+    assert.equal(cleaned.text, page1)
+    assert.equal(readShelf(root).books[0].markAt, undefined)
   })
 })
 
