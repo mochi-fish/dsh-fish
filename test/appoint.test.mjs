@@ -40,6 +40,7 @@ import {
   appointAction,
   registerAppoint,
 } from '../lib/appoint.js'
+import { dateKey } from '../lib/settings.js'
 
 async function withRoot(fn) {
   const root = await mkdtemp(join(tmpdir(), 'dsh-fish-appoint-'))
@@ -248,6 +249,31 @@ test('appointAction 只认五个动作，没写按 make', () => {
   assert.equal(appointAction({ action: 'list' }), 'list')
   assert.equal(appointAction({ action: 'whatever' }), 'make')
 })
+
+test('约定编号：新编号更短，回执、列表、到点那段都给她（issue #296）', async () => withRoot(async (root) => {
+  const day = addDays(dateKey(new Date()), 2)
+  const defs = []
+  const ctx = { tools: { register: (d) => (defs.push(d), d) } }
+  registerAppoint(ctx, { root, tenant: { root }, log: () => {} })
+  const tool = defs[0]
+  const what = '把那本书看到第三章'
+  const made = await tool.execute({ action: 'make', what, due: day })
+  assert.equal(made.ok, true)
+  assert.match(made.id, /^ap-[0-9a-f]{6}$/, '新编号要短到能直接抄')
+
+  const again = await tool.execute({ action: 'make', what, due: day })
+  assert.equal(again.id, made.id, '同一件事再约一次，编号照旧')
+
+  const receipt = tool.output.render({ action: 'make', due: day }, made).map((r) => r.text).join('\n')
+  assert.ok(receipt.includes(`编号 ${made.id}`), `回执里要有编号：${receipt}`)
+
+  const listed = await listAppointments(root, { due: day })
+  assert.ok(listed.text.includes(`编号 ${made.id}`), `列表里要有编号：${listed.text}`)
+
+  const row = (await readAppointments(root)).find((a) => a.id === made.id)
+  const dueText = appointPrompt(row, new Date(`${day}T09:00:00`).getTime())
+  assert.ok(dueText.includes(made.id), `到点那段要有编号：${dueText}`)
+}))
 
 test('注册出来的是宿主认的形状，且不报剩余条数', async () => {
   await withRoot(async (root) => {
