@@ -281,3 +281,49 @@ test('m06982：她只在聊天里叫过，他就能改口；没叫过仍然挡',
     assert.ok(logs.some((l) => l.includes('他要的称呼与当前一致（俊儇），不写事件')), logs.join('|'))
   })
 })
+
+// issue #296（2026-12-28）：称呼误抽——否定/转述句不再被认成称呼，主人转发的
+// 「也可以叫我 X」自我介绍不再落成 owner-name。
+test('issue #296：否定与转述句不再被认成称呼', () => {
+  assert.equal(pickNameHit('我今天拒绝叫他「主人」的时候，没道歉也没改口。', '他'), null)
+  assert.equal(pickNameHit('你要我叫你「主人」。我没叫。', '他'), null)
+  // 转述要求即使认得出名字，也只能是低置信，盖不掉已经定下的称呼
+  assert.ok(!pickNameHit('你要我叫你阿辰。', '他')?.confident)
+  assert.equal(pickNameHit('我拒绝叫他阿辰。', '他'), null)
+  // 她自己明确叫的照旧
+  assert.deepEqual(pickNameHit('以后叫你「阿辰」。', '他'), { name: '阿辰', confident: true })
+  assert.equal(pickNameHit('我叫他主人', '他')?.name, '主人')
+})
+
+test('issue #296：主人转发的「也可以叫我 X」不再落成 owner-name', async () => {
+  assert.equal(pickOwnerRename('你看这个现在的状态应该是：我是鲸鲸，也可以叫我小鲸。'), null)
+  assert.equal(pickOwnerRename('也可以叫我小鲸。'), null)
+  assert.equal(pickOwnerRename('你可以叫我阿辰。'), null, '软介绍没有时间壳时宁可不认')
+  // 明确改口照旧
+  assert.equal(pickOwnerRename('以后叫我阿辰。')?.name, '阿辰')
+  assert.equal(pickOwnerRename('以后也可以叫我阿辰。')?.name, '阿辰')
+  assert.equal(pickOwnerRename('叫我陈')?.name, '陈')
+  await withRoot(async (root) => {
+    await appendEvent({ type: 'seed', text: '起点' }, { day: 1, stage: 1, source: 'system' }, root)
+    await said(root, '以后叫你「阿辰」。')
+    const changed = await noteOwnerRename(root, '你看这个现在的状态应该是：我是鲸鲸，也可以叫我小鲸。', { scene: 'private' })
+    assert.equal(changed, false, '转述的自我介绍不该落 owner-name')
+    assert.equal((await model(root)).name, '阿辰', '原来的称呼不被盖掉')
+    const { events } = await readEvents(root)
+    assert.equal(events.filter((e) => e.type === 'meta' && String(e.text ?? '').startsWith(NAME_SET_PREFIX)).length, 0)
+    // 否定/转述句也不改称呼，聊天证词只认高置信
+    await said(root, '我今天拒绝叫他「主人」的时候，没道歉也没改口。')
+    await appendEvent(
+      { type: 'utterance', text: '你要我叫你「主人」。我没叫。', flags: ['uncommitted'] },
+      { day: 1, stage: 1, source: 'system' },
+      root,
+    )
+    const m = await model(root)
+    assert.equal(m.name, '阿辰')
+    assert.equal(m.namedInChat, false)
+    assert.equal(m.chatName ?? null, null)
+    // 真改口仍然能写
+    assert.equal(await noteOwnerRename(root, '以后叫我俊儇。', { scene: 'private' }), true)
+    assert.equal((await model(root)).name, '俊儇')
+  })
+})
