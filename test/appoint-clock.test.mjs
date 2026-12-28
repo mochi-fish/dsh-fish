@@ -133,6 +133,7 @@ test('预约簿按日子、时刻排，行里带时刻和晚了几分钟', async
     const listed = await listAppointments(root, { now: at(2026, 11, 9, 8, 10) })
     assert.match(listed.text, /08:00/)
     assert.match(listed.text, /晚 3 分钟叫的/)
+    assert.ok(listed.text.includes(`编号 ${due[0].id}`), '预约簿里要能看到编号')
   })
 })
 
@@ -149,6 +150,8 @@ test('到点那段：准点、宽限内、晚了十分钟、晚了一小时，�
   const missed = appointPrompt(appt, at(2026, 11, 19, 9, 30))
   assert.match(missed, /没开着/)
   assert.match(missed, /09:30/)
+  const withId = appointPrompt({ ...appt, id: 'ap-a1b2c3' }, at(2026, 11, 19, 8, 0))
+  assert.ok(withId.includes('ap-a1b2c3'), '到点那段要带上编号，她才知道拿哪个去问')
 })
 
 test('到点那段只说真有的：答应了 / 以后再说 / 还没答 / 过时没答 / 没问过', () => {

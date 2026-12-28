@@ -405,3 +405,23 @@ test('她自己的会话照旧能问（认人不能把她挡回去）', async ()
   const { events } = await readEvents(root)
   assert.equal(events.filter((e) => e.type === 'ask').length, 1)
 }))
+
+test('约定确认：拿 her_appoint 回执里的编号就能问出口（issue #296）', async () => withRoot(async (root) => {
+  const { makeAppointment, addDays } = await import('../lib/appoint.js')
+  const made = await makeAppointment(root, { what: '一起看一部电影', due: addDays(dateKey(new Date()), 2) })
+  assert.equal(made.ok, true)
+  const { registerAsk } = await import('../lib/ask.js')
+  const ctx = askCtx(([q]) => ({ answers: [{ id: q.id, selected: [q.options?.[0] ?? '可以'], custom: '' }] }))
+  registerAsk(ctx, { root })
+  const tool = ctx.regs.get('ask_owner')
+  const out = await tool.execute(
+    { question: '这件事算数吗？', kind: 'appoint', subject: made.id },
+    { agent: { session: { id: 'session-abc' } } },
+  )
+  assert.equal(out.ok, true)
+  const { events } = await readEvents(root)
+  const ask = events.find((e) => e.type === 'ask' && e.ask?.kind === 'appoint')
+  assert.ok(ask, '要落一条 ask 事件')
+  assert.equal(ask.ask.subject, made.id)
+  assert.equal(ask.ask.appointId, made.id)
+}))
