@@ -4,10 +4,12 @@
  * 两份考卷和判分用现成的 tools/archive-recall.mjs、tools/archive-eval-v2.mjs，
  * 索引那几项用 scripts/archive-bench.mjs；这里多考一次「把题混进上万轮不相干的对话里」。
  */
-import { appendFile, copyFile, mkdtemp, readFile } from 'node:fs/promises'
+import { appendFile, copyFile, mkdir, mkdtemp, readFile, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import * as zlib from 'node:zlib'
+import { importSession } from '../../../lib/archive-import.js'
 import { measureIndex, measurePending } from '../../../scripts/archive-bench.mjs'
 import { runArchiveEvalV2 } from '../../archive-eval-v2.mjs'
 import { runArchiveEval } from '../../archive-recall.mjs'
@@ -51,6 +53,31 @@ async function buried(frames) {
   return dir
 }
 
+/** 宿主存的会话文件是 zstd 压的，Node 20 没有这个函数，插件自己在那里也导不了。 */
+const { zstdCompressSync } = /** @type {any} */ (zlib)
+
+const OLD_TURNS = 10
+
+/** 一间还没导过的旧房：照宿主会话文件的样子写十轮。 */
+async function oldRoom(i, words) {
+  const sid = `bench-old-${i}`
+  const dir = join(tmpdir(), 'old-rooms', sid)
+  const lines = []
+  for (let n = 0; n < OLD_TURNS; n++) {
+    const time = lastMidnight() - (OLD_TURNS - n) * 60_000
+    lines.push(
+      { type: 'turn/start', time },
+      { type: 'user/message', time, data: { message: { source: { kind: 'user', scene: 'desk' }, content: [{ type: 'text', text: words.sentence() }] } } },
+      { type: 'assistant/message', time, data: { message: { content: [{ type: 'text', text: words.para(3) }] } } },
+      { type: 'turn/end', time, seq: n * 4 + 3 },
+    )
+  }
+  await mkdir(dir, { recursive: true })
+  const file = join(dir, 'session.v4.jsonl.zstd')
+  await writeFile(file, zstdCompressSync(Buffer.from(lines.map((l) => JSON.stringify(l)).join('\n') + '\n')))
+  return { sid, file }
+}
+
 export default async function run({ events, frames, reps, home, once, smoke, full }) {
   const params = { frames }
   const words = textMaker(rng(8))
@@ -59,7 +86,8 @@ export default async function run({ events, frames, reps, home, once, smoke, ful
   const { rebuild } = await measureIndex(bare, frames, reps(4))
   const { merge } = await measurePending(bare, frames, reps(5))
 
-  const host = await wakeFish(await home(), { events, frames })
+  const root = await home()
+  const host = await wakeFish(root, { events, frames })
   const look = async (query) => {
     const r = await host.call('her_archive', { query })
     if (r?.ok !== true) throw new Error(`her_archive 没给结果：${JSON.stringify(r).slice(0, 200)}`)
@@ -79,6 +107,13 @@ export default async function run({ events, frames, reps, home, once, smoke, ful
     speed('archive.load', '冷读一份索引（还有一百轮没并进去）', merge, params),
     speed('archive.rebuild', '索引整份重建', rebuild, params),
   ]
+  if (zstdCompressSync) {
+    const imports = await sample(reps(5), async (_, { sid, file }) => {
+      const r = await importSession(root, sid, { file })
+      if (r.imported !== OLD_TURNS) throw new Error(`旧房没导全：${JSON.stringify(r)}`)
+    }, (i) => oldRoom(i, words))
+    results.push(speed('archive.import', '把一间十轮的旧房导进来', imports, params))
+  }
   if (once) {
     const few = smoke ? 150 : 10000
     const v2 = await thresholds('archive-eval-v2')

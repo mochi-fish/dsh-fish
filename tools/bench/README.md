@@ -33,8 +33,10 @@ npm run bench -- --write-baseline                # 写成 tools/bench/baseline.j
 | `prompt.stable` | 没记新东西时，那段提示词是不是一个字都没变。变了，后面的缓存全作废，那一轮又慢又贵 |
 | `recall.search`、`recall.diary` | 她翻旧事、按词翻日记要多久 |
 | `recall.exam-*`、`recall.buried-*` | 考卷：该翻到的翻到没有、排第几、没有的事会不会硬翻出来。`buried` 是把同样的题混进几千条不相干的事件里再考 |
+| `recall.sentence.passed` | 还是那些题，把关键词换成一整句话来问。有的事说「没翻到」，或者没有的事翻出一堆不相干的，都算错 |
 | `archive.search`、`archive.search-again` | 她翻聊天原文要多久；刚聊过一句再翻要重读索引，所以分两种 |
 | `archive.load`、`archive.rebuild` | 索引冷读和整份重建。攒满五百轮没并进去、或索引坏了时会重建一次 |
+| `archive.import` | 把一间十轮的旧房导进档案要多久。真的旧房有几百上千轮，照比例乘上去，只会更久。Node 20 读不了宿主的会话文件，没有这一项 |
 | `archive.exam-*`、`archive.buried.*` | 原文考卷：`found` 前五条里有没有答案，`rank` 排第几，`wrong` 翻出了几道不该出现的 |
 | `archive.all-time.found` | 只在 `--full` 里有。不给日期，随便问一件档案里有的旧事翻不翻得到。她一次最多往回翻两万轮，档案超过这个数，更早的就要给日期才行 |
 | `start.restart`、`start.next-day` | 重启之后要等多久她才能用；隔天第一次要重算她是谁，会慢一些 |

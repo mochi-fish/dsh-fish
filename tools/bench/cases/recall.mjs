@@ -28,19 +28,26 @@ function exam(id, title, file, params = {}) {
   ]
 }
 
-/** 把一份考卷的事件埋进填充事件里，写成新的考卷文件。 */
-function buried(name, events) {
+/** 把一份考卷的事件埋进填充事件里，写成新的考卷文件；edit 用来改题目。 */
+function buried(name, events, tag = 'buried', edit = (cases) => cases) {
   const raw = JSON.parse(readFileSync(join(TOOLS, name), 'utf8'))
   const filler = makeLedger({ events, end: Date.parse(raw.now) - 3_600_000 })
-  const file = join(tmpdir(), `buried-${events}-${name}`)
+  const file = join(tmpdir(), `${tag}-${events}-${name}`)
   writeFileSync(file, JSON.stringify({
     ...raw,
     events: [...filler, ...raw.events].sort((a, b) => Date.parse(a.ts) - Date.parse(b.ts)),
     // 不带关键词的题问的是「最近有什么」，填充事件一进来，正确答案就真的变了，不能再按原答案判。
-    cases: raw.cases.filter((c) => c.query),
+    cases: edit(raw.cases.filter((c) => c.query)),
   }))
   return file
 }
+
+/**
+ * 考卷里的题多半只有一两个词，可她也会拿整句话去翻。整句里那些「什么」「时候」既会让没有的事
+ * 翻出一堆不相干的（issue #209），也会把有的事冲淡到一条不给，两头都在这一项里。
+ * 问时间的题不改：再接一句「什么时候」，问的就不是原来那件事了。
+ */
+const asSentence = (cases) => cases.filter((c) => c.family !== 'time').map((c) => ({ ...c, query: `${c.query}是什么时候的事` }))
 
 export default async function run({ events, reps, home, once }) {
   const words = textMaker(rng(7))
@@ -66,6 +73,7 @@ export default async function run({ events, reps, home, once }) {
       ...exam('recall.exam-user', '真实用法卷', join(TOOLS, 'recall-cases-user.json')),
     ] : []),
     ...exam('recall.buried-32', '三十二题卷，混进不相干的事件', buried('recall-cases.json', events), params),
+    exam('recall.sentence', '三十二题卷，换成整句问（……是什么时候的事）', buried('recall-cases.json', events, 'sentence', asSentence), params)[0],
     ...exam('recall.buried-user', '真实用法卷，混进不相干的事件', buried('recall-cases-user.json', events), params),
   ]
 }
