@@ -53,6 +53,7 @@ import {
   forgetTurnIdentity,
   hostClockOn,
   noteHostClock,
+  REFLECTIONS_GONE,
   REFLECTIONS_ORDER,
   REFLECTIONS_SECTION,
   resetHostClock,
@@ -1487,7 +1488,7 @@ test('reorderForHer：四段单列一段，挂在最后（wake 之后）', () =>
   assert.equal(names.at(-1), BELIEFS_SECTION, '最后一段是它')
   assert.equal(names.indexOf(WAKE_SECTION), names.length - 3, '排在处境段之后')
   // 2026-12-30：没有「自己跟自己较过劲」的段时，也挂一段空的，好让宿主撤掉以前那份。
-  assert.deepEqual(out.sections.at(-2), { name: REFLECTIONS_SECTION, order: REFLECTIONS_ORDER, text: '' })
+  assert.deepEqual(out.sections.at(-2), { name: REFLECTIONS_SECTION, order: REFLECTIONS_ORDER, text: '', replacement: REFLECTIONS_GONE })
   const beliefs = out.sections.at(-1)
   assert.equal(beliefs.order, BELIEFS_ORDER)
   assert.match(beliefs.text, /## 你对自己的说法/)
@@ -1536,6 +1537,8 @@ test('2026-12-30：少变但会轮流进出的几段单列一段，不再带着�
   const gone = assemble([...steady, ...hot])
   assert.equal(pick(gone, IDENTITY_SECTION).text, pick(full, IDENTITY_SECTION).text)
   assert.equal(pick(gone, REFLECTIONS_SECTION).text, '')
+  assert.equal(pick(gone, REFLECTIONS_SECTION).replacement, REFLECTIONS_GONE)
+  assert.equal('replacement' in pick(full, REFLECTIONS_SECTION), false, '有内容时照宿主的说法来')
 })
 
 test('reorderForHer：没有这四段就不多出一段空段', () => {
@@ -1701,6 +1704,36 @@ test('reorderVolatile：连续几轮都在变的那段挪到最后，稳的不�
   assert.ok(third.sections.at(-1).order >= BELIEFS_ORDER, 'order 也跟着排到最后，宿主按 order 排也不会被排回去')
   assert.equal(third.sections[0].name, 'harness:identity', '宿主身份段不动')
   assert.equal(third.sections.find((s) => s.name === 'stable:doc')?.order, 600, '稳定的段原样不动')
+})
+
+test('reorderVolatile：挪过去的段各占各的格子，别的段来去不换号（2026-12-30）', () => {
+  // DSH 0.2.3 起 order 变了也算变：字没动的段换个号，就整段重发一遍。
+  const key = 'vol-slot'
+  let tick = 0
+  const make = (...names) => ({
+    sections: [
+      { name: 'harness:identity', order: 0, text: 'h' },
+      ...names.map((name) => ({ name, order: 20000, text: `${name} 第 ${tick} 版 ${'长'.repeat(name === 'big' ? 90 : 5)}` })),
+    ],
+  })
+  const orderOf = (assembly, name) => assembly.sections.find((s) => s.name === name)?.order
+  for (; tick < 3; tick += 1) reorderVolatile(make('small'), { key })
+  const alone = make('small')
+  assert.equal(reorderVolatile(alone, { key }), 1)
+  // 一段更大的也开始每轮都变：它进来、又走开，small 的号都不动。
+  let both
+  for (; tick < 8; tick += 1) { both = make('small', 'big'); reorderVolatile(both, { key }) }
+  assert.equal(orderOf(both, 'small'), orderOf(alone, 'small'))
+  assert.notEqual(orderOf(both, 'big'), orderOf(both, 'small'))
+  const back = make('small')
+  reorderVolatile(back, { key })
+  assert.equal(orderOf(back, 'small'), orderOf(alone, 'small'))
+  // 格子有限：满了以后新来的留在原处，已经挪过的不让位。
+  const many = Array.from({ length: 8 }, (_, i) => `x${i}`)
+  let full
+  for (; tick < 16; tick += 1) { full = make('small', 'big', ...many); reorderVolatile(full, { key }) }
+  assert.equal(orderOf(full, 'small'), orderOf(alone, 'small'))
+  assert.equal(full.sections.filter((s) => s.order >= 9400 && s.order < 9500).length, 5)
 })
 
 test('reorderVolatile：只抖一次不算「一直在变」', () => {
