@@ -195,7 +195,7 @@ export type FishConfig = Omit<RawDefaults, 'window' | 'owner' | 'self' | 'tools'
   window: TimeWindow
   owner: { pronoun: OwnerPronoun }
   self: { pronoun: SelfPronoun }
-  tools: { preset: string; restrict: boolean; allow: string[] }
+  tools: { preset: string; restrict: boolean; allow: string[]; fromPlugins: boolean }
   proactive: Omit<RawDefaults['proactive'], 'sendTools' | 'toolKinds'> & {
     sendTools: string[]
     toolKinds: Record<string, ToolKind>

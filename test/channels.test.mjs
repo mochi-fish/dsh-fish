@@ -26,6 +26,8 @@ import {
 } from '../lib/channels.js'
 import { addExchange, recentExchanges, BUCKET_HOME, BUCKET_GROUP } from '../lib/talkmem.js'
 import { sayToHer, replyWaitMs, delayNote, groupNoteLine } from '../lib/say.js'
+import { voiceOf } from '../lib/plugin-tools.js'
+import { classifyMessage } from '../lib/turns.js'
 import { borrowedFrom, foreignLineOf, resetForeignLines } from '../lib/foreignline.js'
 import { deriveSelf } from '../lib/derive.js'
 import { bumpTurns, homeStatus } from '../lib/home.js'
@@ -307,6 +309,25 @@ test('群里来话：另开一间房，不写 seen、不涨轮数、不换会话
     assert.match(text, /张三/, '必须带说话人前缀，否则三个人会被当成一个人')
     assert.doesNotMatch(text, /## 他跟你说话了/, '群聊不能套那句「他跟你说话了」——那样她会以为是他本人来了')
   } finally { await rm(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }) }
+})
+
+test('/say 递进来的群聊和外客算别人，主人自己的算主人（插件报上来的工具按它收放）', async () => {
+  const root = await tmpRoot()
+  try {
+    await seed(root)
+    const { ctx, calls } = fakeCtx()
+    const voice = async (o) => {
+      const r = await sayToHer(ctx, '在吗', { root, waitMs: 5_000, ...o })
+      const sent = calls.findLast((c) => c.op === 'prompt' && c.req?.sessionId === r.sessionId && String(c.req?.requestId).startsWith('say-'))
+      const source = { kind: 'user', rpcId: sent.req.requestId }
+      return voiceOf({ source, cls: classifyMessage({ source }), text: sent.req.content[0].text })
+    }
+    assert.equal(await voice({ channel: 'qq-group:987654', scene: 'group', speaker: '张三' }), 'others')
+    assert.equal(await voice({ channel: 'qq-guest:1', scene: 'private', guest: true, speaker: '李四' }), 'others')
+    assert.equal(await voice({}), 'own')
+  } finally {
+    await rm(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 })
+  }
 })
 
 test('群友被点名（addressed:true）：保持旧标题与「回一句给群里」', async () => {

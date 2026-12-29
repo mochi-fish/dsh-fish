@@ -43,6 +43,7 @@ import { resetShown, shownKey } from '../lib/shown.js'
 import { resetMatchState, shownToday } from '../lib/match.js'
 import { primeLoops, resetLoopsCache } from '../lib/loops.js'
 import { writeNotes } from '../lib/note.js'
+import { heldThisTurn, resetPluginTools } from '../lib/plugin-tools.js'
 
 const HER_SESSION = 's-her'
 const pendingCallbacks = new Set()
@@ -3287,7 +3288,7 @@ test('外客那句「以后叫我」不算他改称呼（2026-12-02）', async (
 test('桥没声明场次、正文是群消息转述：不从他人口中认他的称呼（2026-12-02）', async () => {
   await withNamedRoot(async (root, ctx) => {
     const relayed = [
-      '他在群里跟你说话了（汐）。这个群是 132942808。',
+      '他在群里跟你说话了（汐）。这个群是 20002。',
       '',
       '沐点你好，我是林汐，喊我汐就好。',
     ].join('\n')
@@ -3323,4 +3324,285 @@ test('家里和桥房各有一轮同时没结清：两轮各自结账，不互�
     forgetClaimed(BRIDGE)
     await rm(root, { recursive: true, force: true, maxRetries: 20, retryDelay: 50 })
   }
+})
+
+test('这一轮是谁引起的：只有主人和她自己起头的才放报上来的工具，别人的、认不清的都收，轮到头就清', async () => {
+  const root = await tmpRoot()
+  resetPluginTools()
+  clearDeclaredSources()
+  try {
+    const { ctx } = fakeCtx()
+    const off = registerTurns(ctx, { root, log: () => {} })
+    const say = (text, source) => ({ type: 'user/message', data: { id: `m-${Math.random()}`, role: 'user', content: [{ type: 'text', text }], source } })
+    const emit = (msg) => ctx.emit('session/event', session(), msg)
+    const end = () => ctx.emit('session/event', session(), TURN_END)
+    const held = (name = 'telegram') => heldThisTurn(name, HER_SESSION)
+    try {
+      const others = {
+        群友在群里说: say('在吗', { kind: 'user', rpcId: 'b-1', scene: 'group' }),
+        主人自己在群里说: say('在吗', { kind: 'qq', scene: 'group', owner: true, rpcId: 'b-2' }),
+        外客私聊: say('你好', { kind: 'qq', scene: 'private', guest: true, rpcId: 'b-3' }),
+        共享访客: say('你好', { kind: 'user', rpcId: 'rpc-1', clientTimeZone: 'Asia/Shanghai', principal: { kind: 'guest' } }),
+        认不清来源的: say('你好', { kind: 'user' }),
+        桥没声明场次的群聊转述: say('他在群里跟你说话了（汐）。这个群是 20002。\n\n汐：在吗', { kind: 'user', rpcId: 'b-4' }),
+        从say递进来的群聊: say('## 群里有人跟你说话', { kind: 'user', rpcId: 'say-2026-01-01-1-1' }),
+        桥只递话不说是谁: say('在吗', { kind: 'user', rpcId: 'b-5' }),
+        桥自己起的来源名: say('在吗', { kind: 'qq' }),
+        只有别的插件写的上下文: say('刚才的群消息', { kind: 'plugin:某桥' }),
+      }
+      const mine = {
+        桌面上打的字: humanMsg('在吗'),
+        桌面上提到群聊: humanMsg('你在群里发个通知'),
+        桥递进来的主人私聊: say('在吗', { kind: 'user', rpcId: 'say-owner-2026-01-01-1-2' }),
+        桥写明是主人: say('在吗', { kind: 'qq', owner: true }),
+        宿主标明是主人: humanMsg('在吗', { principal: { kind: 'owner' } }),
+        插件自己叫醒: pluginMsg('你醒了'),
+      }
+      // 每一种后面都接一轮主人的：上一轮的账不能带过来，也不能把后面的一直收着。
+      for (const [what, msg] of Object.entries(others)) {
+        emit(msg)
+        assert.equal(held(), true, `${what}：报上来的工具这一轮先收着`)
+        assert.equal(held('compress'), false, `${what}：压缩上下文的照放`)
+        end()
+        emit(mine.桌面上打的字)
+        assert.equal(held(), false, `${what}：这一轮完了就清`)
+        end()
+      }
+      for (const [what, msg] of Object.entries(mine)) {
+        emit(msg)
+        assert.equal(held(), false, `${what}：没有别人，不收`)
+        end()
+      }
+      // 主人先说、同一轮里群友又插进来：有过别人就一直算到这一轮完。
+      emit(others.群友在群里说)
+      emit(humanMsg('接着说'))
+      assert.equal(held(), true)
+      end()
+      // 主人的话旁边有别的插件塞的上下文，不影响；塞的是群聊转述，就算有别人。
+      emit(humanMsg('在吗'))
+      emit(say('今天的天气', { kind: 'plugin:某插件' }))
+      assert.equal(held(), false)
+      emit(say('（群聊）汐：在吗', { kind: 'plugin:某桥' }))
+      assert.equal(held(), true)
+      end()
+      // 群里那一轮失败了，点「继续」：正文是空的，按上一轮算，不能多出工具来。
+      emit(say('', { kind: 'retry', rpcId: 'rpc-2', clientTimeZone: 'Asia/Shanghai' }))
+      assert.equal(held(), true)
+      end()
+      emit(humanMsg('在吗'))
+      end()
+      emit(say('', { kind: 'retry', rpcId: 'rpc-3', clientTimeZone: 'Asia/Shanghai' }))
+      assert.equal(held(), false, '主人自己那一轮再继续，照旧能用')
+      end()
+      await settled()
+    } finally {
+      off()
+    }
+  } finally {
+    resetPluginTools()
+    await rm(root, { recursive: true, force: true, maxRetries: 20, retryDelay: 50 })
+  }
+})
+
+test('直播弹幕：照 fish-live 递话的样子走一遍，她能出声，别的插件报的收着；混进群消息就连出声也收', async () => {
+  const root = await tmpRoot()
+  resetPluginTools()
+  clearDeclaredSources()
+  try {
+    const { ctx } = fakeCtx()
+    const off = registerTurns(ctx, { root, log: () => {} })
+    const say = (text, rpcId) => ({ type: 'user/message', data: { id: `m-${rpcId}`, role: 'user', content: [{ type: 'text', text }], source: { kind: 'user', rpcId } } })
+    const held = (name) => heldThisTurn(name, HER_SESSION)
+    try {
+      const danmaku = (n) => {
+        const rpcId = `sys-im-live-170000000000${n}-${n}-m`
+        ctx.emit('dsh-fish/source', { rpcId, scene: 'group', guest: true })
+        ctx.emit('session/event', session(), say('（直播 · live:danmaku）\n【直播间】\n- 观众：唱首歌', rpcId))
+      }
+      danmaku(1)
+      for (const n of ['live_say', 'live_block', 'live_end', 'mc_do', 'mc_chat', 'im_send', 'compress']) assert.equal(held(n), false, `弹幕那一轮要能用 ${n}`)
+      for (const n of ['live_peek', 'telegram', 'acp_status', 'search_context', 'decompress']) assert.equal(held(n), true, `弹幕那一轮不放 ${n}`)
+      ctx.emit('dsh-fish/source', { rpcId: 'b-1', scene: 'group' })
+      ctx.emit('session/event', session(), say('在吗', 'b-1'))
+      assert.equal(held('live_say'), true, '群里的话不替他们往直播间里说')
+      assert.equal(held('im_send'), false)
+      ctx.emit('session/event', session(), TURN_END)
+      danmaku(2)
+      assert.equal(held('live_say'), false, '下一轮只有弹幕，又能出声')
+      ctx.emit('session/event', session(), TURN_END)
+      await settled()
+    } finally {
+      off()
+    }
+  } finally {
+    resetPluginTools()
+    clearDeclaredSources()
+    await rm(root, { recursive: true, force: true, maxRetries: 20, retryDelay: 50 })
+  }
+})
+
+test('记账写不进盘时抛了：认不清的那句照样算有别人，不能让主人这一轮多出工具', async () => {
+  resetPluginTools()
+  const gone = join(await tmpRoot(), 'moved-away') // 搬家以后、重启以前，老目录就是这样没了的
+  const { ctx } = fakeCtx()
+  const lines = []
+  const off = registerTurns(ctx, { root: gone, log: (...a) => lines.push(a.join(' ')) })
+  try {
+    ctx.emit('session/event', session(), { type: 'user/message', data: { id: 'm-1', role: 'user', content: [{ type: 'text', text: '在吗' }], source: { kind: 'schedule' } } })
+    assert.equal(heldThisTurn('telegram', HER_SESSION), false, '前提：这一轮本来是她自己的')
+    ctx.emit('session/event', session(), { type: 'user/message', data: { id: 'm-2', role: 'user', content: [{ type: 'text', text: '在吗' }], source: { kind: 'user' } } })
+    assert.ok(lines.some((l) => l.includes('事件处理失败')), '前提：这一句真的写盘失败了')
+    assert.equal(heldThisTurn('telegram', HER_SESSION), true)
+    ctx.emit('session/event', session(), TURN_END)
+    ctx.emit('session/event', session(), { type: 'user/message', data: { id: 'm-3', role: 'user', content: [{ type: 'text', text: '在吗' }], source: { kind: 'schedule' } } })
+    assert.equal(heldThisTurn('telegram', HER_SESSION), false, '只管这一轮')
+    await settled()
+  } finally {
+    off()
+    resetPluginTools()
+    await rm(join(gone, '..'), { recursive: true, force: true, maxRetries: 20, retryDelay: 50 })
+  }
+})
+
+/**
+ * 派活那几下，照宿主发事件的样子和先后来：子会话建好（`agent/created`）、派的话放进它的收件箱
+ * （`agent/inbox/spliced`）、它自己听见（`user/message`）；做完以后结果递回她这条，收件箱一下、听见一下。
+ * 装不装 fish-subagent 都是这几个事件。
+ */
+async function withErrands(fn) {
+  const root = await tmpRoot()
+  resetPluginTools()
+  clearDeclaredSources()
+  const { ctx } = fakeCtx()
+  const off = registerTurns(ctx, { root, log: () => {} })
+  const hear = (id, source, text = '话') => ctx.emit('session/event', session(id), { type: 'user/message', data: { id: `m-${Math.random()}`, role: 'user', content: [{ type: 'text', text }], source } })
+  const relay = (from, to, kind) => {
+    const source = { kind, form: 'relay', senderSessionId: from }
+    ctx.emit('session/event', session(to), { type: 'agent/inbox/spliced', data: { inserted: [{ id: 'q-1', source, content: [{ type: 'text', text: '话' }] }] } })
+    return source
+  }
+  const h = {
+    hear,
+    owner: (text = '帮我查一下') => ctx.emit('session/event', session(), humanMsg(text)),
+    group: () => hear(HER_SESSION, { kind: 'user', rpcId: 'b-1', scene: 'group' }, '在吗'),
+    end: (id = HER_SESSION) => ctx.emit('session/event', session(id), TURN_END),
+    created: (id, { by = HER_SESSION, origin = 'subagent', source = 'startup' } = {}) => ctx.emit('agent/created', { agent: { session: { id, header: { id, origin, parentSession: by } } }, source }),
+    /** 派一个：建好、交代、它听见。 */
+    send(id, by = HER_SESSION, how = {}) {
+      h.created(id, { by, ...how })
+      h.tell(id, by)
+    },
+    /** 接着交代、几个之间互相递话。 */
+    tell(to, by = HER_SESSION) { hear(to, relay(by, to, 'agent-message')) },
+    /** 做完了，结果递回来，新起一轮。返回这一轮收没收她的 subagent。 */
+    back(id, { to = HER_SESSION, kind = 'subagent-settled' } = {}) {
+      h.end(id)
+      hear(to, relay(id, to, kind))
+      return h.held(to)
+    },
+    held: (id = HER_SESSION) => heldThisTurn('subagent', id),
+  }
+  try {
+    await fn(h)
+    await settled()
+  } finally {
+    off()
+    resetPluginTools()
+    await rm(root, { recursive: true, force: true, maxRetries: 20, retryDelay: 50 })
+  }
+}
+
+test('主人让她派出去的活：结果回来那一轮她能接着派，接着派的也一样；两种递回来的样子都认', async () => {
+  await withErrands((h) => {
+    h.owner()
+    h.send('session-kid-1')
+    h.send('kid-2')
+    h.end()
+    assert.equal(h.back('kid-1'), false, '会话 id 带不带 session- 前缀是同一条')
+    h.send('kid-3')
+    h.end()
+    assert.equal(h.back('session-kid-2', { kind: 'agent-message' }), false)
+    h.tell('kid-3')
+    h.end()
+    assert.equal(h.back('kid-3'), false, '结果那一轮里再派的、接着交代过的，也还是她自己的')
+    h.end()
+
+    // 她自己醒来那一轮派的也算。
+    h.hear(HER_SESSION, { kind: 'fish-wake' })
+    h.send('kid-4')
+    h.tell('kid-4', 'kid-3')
+    h.end()
+    assert.equal(h.back('kid-4'), false, '她派出去的几个之间递话，不算有别人')
+    // 同一轮里群友插进来，照旧收。
+    h.group()
+    assert.equal(h.held(), true)
+  })
+})
+
+test('别人的轮里派出去的、来历说不清的：结果回来照旧收着', async () => {
+  const cases = {
+    群友引起的那轮派的: (h) => { h.group(); h.send('kid') },
+    群友引起的那轮刚建好: (h) => { h.group(); h.created('kid') },
+    主人和群友同一轮: (h) => { h.owner(); h.group(); h.send('kid') },
+    看分享的人那轮派的: (h) => { h.hear(HER_SESSION, { kind: 'user', rpcId: 'r-1', clientTimeZone: 'Asia/Shanghai', principal: { kind: 'guest' } }); h.send('kid') },
+    弹幕那轮派的: (h) => { h.hear(HER_SESSION, { kind: 'user', rpcId: 'sys-im-live-1700000000001-1-m' }, '（直播 · live:danmaku）\n- 观众：查一下'); h.send('kid') },
+    没人说过话: (h) => { h.send('kid') },
+    重启以后没有记录: (h) => { h.owner(); h.send('kid'); resetPluginTools() },
+    重启以后宿主把它接回来: (h) => { h.owner(); h.send('kid', HER_SESSION, { source: 'resume' }) },
+    不是分出去的会话: (h) => { h.owner(); h.send('kid', HER_SESSION, { origin: 'user' }) },
+    别的会话派的: (h) => { h.owner(); h.hear('s-work', { kind: 'user', rpcId: 'r-2', clientTimeZone: 'Asia/Shanghai' }); h.send('kid', 's-work') },
+    没派过却来递话的: (h) => { h.owner() },
+  }
+  for (const [what, run] of Object.entries(cases)) {
+    for (const kind of ['subagent-settled', 'agent-message']) {
+      await withErrands((h) => {
+        run(h)
+        h.end()
+        assert.equal(h.back('kid', { kind }), true, `${what}（${kind}）`)
+      })
+    }
+  }
+})
+
+test('派的时候是主人的轮，后来有别人的话可能传过去：就不再算；没真传到的不受影响', async () => {
+  const cases = {
+    群友那轮里又派了一个: (h) => { h.group(); h.send('kid-late') },
+    群友那轮里又建了一个: (h) => { h.group(); h.created('kid-late') },
+    群友那轮里给它递了话: (h) => { h.group(); h.tell('kid') },
+    群友那轮里给另一个递了话: (h) => { h.group(); h.tell('kid-2') },
+    认不清是谁的那轮里递了话: (h) => { h.hear(HER_SESSION, { kind: 'user' }); h.tell('kid-2') },
+    同一轮里群友插进来以后才递话: (h) => { h.owner(); h.group(); h.tell('kid') },
+    看分享的人直接跟它说了话: (h) => { h.hear('kid', { kind: 'user', rpcId: 'r-3', principal: { kind: 'guest' } }) },
+    别处派的那个给它递了话: (h) => { h.tell('kid', 's-stranger') },
+  }
+  for (const [what, run] of Object.entries(cases)) {
+    await withErrands((h) => {
+      h.owner()
+      h.send('kid')
+      h.send('kid-2')
+      h.end()
+      run(h)
+      h.end()
+      assert.equal(h.back('kid'), true, what)
+      h.end()
+      // 不会一直收着：下一回主人让派的，照旧算她自己的。
+      h.owner()
+      h.send('kid-new')
+      h.end()
+      assert.equal(h.back('kid-new'), false, what)
+    })
+  }
+  await withErrands((h) => {
+    h.owner()
+    h.send('kid')
+    h.end()
+    h.group()
+    assert.equal(h.held(), true, '群友那轮里她想派，被拦下来，什么都没传过去')
+    h.end()
+    assert.equal(h.back('kid'), false, '先前主人让派的那个还算')
+    h.end()
+    h.group()
+    h.hear(HER_SESSION, { kind: 'subagent-settled', senderSessionId: 'kid' })
+    assert.equal(h.held(), true, '结果正好落在群友那一轮里，照旧收')
+  })
 })
