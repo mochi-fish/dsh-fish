@@ -1048,10 +1048,16 @@ test('trimToolDocs：0.4 的进度播报 / checkout 说明 / @ 文件引用规�
     ],
     tools: [{ name: 'read' }, { name: 'her_recall' }],
   })
-  assert.deepEqual(out.sections.map((s) => s.name), ['fish:identity'])
+  assert.deepEqual(out.sections.filter((s) => s.text !== '').map((s) => s.name), ['fish:identity'])
   assert.deepEqual(lastTrimReport().dropped.map((d) => d.name).sort(), [
     'behavior:progress-updates', 'context:file-reference', 'harness:source',
   ].sort())
+  // 留一份空的，DSH 才会把历史里以前那份撤掉（换插件之前的会话里写过）；看工具表摘的不留，她的工具会按轮收放
+  assert.deepEqual(out.sections.filter((s) => s.text === ''), [
+    { name: 'behavior:progress-updates', order: 9000, text: '' },
+    { name: 'harness:source', order: 500, text: '' },
+    { name: 'context:file-reference', order: 600, text: '' },
+  ])
 })
 
 test('trimToolDocs：0.4 新段名字像但正文签名对不上时留着（宁可多留）', () => {
