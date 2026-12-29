@@ -1,3 +1,17 @@
+## 1.4.6 — 2026-12-29
+
+这一版合入 PR #293，并补齐称呼锁定与误抽收紧、约定编号、换房交接页自醒与书架 `mark`、设置页「日常记忆」卡片和主人书房 `/say` 前缀，同时更新内置说明。测试基线 **4972 条（343 个测试文件）**；`node --test`、`doc-check`、`pack-check`、`build-client --check`、`build-map-html --check`、`tsc --noEmit` 全过。
+
+- **称呼锁定与解锁（`9b988ff`）。** 新增 `lib/observe-name-lock.js` 的 `POST /name-lock`（要求 owner/写权限，`locked` 为布尔值）；锁定时写入 meta `owner-name-lock:<当前称呼>`，解锁写入 `owner-name-unlock:`，没有称呼时返回 409「现在还没有称呼，先锁不了。」。`lib/derive.js` 新增 `NAME_LOCK_PREFIX` / `NAME_UNLOCK_PREFIX` 并派生 `nameFrozen`，冻结自动认名、聊天改口、撤回与导入带来的称呼变化，解锁后只认之后的话、不补算锁定期间的话。状态页「最近的称呼」旁增加「锁定称呼 / 已锁定」按钮和锁定代价提示，同步客户端分片、`lib/client.js`、`lib/types.d.ts`、`lib/turns.js` 和 `test/name-lock.test.mjs`。
+- **称呼误抽收紧（`52d4e7e`，#296）。** `lib/derive.js` 的 `NAME_NEG_BEFORE` 扩充拒绝/反对/讨厌/厌恶/抗拒/禁止/避免，`NAME_RELAY_BEFORE` 扩充要我/要求我/要求你；`OWNER_CALL_SOFT_BEFORE` 对「也可以/你可以/还可以叫我 X」这类软介绍，在没有「以后/从今/往后/直接」等时间外壳时跳过，不再把转述里的介绍当成本人改口。更新 `test/owner-name.test.mjs`。
+- **约定编号（`017c7d5`，#296）。** `lib/appoint.js` 的 `newAppointId()` 改为 `ap-${randomBytes(3).toString('hex')}`，新增 `freshAppointId` 查重，旧编号仍可用；`appointPrompt`、列表、回执与改期回执都会带编号，`lib/ask.js`、`lib/persona.js`、`lib/wiki.js` 的说明和错误提示同步指向回执、预约簿或到点提醒里的编号，避免「两个人都点头」确认时编号对不上。测试更新 `test/appoint*.test.mjs`、`test/ask.test.mjs`。
+- **设置页「日常记忆」卡片（`16072f9`，#295）。** `lib/webui/ui/app.css` 增加 `.memory-backend` / `.memory-request` 卡片布局；`lib/webui/ui/app.js` 将日常记忆改为 `section.card.set-group.memory-backend` 和 `card-head` / `card-body`，读数失败只显示一次 `role="alert"` 并提供「重试」，状态行用 `role="status"`，按钮补 `type="button"` / `btn btn-sm`，输入框、下拉框和数字框用 `aria-labelledby` 关联标签。
+- **换房后醒来的来源与兼容（#293，`b257876` / `fab25d4` 同内容提交，`0fd61fb` 兜底）。** `wakeIfBlank` 在能解析宿主 agent 时改用 `deliverWake`（`agent.followup`、`source.kind='fish-wake'`、`source.label='新房间醒来'`、`rpcId` 前缀 `wake-fresh-`），不再走会变成 user 气泡的 `sessionController.prompt`；新增 `lib/host-compat/sessions.js` 的 `canResolveHostAgent(controller, ctx)`，捕获 typert 取用异常并兼容 `controller.resolveAgent` / `controller.agents.resolveAgent`，旧宿主保留 `sc.prompt` 兼容路径。更新 `test/wake.test.mjs`。
+- **交接页自醒与书架 `mark`（`70e4b8c`，#297）。** `lib/handoff.js` 新增 `latestSelfWake(events, keep)`，只取最近一条 `type === 'utterance'`、正文非空、`flags` 包含 `uncommitted` 且 `sessionId` 非空的发言，由 `renderHandoffV2` 的 `selfWake` 输出「刚才自己醒来时」固定段，不混入主人打字或主动开口的话。`lib/shelf.js` 新增 `mark` 动作与 `validMarkAt(book, text)`：要求整本书内唯一匹配（忽略换行/空格，`SHELF_QUOTE_MAX` 上限），只改 `bookmark` / `markAt` 并清空 `jumpStack`，`continue` 从 `markAt` 起读、`jump` 以标记处为起点、`back` 清除标记；同步 `lib/persona.js` 的 `SHELF_BRIEF`、`lib/webui/ui/settings-schema.js`、`lib/wiki.js` 以及 `test/handoff.test.mjs`、`test/shelf.test.mjs`。
+- **主人书房 `/say` 前缀（`5fd7d5a`，#294）。** `lib/say.js` 给 owner 私聊经 `/say` 递入的消息的 `source.rpcId` 加 `say-owner-` 前缀，群聊和外客仍保持 `say-`；同步 `docs/桥接契约.md`、`docs/外接扩展插件适配规则.md`，更新 `test/channels.test.mjs`、`test/turns.test.mjs`。
+- **内置说明（wiki，`1379b03`）。** `lib/wiki.js` 更新 1.4.6 七处说明，覆盖称呼锁定与软介绍识别、新房间醒来来源、约定编号、交接页自醒发言、`say-owner-` 前缀和设置页日常记忆卡片；仍为 101 条 / 9 章。
+- **版本与文档：** 根 `CHANGELOG.md`、`README.md` / `README_en.md`、`docs/releases/README.md`、本文件与新增的 `RELEASE-NOTES-1.4.6.md` 统一到 2026-12-29；`package.json` 与 `lib/index.js` 的 `VERSION` 均为 **1.4.6**。`2db9592` 先将基线同步为 4969，合入 #297 的新增测试后四处基线统一为 **4972 条 / 343 个测试文件**。
+
 ## 1.4.5 — 2026-12-27
 
 这一版适配 DSH 0.4.0-rc.1，合入 PR #287、#288、#289，并补齐认错计数、作品回看、换房设置与内置说明。测试基线 **4954 条（342 个测试文件）**；`node --test`、`doc-check`、`pack-check`、`build-client --check`、`build-map-html --check`、`tsc --noEmit` 全过。

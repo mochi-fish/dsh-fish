@@ -39,7 +39,7 @@
 - 🌊 **[Paired Single-Session Companion Architecture: `mochi-fish/fish-sessionless`](https://github.com/mochi-fish/fish-sessionless)**
 
 > [!NOTE]
-> **Current Version: `1.4.5`** (2026-12-27). Supports DSH 0.4.0-rc.1 with cleaner host prompts, empty-reply retry and workspace detection; claim corrections are counted more accurately, daily memory can be shown again after compaction, `chat.carry` is now a 0–20 number field, fake incoming-letter headers are stripped, and browsing old works and diary entries is easier. See the [1.4.5 release notes](https://github.com/mochi-fish/dsh-fish/blob/main/docs/releases/RELEASE-NOTES-1.4.5.md) and [release history](https://github.com/mochi-fish/dsh-fish/blob/main/docs/releases/README.md) in Chinese.
+> **Current Version: `1.4.6`** (2026-12-29). You can now lock how she addresses you, quoted or negated "you can call me …" sentences no longer overwrite your name, new-room wakes are labeled and the handoff includes her latest self-wake message, appointments carry IDs, shelf books can be marked by a unique quote, and the daily-memory settings card is cleaner. See the [1.4.6 release notes](https://github.com/mochi-fish/dsh-fish/blob/main/docs/releases/RELEASE-NOTES-1.4.6.md) and [release history](https://github.com/mochi-fish/dsh-fish/blob/main/docs/releases/README.md) in Chinese.
 
 ---
 
