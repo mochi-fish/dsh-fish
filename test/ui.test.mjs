@@ -156,7 +156,7 @@ test('反馈页：开发者 QQ + 群二维码都自带，不引外链（2026-10-
 
 test('工具分组：四组 chips 都挂进 toolsCard，且排在白名单输入框之前', async () => {
   const src = await readFile(CLIENT, 'utf8')
-  const cardStart = src.indexOf('const toolsCard = h(')
+  const cardStart = src.indexOf('const toolsCard = ')
   assert.ok(cardStart > 0, '要能定位 toolsCard')
   const card = src.slice(cardStart, src.indexOf('// 导入卡（2026-10-27）'))
   assert.ok(card.includes('chipSection,'), '分组要真的挂进这张卡（源码里有、界面上点不到等于没做）')
@@ -190,7 +190,7 @@ test('工具分组：进入插件或成长页就拉 /tools（不必先点保存�
 
 test('工具分组：界面文案不出现「权限/禁止/违规」这类系统词', async () => {
   const src = await readFile(CLIENT, 'utf8')
-  const cardStart = src.indexOf('const toolsCard = h(')
+  const cardStart = src.indexOf('const toolsCard = ')
   const card = src.slice(cardStart, src.indexOf('// 导入卡（2026-10-27）'))
   assert.doesNotMatch(card, /权限|禁止|违规|没有授权/, '这是「白名单没放行」，不是「权限不足」')
 })
