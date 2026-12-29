@@ -282,8 +282,8 @@ test('attachIdentity：挂九样——身份 + 叫醒说明 + 手边有什么 + 
   const stamp = (sid, time, text, extra = {}) => noteHostClock(sid, {
     type: 'user/message', time, ...extra, data: { source: { kind: 'time-context', sections: [{ text }] } },
   })
-  const UTC = 'Time sampled while preparing turn 1, step 1: 2026-12-13T04:00:00+00:00[UTC]\nBrowser time zone: unavailable.'
-  const SHANGHAI = 'Time sampled while preparing turn 2, step 1: 2026-12-13T12:00:00+08:00[Asia/Shanghai]'
+  const UTC = 'Time sampled while preparing turn 1, step 1: 2026-12-13T04:00:00+00:00[UTC]\nBrowser time zone for this request: unavailable.'
+  const SHANGHAI = 'Time sampled while preparing turn 2, step 1: 2026-12-13T12:00:00+08:00[Asia/Shanghai]\nBrowser time zone for this request: unavailable.'
   stamp('clock-home', fixed, UTC)
   assert.equal(hostClockOn(home, 'Asia/Shanghai'), false, '机器是 UTC、配的是上海：她会读到凌晨，不让')
   assert.equal(hostClockOn(home, 'Etc/UTC'), true, '比钟面，不比名字')
@@ -293,6 +293,13 @@ test('attachIdentity：挂九样——身份 + 叫醒说明 + 手边有什么 + 
   stamp('clock-home', fixed, SHANGHAI)
   assert.equal(hostClockOn(home, 'Asia/Shanghai'), true)
   assert.equal(hostClockOn(home, 'PRC'), true, '别名是同一个钟')
+  resetHostClock()
+  // 桌面来信带着浏览器时区：没配时区就让（对不上时是浏览器的准）；配了的，还要看它平时按进程时区报出来对不对得上
+  const away = new Date(fixed).getHours() === 12 ? 'America/New_York' : 'Asia/Shanghai'
+  const wall = away === 'Asia/Shanghai' ? '2026-12-13T12:00:00+08:00' : '2026-12-12T23:00:00-05:00'
+  stamp('clock-home', fixed, `Time sampled while preparing turn 1, step 1: ${wall}[${away}]\nBrowser time zone for this request: ${away}.`)
+  assert.equal(hostClockOn(home, ''), true, '没配时区：退回的也是进程时区，不拿它去否定浏览器的')
+  assert.equal(hostClockOn(home, away), false, '下一句聊天软件来信会按进程时区报')
   resetHostClock()
 
   // 间隔调长了：一步开始时离上次报时 65 分钟，它没报。以后都由我们补，它再报一次也不算数。
