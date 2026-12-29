@@ -55,7 +55,7 @@ declare module 'node:fs' {
     readdirSync(p: string, options?: any): any[]
     statSync(p: string, options?: any): any
     lstatSync(p: string, options?: any): any
-    realpathSync(p: string, options?: any): string
+    realpathSync: { (p: string, options?: any): string; native(p: string, options?: any): string }
     renameSync(oldPath: string, newPath: string): void
     unlinkSync(p: string): void
     rmSync(p: string, options?: any): void
