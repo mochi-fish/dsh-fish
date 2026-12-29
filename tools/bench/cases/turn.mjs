@@ -7,9 +7,9 @@ import { makeHost } from '../host.mjs'
 import { sample, speed } from '../lib.mjs'
 
 /** 铺好家、起好插件。跑分里凡是要「一条活着的鱼」的都从这儿进。 */
-export async function wakeFish(root, { events, frames, metaShare, config }) {
+export async function wakeFish(root, { events, frames, metaShare }) {
   const end = lastMidnight()
-  await writeHome(root, { ledger: makeLedger({ events, end, metaShare }), frames: frames ? makeFrames({ frames, end }) : null, end, config })
+  await writeHome(root, { ledger: makeLedger({ events, end, metaShare }), frames: frames ? makeFrames({ frames, end }) : null, end })
   const host = makeHost()
   const { dispose } = apply(host.ctx, { root })
   await host.booted
@@ -47,7 +47,7 @@ export default async function run({ events, frames, reps, home, once }) {
 
   const results = [
     speed('turn.before', '她开口前多等的时间（装提示词、想起旧事）', turns.map((t) => t.before), params),
-    speed('turn.settle', '她说完后记账的时间（写账本、写档案）', turns.map((t) => t.settle), params),
+    speed('turn.settle', '把这一轮记下来的时间（写账本、写档案）', turns.map((t) => t.settle), params),
     speed('turn.commit', '她记下一句判断（重算她是谁）', commits, params),
     speed('turn.say', '从桥投一句话到拿到回话，插件占的时间', says, params),
   ]
@@ -55,7 +55,7 @@ export default async function run({ events, frames, reps, home, once }) {
     // 八成都是她自己的判断：重算她是谁的开销跟着判断数走，而且涨得比判断数快，
     // 所以只在日常那么大的账本上量，大账本上一次就要十几秒。
     const dense = await wakeFish(await home(), { events, metaShare: 0.2 })
-    results.push(speed('turn.commit-dense', '同上，账本里八成都是判断时', await sample(reps(5), commit(dense), () => chat(dense)), { events, meta: '20%' }))
+    results.push(speed('turn.commit-dense', '同上，账本里八成都是判断时', await sample(reps(10), commit(dense), () => chat(dense)), { events, meta: '20%' }))
   }
   return results
 }

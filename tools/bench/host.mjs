@@ -45,7 +45,11 @@ export function makeHost() {
   const workspaces = new Map()
   const agents = new Map()
   let bootDone
-  const booted = new Promise((ok) => { bootDone = ok })
+  const booted = new Promise((ok, no) => {
+    // 起不来就报错退出，别让整个跑分（和 CI）一直等下去。
+    const late = setTimeout(() => no(new Error('等了两分钟，插件还没起来')), 120_000)
+    bootDone = () => { clearTimeout(late); ok(null) }
+  })
 
   function makeAgent(id, cwd) {
     const own = bus()
@@ -94,7 +98,7 @@ export function makeHost() {
     logger: {
       info: quiet, warn: quiet, error: quiet,
       // boot() 的最后一行；到这里她才算真的能用。
-      debug: (...a) => { if (String(a[0]).includes('启动 · 第')) bootDone(performance.now()) },
+      debug: (...a) => { if (String(a[0]).includes('启动 · 第')) bootDone() },
     },
     tools: { register: (spec) => { tools.set(spec.name, spec); return () => tools.delete(spec.name) } },
     webServer: { register: (r) => { routes.push(r); return () => { const i = routes.indexOf(r); if (i >= 0) routes.splice(i, 1) } } },
@@ -134,7 +138,7 @@ export function makeHost() {
   }
 
   /**
-   * 走一轮。返回 before（开口前插件花的毫秒）、settle（turn/end 之后结账的毫秒）和这一轮的系统提示词。
+   * 走一轮。返回 before（开口前插件花的毫秒）、settle（记下来信、回复和结账的毫秒）和这一轮的系统提示词。
    * @param {string} me @param {string} her
    * @param {{ agent?: any, rpcId?: string }} [o]
    */
@@ -147,7 +151,8 @@ export function makeHost() {
     }
     const message = {
       id: `bench-m-${n}`, role: 'user', content: [{ type: 'text', text: me }],
-      source: { kind: 'user', rpcId: rpcId ?? `bench-${n}`, clientTimeZone: 'Asia/Shanghai' },
+      // 客户端里亲手打的字带时区，桥走 prompt() 投来的不带：插件靠这个分辨是谁来的。
+      source: rpcId ? { kind: 'user', rpcId } : { kind: 'user', rpcId: `bench-${n}`, clientTimeZone: 'Asia/Shanghai' },
     }
     const t0 = performance.now()
     void send('turn/start', { turn: n })
@@ -156,13 +161,12 @@ export function makeHost() {
     const sections = agent.contexts.map((s) => ({ name: s.name, text: s.text() }))
     const before = performance.now() - t0
 
+    const t1 = performance.now()
     const pending = [send('user/message', message)]
     pending.push(send('user/message', { id: `bench-c-${n}`, role: 'user', content: [], source: { kind: 'runtime-context', sections } }))
     pending.push(send('assistant/message', { message: { id: `bench-a-${n}`, content: [{ type: 'text', text: her }] }, usage: { outputTokens: 80 } }))
     void send('step/end', { turn: n })
-    // 插件把来信、回复、结账排在一条队里；前两件在模型说话时就做完了，不算进结账。
     await Promise.all(pending)
-    const t1 = performance.now()
     await send('turn/end', { turn: n })
     return { before, settle: performance.now() - t1, system: prompt.system }
   }

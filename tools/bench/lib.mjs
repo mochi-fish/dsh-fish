@@ -12,8 +12,8 @@ const MODES = ['smoke', 'default', 'full']
 const KINDS = ['speed', 'quality']
 const BETTER = ['lower', 'higher']
 
-/** 慢了不到这么多就不提：同一台机器连跑两次也会差出这点。 */
-const NOISE = { ms: 3, MB: 5 }
+/** 多出来不到这么多就不提：同一台机器连跑两次也会差出这点，人也感觉不到。 */
+const NOISE = { ms: 10, MB: 5 }
 
 const round = (x) => (Math.abs(x) >= 100 ? Math.round(x) : Math.round(x * 100) / 100)
 
@@ -106,7 +106,7 @@ export function problems(report) {
 }
 
 const keyOf = (r) => `${r?.id} ${JSON.stringify(Object.entries(r?.params ?? {}).sort(([a], [b]) => (a < b ? -1 : 1)))}`
-export const mainValue = (r) => r.p50 ?? r.value
+const mainValue = (r) => r.p50 ?? r.value
 
 /** 过没过自己的底线。 */
 export const underFloor = (r) => r.floor !== undefined && (r.better === 'higher' ? r.value < r.floor : r.value > r.floor)
@@ -137,7 +137,7 @@ const wide = (s) => [...String(s)].reduce((n, c) => n + (c.charCodeAt(0) > 0x2e7
 const pad = (s, n) => String(s) + ' '.repeat(Math.max(0, n - wide(s)))
 const padL = (s, n) => ' '.repeat(Math.max(0, n - wide(s))) + String(s)
 
-export function table(head, rows) {
+function table(head, rows) {
   const widths = head.map((h, i) => Math.max(wide(h), ...rows.map((r) => wide(r[i]))))
   const line = (r) => r.map((c, i) => (i < 3 ? pad(c, widths[i]) : padL(c, widths[i]))).join('  ').trimEnd()
   return [line(head), widths.map((w) => '-'.repeat(w)).join('  '), ...rows.map(line)].join('\n')

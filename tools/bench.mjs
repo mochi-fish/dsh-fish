@@ -13,8 +13,8 @@
  * 每一项是什么意思、量不到什么，见 tools/bench/README.md。
  */
 import { fork } from 'node:child_process'
-import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { existsSync, mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { cpus, loadavg, tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { parseArgs } from 'node:util'
@@ -89,16 +89,25 @@ if (opts['write-baseline'] && (opts.smoke || opts.only)) fail('基线要完整�
 const mode = opts.smoke ? 'smoke' : opts.full ? 'full' : 'default'
 const areas = AREAS.filter((a) => a.startsWith(opts.only) || opts.only.startsWith(`${a}.`))
 if (!areas.length) fail(`没有 id 以「${opts.only}」开头的项目。可选：${AREAS.join('、')}`)
-/** 先读好：基线读不出来就别白跑几分钟。 */
-const base = opts.compare ? JSON.parse(readFileSync(resolve(opts.compare), 'utf8')) : null
-if (base && problems(base).length) fail(`${opts.compare} 不是一份能比的结果：\n  ${problems(base).join('\n  ')}`)
+/** 要读的、要写的先看一眼：别白跑几分钟才发现不行。 */
+function readBase(file) {
+  try {
+    const got = JSON.parse(readFileSync(resolve(file), 'utf8'))
+    const bad = problems(got)
+    return bad.length ? fail(`${file} 不是一份能比的结果：\n  ${bad.join('\n  ')}`) : got
+  } catch (err) { return fail(`${file} 读不出来：${err.message}`) }
+}
+const base = opts.compare ? readBase(opts.compare) : null
+if (opts.json && !existsSync(dirname(resolve(opts.json)))) fail(`存不进 ${opts.json}：没有这个文件夹`)
+/** 开跑前就有别的程序占着一半以上的核，时间会成倍地虚高。（Windows 上这个数恒为 0，看不出来。） */
+const busy = loadavg()[0] > cpus().length / 2
 
 const temp = mkdtempSync(join(tmpdir(), 'fish-bench-'))
 process.on('exit', () => {
   for (const child of running) child.kill('SIGKILL')
   rmSync(temp, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 })
 })
-for (const sig of ['SIGINT', 'SIGTERM']) process.on(sig, () => process.exit(130))
+for (const sig of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(sig, () => process.exit(130))
 
 const broken = []
 const jobs = SCALES[mode].flatMap((scale, i) => areas.map((area) => async () => {
@@ -128,22 +137,31 @@ for (const why of [...broken, ...(broken.length ? [] : problems(report))]) conso
 
 const low = report.results.filter(underFloor)
 for (const r of low) console.log(`\n没过底线：${r.id} 是 ${r.value}${r.unit}，底线 ${r.floor}${r.unit}`)
+if (busy && mode !== 'smoke') console.log('\n注意：开跑前这台机器就在忙别的，时间会虚高，只能参考。等它闲下来再量。')
 let slower = false
 let worse = low.length > 0
+let matched = true
 if (diff) {
-  if (diff.envDiff.length) console.log(`\n注意：和基线不是同一个环境（${diff.envDiff.map((k) => `${k}：${base.env[k]} → ${report.env[k]}`).join('；')}），速度只能参考。`)
-  const bad = diff.rows.filter((d) => d.state === 'worse')
-  for (const d of bad) console.log(`\n${d.r.kind === 'quality' ? '质量变差' : '变慢或变大'}：${d.r.id}`)
+  matched = diff.rows.some((d) => d.was)
+  const bad = (kind) => diff.rows.filter((d) => d.state === 'worse' && d.r.kind === kind).map((d) => d.r.id)
   const gone = diff.gone.filter((id) => id.startsWith(opts.only))
+  if (diff.envDiff.length) console.log(`\n注意：和基线不是同一个环境（${diff.envDiff.map((k) => `${k}：${base.env[k]} → ${report.env[k]}`).join('；')}），速度只能参考。`)
   if (gone.length) console.log(`\n基线里有、这次没跑：${gone.join('、')}`)
-  if (!bad.length) console.log('\n和基线比，没有变差的项。')
-  worse ||= bad.some((d) => d.r.kind === 'quality')
-  slower = bad.some((d) => d.r.kind === 'speed') && !diff.envDiff.length
+  if (bad('speed').length) console.log(`\n变慢或变大：${bad('speed').join('、')}`)
+  if (bad('quality').length) console.log(`\n质量变差：${bad('quality').join('、')}`)
+  if (broken.length) console.log('\n有没跑完的，对比不完整。')
+  else if (!matched) console.log('\n一项都比不了：id 和参数没有对得上的。两次要用同一档（默认、--smoke 或 --full）。')
+  else if (!bad('speed').length && !bad('quality').length) console.log('\n和基线比，没有变差的项。')
+  worse ||= bad('quality').length > 0
+  slower = bad('speed').length > 0 && !diff.envDiff.length
 }
 if (opts.json) writeFileSync(resolve(opts.json), JSON.stringify(report, null, 2) + '\n')
-if (broken.length || problems(report).length) process.exitCode = 2
+if (broken.length || problems(report).length || !matched) process.exitCode = 2
 else if (worse || (slower && opts['strict-speed'])) process.exitCode = 1
-if (opts['write-baseline'] && !process.exitCode) {
-  writeFileSync(BASELINE, JSON.stringify(report, null, 2) + '\n')
-  console.log(`\n基线写好了：${BASELINE}`)
+if (opts['write-baseline']) {
+  if (process.exitCode) console.log('\n有没过的项，基线没有写。')
+  else {
+    writeFileSync(BASELINE, JSON.stringify(report, null, 2) + '\n')
+    console.log(`\n基线写好了：${BASELINE}`)
+  }
 }

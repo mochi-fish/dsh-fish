@@ -30,11 +30,13 @@ function exam(id, title, out, floor, params = {}) {
   ]
 }
 
-/** 不该翻出来的：语料里没有的事、一翻就刷屏的通用词、按人按房间过滤却没滤掉的。 */
-function wrong(id, title, out, params = {}) {
-  const bad = out.falseHits.length + out.noiseOver.length + out.filterFails.length
-  return quality(`${id}.wrong`, `${title}：不该出现的翻了出来`, bad, { n: out.negatives + out.noise + out.filters, unit: '题', better: 'lower', floor: 0, params })
+/** 翻错了几道：没有的事也翻出了东西、一个「什么」就刷屏、按人按房间过滤却没滤对。 */
+function wrong(id, title, bad, n, params = {}) {
+  return quality(`${id}.wrong`, `${title}：不该翻出来的翻了出来`, bad, { n, unit: '题', better: 'lower', floor: 0, params })
 }
+
+/** v2 考卷另有五道通用词题，不算进来：它限「不超过五条」，而一次本来就只取五条，怎么改都不会错。 */
+const wrongV2 = (id, title, out, params) => wrong(id, title, out.falseHits.length + out.filterFails.length, out.negatives + out.filters, params)
 
 /** 把 v2 考卷的语料和填充对话放进同一份档案。填充的日期和语料铺在同一段时间里，不能靠新旧分出来。 */
 async function buried(frames) {
@@ -80,14 +82,17 @@ export default async function run({ events, frames, reps, home, once, smoke, ful
   if (once) {
     const few = smoke ? 150 : 10000
     const v2 = await thresholds('archive-eval-v2')
+    const short = await runArchiveEval()
+    const flood = short.noise.filter((x) => x.rows > x.tolerance)
     const long = await runArchiveEvalV2()
     const deep = await runArchiveEvalV2({ fixtureDir: await buried(few) })
     results.push(
-      ...exam('archive.exam-short', '短语卷', await runArchiveEval(), await thresholds('archive-eval')),
+      ...exam('archive.exam-short', '短语卷', short, await thresholds('archive-eval')),
+      wrong('archive.exam-short', '短语卷', short.falseHits.length + flood.length, short.rows.length - short.positives),
       ...exam('archive.exam-long', '四十三间房卷', long, v2),
-      wrong('archive.exam-long', '四十三间房卷', long),
+      wrongV2('archive.exam-long', '四十三间房卷', long),
       ...exam('archive.buried', '同一份卷，混进不相干的对话', deep, v2, { frames: few }),
-      wrong('archive.buried', '同一份卷，混进不相干的对话', deep, { frames: few }),
+      wrongV2('archive.buried', '同一份卷，混进不相干的对话', deep, { frames: few }),
     )
   }
   if (full) {

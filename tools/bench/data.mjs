@@ -77,14 +77,13 @@ function metaText(rand, ts, words) {
 }
 
 /**
- * 一本账。
- * @param {{ events: number, days?: number, end: number, seed?: number, metaShare?: number, repeat?: number }} o
- *   metaShare：记账行占比；repeat：她的判断里有多少是把旧话换个说法再说一遍。
+ * 一本九十天的账。
+ * @param {{ events: number, end: number, metaShare?: number }} o metaShare：记账行占比
  */
-export function makeLedger({ events: n, days = 90, end, seed = 20261229, metaShare = 0.8, repeat = 0.3 }) {
-  const rand = rng(seed)
+export function makeLedger({ events: n, end, metaShare = 0.8 }) {
+  const rand = rng(20261229)
   const words = textMaker(rand)
-  const start = end - days * DAY
+  const start = end - 90 * DAY
   const step = (end - start) / n
   const rows = []
   const said = []
@@ -106,7 +105,8 @@ export function makeLedger({ events: n, days = 90, end, seed = 20261229, metaSha
       // 她在侧栏说出口、没认领的那种，不进判断但照样占行。
       rows.push({ ...base, type: 'utterance', source: 'system', flags: ['uncommitted'], who: { id: 'owner', name: '' }, text: words.para(2 + Math.floor(rand() * 4)) })
     } else if (r < 0.52 || !old) {
-      const text = old && rand() < repeat ? old.text.replace(/，[^，。]*。$/, `，${words.pick(FEELS)}。`) : words.sentence()
+      // 三成是把旧话换个说法再说一遍，派生里归并、对不上那几步才有东西可做。
+      const text = old && rand() < 0.3 ? old.text.replace(/，[^，。]*。$/, `，${words.pick(FEELS)}。`) : words.sentence()
       const ev = { ...base, type: 'utterance', source: 'tool', topic: words.thing().slice(0, 12), confidence: 0.6, text, ...(old && rand() < 0.4 ? { refs: [old.id], flags: ['anchored'] } : {}) }
       rows.push(ev)
       said.push(ev)
@@ -134,8 +134,8 @@ export function makeLedger({ events: n, days = 90, end, seed = 20261229, metaSha
  * 原文档案。帧的样子和 lib/archive.js 的 appendFrame 写出来的一致（逐句放在 turns 里，text 留空）。
  * 每间房约 300 轮，和真实换房的量级相当。
  */
-export function makeFrames({ frames: n, days = 200, end, seed = 777 }) {
-  const rand = rng(seed)
+export function makeFrames({ frames: n, days = 200, end }) {
+  const rand = rng(777)
   const words = textMaker(rand)
   const start = end - days * DAY
   const out = []
@@ -207,16 +207,16 @@ const CONFIG = {
 }
 
 /**
- * 铺一个家：账本、日记、配置，可选档案。
+ * 铺一个家：账本、九十篇日记、配置，可选档案。
  * @param {string} root
- * @param {{ ledger: any[], diaryDays?: number, frames?: any[] | null, end: number, config?: Record<string, any> }} o
+ * @param {{ ledger: any[], frames?: any[] | null, end: number }} o
  */
-export async function writeHome(root, { ledger, diaryDays = 90, frames = null, end, config = {} }) {
+export async function writeHome(root, { ledger, frames = null, end }) {
   await fs.mkdir(join(root, 'diary'), { recursive: true })
   await fs.writeFile(join(root, 'events.jsonl'), ledger.map((e) => JSON.stringify(e)).join('\n') + '\n')
-  await fs.writeFile(join(root, 'config.json'), JSON.stringify({ ...CONFIG, ...config }))
+  await fs.writeFile(join(root, 'config.json'), JSON.stringify(CONFIG))
   const words = textMaker(rng(4242))
-  for (let i = 1; i <= diaryDays; i++) {
+  for (let i = 1; i <= 90; i++) {
     const day = new Date(end - i * DAY).toISOString().slice(0, 10)
     await fs.writeFile(join(root, 'diary', `${day}.md`), `# ${day}\n\n${words.para(8)}\n\n${words.para(6)}\n`)
   }

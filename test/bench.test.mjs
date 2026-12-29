@@ -35,16 +35,22 @@ test('跑分 --smoke：每一块都跑得完，格式对，对不对那几项都
   assert.ok(out.results.filter((r) => r.floor !== undefined).length >= 10, '底线不该悄悄没了')
 })
 
-test('跑分 --compare：质量变差退出码 1，参数写错退出码 2', (t) => {
+test('跑分 --compare：质量变差退出码 1，比不了或参数写错退出码 2', (t) => {
   const dir = mkdtempSync(join(tmpdir(), 'fish-bench-test-'))
   t.after(() => rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }))
   const file = join(dir, 'base.json')
+  const pretend = (events) => writeFileSync(file, JSON.stringify(report([quality('prompt.stable', '稳', 101, { n: 1, params: { events } })])))
   // 假装以前一百分以上：这次再好也算退步，正好走到退出码 1 那条路。
-  writeFileSync(file, JSON.stringify(report([quality('prompt.stable', '稳', 101, { n: 1, params: { events: 300 } })])))
+  pretend(300)
   const worse = bench('--smoke', '--only', 'prompt', '--compare', file)
   assert.equal(worse.status, 1, worse.stderr)
   assert.match(worse.stdout, /质量变差：prompt\.stable/)
   assert.match(worse.stdout, /不是同一个环境/)
+  pretend(4000)
+  const other = bench('--smoke', '--only', 'prompt', '--compare', file)
+  assert.equal(other.status, 2, '一项都没对上，不能当成「没有变差」')
+  assert.match(other.stdout, /一项都比不了/)
+  assert.equal(bench('--compare', join(dir, 'nosuch.json')).status, 2)
   assert.equal(bench('--only', 'nosuch').status, 2)
   assert.equal(bench('--smoke', '--write-baseline').status, 2)
 })
@@ -53,7 +59,7 @@ test('和基线比：速度要同时超过三成和噪声才算慢，质量一�
   const ms = (p50) => [speed('a.b', '快慢', [p50])]
   assert.deepEqual(states(ms(140), ms(100)), ['worse'])
   assert.deepEqual(states(ms(120), ms(100)), ['ok'], '两成以内是正常波动')
-  assert.deepEqual(states(ms(3), ms(1)), ['ok'], '涨了三倍也才两毫秒')
+  assert.deepEqual(states(ms(9), ms(1)), ['ok'], '倍数再大也才几毫秒')
   assert.deepEqual(states([size('a.b', '大小', 'MB', 20)], [size('a.b', '大小', 'MB', 10)]), ['worse'])
   assert.deepEqual(states([quality('a.b', '对', 99, { n: 9 })], [quality('a.b', '对', 100, { n: 9 })]), ['worse'])
   const wrong = (n) => [quality('a.b', '错几道', n, { n: 9, better: 'lower' })]

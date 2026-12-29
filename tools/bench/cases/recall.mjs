@@ -16,7 +16,7 @@ import { wakeFish } from './turn.mjs'
 const TOOLS = fileURLToPath(new URL('../../', import.meta.url))
 
 // 一个词、两个词、一句话、只有时间、账本里根本没有的事，各来一种。
-const ASKS = ['旧收音机', '豆浆机 螺丝', '上次说磨豆器放哪儿了', '最近', '潜水证考试']
+const ASKS = ['旧收音机', '豆浆机 螺丝', '我把磨豆器收进抽屉了', '最近', '潜水证考试']
 
 /** 跑一份考卷，返回「全对的题」和「排名分」两项。 */
 function exam(id, title, file, params = {}) {
@@ -49,7 +49,9 @@ export default async function run({ events, reps, home, once }) {
   // 每翻一次之前先聊一句：账本变了，上一次留下的缓存就用不上，和真的用起来一样。
   const chat = () => host.turn(words.sentence(), words.para(3))
   await chat()
-  await host.call('her_recall', { query: ASKS[0] })
+  // 认错会话、读不到账本时，工具也会很快回一句「没找到」；不先看一眼，就会被当成「变快了」。
+  const first = await host.call('her_recall', { query: ASKS[0] })
+  if (!first.found) throw new Error(`账本里应该有「${ASKS[0]}」：${first.text}`)
   const recalls = await sample(reps(8) * ASKS.length, (i) => host.call('her_recall', { query: ASKS[i % ASKS.length] }), chat)
   const diaries = await sample(reps(20), async () => {
     const r = await host.call('her_diary', { keyword: words.thing() })
@@ -57,8 +59,8 @@ export default async function run({ events, reps, home, once }) {
   }, chat)
 
   return [
-    speed('recall.search', '她翻一次旧事', recalls, params),
-    speed('recall.diary', '她按词翻九十篇日记', diaries, { ...params, diaries: 90 }),
+    speed('recall.search', '她翻一次旧事（刚聊过一句）', recalls, params),
+    speed('recall.diary', '她按词翻九十篇日记（刚聊过一句）', diaries, { ...params, diaries: 90 }),
     ...(once ? [
       ...exam('recall.exam-100', '百题卷', join(TOOLS, 'recall-cases-100.json')),
       ...exam('recall.exam-user', '真实用法卷', join(TOOLS, 'recall-cases-user.json')),

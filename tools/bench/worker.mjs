@@ -8,6 +8,9 @@ import { mkdir } from 'node:fs/promises'
 import { join } from 'node:path'
 import { assertOffline } from './netguard.mjs'
 
+// 跑分那边没了（被强行杀掉）就跟着退，别留在后台。
+process.on('disconnect', () => process.exit(1))
+
 const [area, options] = process.argv.slice(2)
 const { events, frames, mode, once } = JSON.parse(options)
 
