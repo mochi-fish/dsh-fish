@@ -174,7 +174,7 @@ test('能跑命令、改文件、装插件、开终端的名字，谁报都不�
   const bus = busCtx()
   const bad = [...NEVER_AUTO_TOOLS, ...NEVER_AUTO_PREFIXES.map((p) => `${p}x`), 'Bash', 'MCP__files__write']
   for (const n of ['bash', 'pwsh', 'powershell', 'cmd', 'shell', 'write', 'edit', 'apply_patch', 'multi_edit',
-    'plugin_manager', 'subagent_fork', 'run_code', 'python', 'node', 'terminal_x', 'job_x', 'mcp__x']) {
+    'plugin_manager', 'subagent', 'subagent_fork', 'workflow', 'run_code', 'python', 'node', 'terminal_x', 'job_x', 'mcp__x']) {
     assert.ok(bad.includes(n), `约好的名单里要有 ${n}`)
     assert.equal(neverAuto(n), true, n)
   }
@@ -240,7 +240,7 @@ test('报了 bash、她自己关掉的工具、闹钟、记忆后端的工具：
       const bus = busCtx()
       const names = ['bash', 'mcp__fs__write', 'schedule_create', 'demo_memory_find', 'her_dream', 'bring_back', 'ok_tool']
       bus.on(PLUGIN_TOOLS_EVENT, (ask) => ask.add('某插件', names))
-      registerToolRestrict(bus, { herDir, extra: [], dream: false, log: () => {}, config: normalizeConfig({ dream: { enabled: false } }) })
+      registerToolRestrict(bus, { herDir, extra: [], dream: false, log: () => {}, config: normalizeConfig({ dream: { enabled: false }, tools: { fromPlugins: true } }) })
       const host = hostAgent(herDir, { names: () => [...new Set([...HER_TOOLS, ...names])] })
       bus.emit('agent/created', { agent: host.agent })
       for (const n of names.slice(0, -1)) {
@@ -369,7 +369,8 @@ test('有别人在场、没装按轮判的门：报上来的先收着，回话�
     for (const n of ['telegram', 'qq_history']) {
       const r = host.call(n)
       assert.ok(refused(r), `${n} 这一轮不放`)
-      assert.match(r, /有别人在/, '要说清是这一轮的事，别让她以为手上没有')
+      assert.match(r, /能用的只有/, '只说手上能用的，不泄露「这一轮有别人」')
+      assert.doesNotMatch(r, /有别人在|认不清是谁在说话|先收着/)
     }
     assert.equal(host.call('im_send'), undefined, '回话要靠它，任何时候都不收')
     assert.equal(host.call('web_note'), undefined, '主人自己写进白名单的不归这里管')
@@ -565,11 +566,12 @@ test('手边能碰到的那一行念过的名字，后面不再说它不是我�
 // ⑥ 开关
 // ---------------------------------------------------------------------------
 
-test('tools.fromPlugins：缺省开，只有明写 false 才算关', () => {
-  assert.equal(DEFAULTS.tools.fromPlugins, true)
-  assert.equal(normalizeConfig({}).tools.fromPlugins, true, '老配置没有这个键，照缺省开')
+test('tools.fromPlugins：缺省关，只有明写 true 才算开', () => {
+  assert.equal(DEFAULTS.tools.fromPlugins, false)
+  assert.equal(normalizeConfig({}).tools.fromPlugins, false, '老配置没有这个键，照缺省关')
+  assert.equal(normalizeConfig({ tools: { fromPlugins: true } }).tools.fromPlugins, true)
   assert.equal(normalizeConfig({ tools: { fromPlugins: false } }).tools.fromPlugins, false)
-  assert.equal(normalizeConfig({ tools: { fromPlugins: 'x' } }).tools.fromPlugins, true)
+  assert.equal(normalizeConfig({ tools: { fromPlugins: 'x' } }).tools.fromPlugins, false)
   const field = SETTINGS_GROUPS.flatMap((g) => g.fields).find((f) => f.path === 'tools.fromPlugins')
   assert.equal(field?.type, 'toggle', '独立设置页里也要有这颗')
 })
@@ -644,7 +646,7 @@ async function withRoutes(root, fn) {
 
 test('设置页拨开关：存盘、当场换刀，/tools 列出谁报了什么、此刻放行了没有', async () => {
   await withRoot(async (root, herDir) => {
-    await writeConfig(normalizeConfig({ tools: { allow: ['telegram'] } }), root)
+    await writeConfig(normalizeConfig({ tools: { allow: ['telegram'], fromPlugins: true } }), root)
     const bus = busCtx()
     bus.on(PLUGIN_TOOLS_EVENT, (ask) => ask.add('fish-bridge', ['im_send', 'telegram', 'not_here', 'bash']))
     const { host } = boot(herDir, { bus, own: () => ['im_send', 'telegram'], extra: ['telegram'] })

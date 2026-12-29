@@ -755,6 +755,8 @@ test('工具卡列出谁报了哪些、此刻放行了没有；放行着的不�
 test('拨「插件报上来的工具自动放行」：自动存盘，存完重新问一遍放没放行', async () => {
   let on = true
   const routes = routesFor({ allow: [] })
+  const cfg = routes['GET /config'].body.config
+  routes['GET /config'] = { body: { config: { ...cfg, tools: { ...cfg.tools, fromPlugins: true } } } }
   routes['GET /tools'] = () => ({ body: toolsWith({ ...PLUGINS, on, groups: [{ from: 'fish-bridge', tools: [{ name: 'im_send', state: on ? 'on' : 'off' }] }] }) })
   routes['POST /config'] = ({ body }) => { on = body.tools.fromPlugins; return { body: { ok: true, toolsLive: { ok: true, deferred: 0 }, config: body } } }
   const H = mount(routes)

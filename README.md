@@ -436,7 +436,7 @@ dsh plugin --profile <profile> add "link:<本目录绝对路径>"
 lib/        插件本体，249 个模块。入口是 index.js，她看到的那段提示词在 persona.js，
             她唯一的写入口是 capture.js，判断规则的四层在 rules.js，默认值只在 settings.js，
             契约类型在 types.d.ts；浏览器那半边在 client.js（分片源码在 lib/client/）
-test/       345 个测试文件，node --test 直接跑，全量 5040 条
+test/       345 个测试文件，node --test 直接跑，全量 5041 条
 media/      README 与设置页用到的图
 scripts/    安装迁移与前端拼接脚本（fix-legacy-link.mjs、build-client.mjs）
 tools/      命令行自检（check-install.mjs，零依赖，插件没加载也能跑）
@@ -455,7 +455,7 @@ node --test
   接第三方桥、素材工具或记忆后端之前，先看 [第三方适配指南](https://github.com/mochi-fish/dsh-fish/blob/main/docs/第三方适配指南.md)、[插件扩展与接入](https://github.com/mochi-fish/dsh-fish/blob/main/docs/插件扩展与接入.md)、[记忆后端协议](https://github.com/mochi-fish/dsh-fish/blob/main/docs/记忆后端协议.md) 与 [外接扩展插件适配规则](https://github.com/mochi-fish/dsh-fish/blob/main/docs/外接扩展插件适配规则.md)；记忆后端的连接只能由你在 fish 设置页确认。
   第三方文档的总入口在 **[docs/README](https://github.com/mochi-fish/dsh-fish/blob/main/docs/README.md)**：先读指南，再按「加工具 / 送素材 / 接桥 / 换记忆后端 / 改界面」挑对应契约。
 - **白名单不会被人一次请求整份换掉（1.1.7）**：外部脚本提交的名单少了盘上原有的工具时默认挡下（409），只在设置页里由你亲手删、亲手保存才生效；真删掉的那次会在日志里留下少了哪几个。「装了但没放行」那一块还多了「补齐 N / 全部补齐 N」，只往框里加、不替你去掉。
-- **插件报上来的工具自动放行（1.4.6 之后，默认开）**：插件自己说明哪几件是给她用的，装上就能用；设置页「她能用的工具」列出谁报了哪些、此刻放行了没有，那里有开关（`tools.fromPlugins`），关掉就只看白名单。能跑命令、改文件、装插件的工具谁报都不自动放。报上来的工具只在你说话、或者她自己起头的那一轮能用；群友、来客、认不清是谁说的那几轮，没装按轮判的门时先收着（回话用的 `im_send`、压缩上下文用的 `compress`，还有弹幕那几轮里直播要用的几样除外）。
+- **别的插件报上来的工具，默认先不放行（1.4.6 之后）**：设置页「她能用的工具」里列着谁报了哪些、此刻放行了没有；打开那里那颗「插件报上来的工具自动放行」（`tools.fromPlugins`，默认关）后，插件自己说明哪几件是给她用的，装上就能用。能跑命令、改文件、装插件、派活的工具（如 `bash`、`subagent`、`workflow`）谁报都不自动放；关着就只看白名单。报上来的工具只在你说话、或者她自己起头的那一轮能用；群友、来客、认不清是谁说的那几轮，没装按轮判的门时先收着（回话用的 `im_send`、压缩上下文用的 `compress`，还有弹幕那几轮里直播要用的那几样除外）。插件自己的工具说明进入她的提示词前也会过一遍 guard，冒充系统指令或想改设定的行会被拿掉。
 - **放行的工具可以各写一句「什么时候想起它」（1.1.9）**：设置页白名单下面，一行一条「工具名=什么时候用」，最多念 8 条；只写处境、不写参数。另修好「新建或换房之后她的工具面被宿主默认 preset 吃空」——留空一律按 `standard` 建，宿主不认时回落并在日志里写明。
 - **发布到 npm 的独立兼容插件**：在独立仓库维护发包，遵守 **[插件约定（docs/插件约定.md）](https://github.com/mochi-fish/dsh-fish/blob/main/docs/%E6%8F%92%E4%BB%B6%E7%BA%A6%E5%AE%9A.md)**（必填 `keywords: ["dsh-plugin"]`、`engines.dsh`、不写安装期脚本、不改她的数据也不做人格入口）；结构化素材形状见 **[素材契约（docs/素材契约.md）](https://github.com/mochi-fish/dsh-fish/blob/main/docs/%E7%B4%A0%E6%9D%90%E5%A5%91%E7%BA%A6.md)**。目前通用第三方工具返回值不会自动进入素材流，须有具体来源接线。
 - **卸载与歇息**：卸载执行 `dsh plugin --profile <profile> remove @ssamurias/dsh-fish`（`~/.dsh-fish/` 记忆原样保留）；只想让她暂时歇着，把「每天醒几次」设为 `0` 即进入零后台活动状态。
