@@ -10,7 +10,7 @@ import fs from 'node:fs'
 import fsp from 'node:fs/promises'
 import os from 'node:os'
 import { dirname, join } from 'node:path'
-import { fileURLToPath } from 'node:url'
+import { fileURLToPath, pathToFileURL } from 'node:url'
 import { performance } from 'node:perf_hooks'
 
 const FRAMES = [10000, 50000]
@@ -118,7 +118,7 @@ async function addPending(root, count, startSeq) {
     await fsp.mkdir(join(file, '..'), { recursive: true })
     await fsp.appendFile(file, lines.join('\n') + '\n')
   }
-  const pendingPath = join(dir, 'pending.jsonl')
+  const pendingPath = archivePaths(root).pending
   const old = fs.existsSync(pendingPath) ? await fsp.readFile(pendingPath, 'utf8') : ''
   await fsp.writeFile(pendingPath, old + pending.join('\n') + '\n')
   const statePath = join(dir, 'state.json')
@@ -128,27 +128,56 @@ async function addPending(root, count, startSeq) {
   await fsp.writeFile(statePath, JSON.stringify(st))
 }
 
+/** 索引整份重建、冷读一份现成索引各要多久（毫秒）。tools/bench.mjs 也用它。 */
+export async function measureIndex(root, n, iter = ITER) {
+  const mod = await import('../lib/archive.js')
+  const rebuild = []
+  for (let i = 0; i < iter; i++) {
+    const t = performance.now()
+    await mod.rebuildIndex(root)
+    rebuild.push(performance.now() - t)
+  }
+
+  // 重建后 pending 已清空：量“冷读一份现成索引”的底价。
+  const load = []
+  for (let i = 0; i < iter; i++) {
+    const fresh = await import('../lib/archive.js?load=' + n + '-' + i)
+    const t = performance.now()
+    await fresh.loadIndex(root)
+    load.push(performance.now() - t)
+  }
+  return { rebuild, load }
+}
+
+/** 攒着还没并进索引的帧：少的时候合并着读，多到上限就整份压实一次。 */
+export async function measurePending(root, n, iter = ITER) {
+  await addPending(root, PENDING_MERGE, 100000)
+  const merge = []
+  for (let i = 0; i < iter; i++) {
+    const fresh = await import('../lib/archive.js?merge=' + n + '-' + i)
+    const t = performance.now()
+    const idx = await fresh.loadIndex(root)
+    merge.push(performance.now() - t)
+    if (Number(idx.frameCount) !== n + PENDING_MERGE) throw new Error(`merge frameCount ${idx.frameCount} != ${n + PENDING_MERGE}`)
+  }
+
+  await addPending(root, PENDING_COMPACT, 200000)
+  const freshCompact = await import('../lib/archive.js?compact=' + n)
+  const tc = performance.now()
+  const idxCompact = await freshCompact.loadIndex(root)
+  const compactMs = performance.now() - tc
+  if (Number(idxCompact.frameCount) !== n + PENDING_MERGE + PENDING_COMPACT) {
+    throw new Error(`compact frameCount ${idxCompact.frameCount} != ${n + PENDING_MERGE + PENDING_COMPACT}`)
+  }
+  return { merge, compactMs, frameCount: idxCompact.frameCount }
+}
+
 async function main() {
   const rows = []
   for (const n of FRAMES) {
     const { root } = await makeRoot(n)
     const mod = await import('../lib/archive.js')
-
-    const rebuild = []
-    for (let i = 0; i < ITER; i++) {
-      const t = performance.now()
-      await mod.rebuildIndex(root)
-      rebuild.push(performance.now() - t)
-    }
-
-    // 重建后 pending 已清空：量“冷读一份现成索引”的底价。
-    const load = []
-    for (let i = 0; i < ITER; i++) {
-      const fresh = await import('../lib/archive.js?load=' + n + '-' + i)
-      const t = performance.now()
-      await fresh.loadIndex(root)
-      load.push(performance.now() - t)
-    }
+    const { rebuild, load } = await measureIndex(root, n)
 
     const memBefore = memMB()
     const indexBytes = (await fsp.stat(archivePathsOf(root).index)).size
@@ -165,24 +194,7 @@ async function main() {
     }
     const memAfter = memMB()
 
-    await addPending(root, PENDING_MERGE, 100000)
-    const merge = []
-    for (let i = 0; i < ITER; i++) {
-      const fresh = await import('../lib/archive.js?merge=' + n + '-' + i)
-      const t = performance.now()
-      const idx = await fresh.loadIndex(root)
-      merge.push(performance.now() - t)
-      if (Number(idx.frameCount) !== n + PENDING_MERGE) throw new Error(`merge frameCount ${idx.frameCount} != ${n + PENDING_MERGE}`)
-    }
-
-    await addPending(root, PENDING_COMPACT, 200000)
-    const freshCompact = await import('../lib/archive.js?compact=' + n)
-    const tc = performance.now()
-    const idxCompact = await freshCompact.loadIndex(root)
-    const compactMs = performance.now() - tc
-    if (Number(idxCompact.frameCount) !== n + PENDING_MERGE + PENDING_COMPACT) {
-      throw new Error(`compact frameCount ${idxCompact.frameCount} != ${n + PENDING_MERGE + PENDING_COMPACT}`)
-    }
+    const { merge, compactMs, frameCount } = await measurePending(root, n)
 
     rows.push({
       n,
@@ -197,7 +209,7 @@ async function main() {
       heapBeforeSearch: memBefore.heap,
       heapAfterSearch: memAfter.heap,
       indexBytes,
-      frameCount: idxCompact.frameCount,
+      frameCount,
     })
     await fsp.rm(root, { recursive: true, force: true }).catch(() => {})
   }
@@ -235,4 +247,6 @@ async function main() {
   try { await fsp.writeFile(file, JSON.stringify(out, null, 2)) } catch (e) { console.warn(`结果写不进 ${file}：${e.message}`) }
 }
 
-main().catch((e) => { console.error(e); process.exit(1) })
+if (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url) {
+  main().catch((e) => { console.error(e); process.exit(1) })
+}
