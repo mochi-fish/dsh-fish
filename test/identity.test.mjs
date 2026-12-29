@@ -54,6 +54,7 @@ import {
   hostClockOn,
   noteHostClock,
   REFLECTIONS_GONE,
+  BELIEFS_GONE,
   REFLECTIONS_ORDER,
   REFLECTIONS_SECTION,
   resetHostClock,
@@ -275,6 +276,47 @@ test('attachIdentity：挂九样——身份 + 叫醒说明 + 手边有什么 + 
   assert.equal(hostClockOn(home), false, '聊了一个多小时它都没再报：当它撤了，由我们补')
   talk('clock-home', fixed + 62 * MIN, 'time-context')
   assert.equal(hostClockOn(home), true, '又报了就再让')
+  resetHostClock()
+
+  // 时区：来信不带浏览器时区时，宿主按进程的时区报；和我们该用的钟面对不上，就不让。
+  const stamp = (sid, time, text, extra = {}) => noteHostClock(sid, {
+    type: 'user/message', time, ...extra, data: { source: { kind: 'time-context', sections: [{ text }] } },
+  })
+  const UTC = 'Time sampled while preparing turn 1, step 1: 2026-12-13T04:00:00+00:00[UTC]\nBrowser time zone: unavailable.'
+  const SHANGHAI = 'Time sampled while preparing turn 2, step 1: 2026-12-13T12:00:00+08:00[Asia/Shanghai]'
+  stamp('clock-home', fixed, UTC)
+  assert.equal(hostClockOn(home, 'Asia/Shanghai'), false, '机器是 UTC、配的是上海：她会读到凌晨，不让')
+  assert.equal(hostClockOn(home, 'Etc/UTC'), true, '比钟面，不比名字')
+  stamp('clock-home', fixed + 10 * MIN, SHANGHAI)
+  assert.equal(hostClockOn(home, 'Asia/Shanghai'), false, '桌面和聊天软件轮着来：下一句可能又按 UTC 报')
+  resetHostClock()
+  stamp('clock-home', fixed, SHANGHAI)
+  assert.equal(hostClockOn(home, 'Asia/Shanghai'), true)
+  assert.equal(hostClockOn(home, 'PRC'), true, '别名是同一个钟')
+  resetHostClock()
+
+  // 间隔调长了：一步开始时离上次报时 65 分钟，它没报。以后都由我们补，它再报一次也不算数。
+  stamp('clock-home', fixed, SHANGHAI)
+  talk('clock-home', fixed + 9 * MIN, 'user')
+  talk('clock-home', fixed + 30 * MIN, '', 'assistant/message')
+  assert.equal(hostClockOn(home, 'Asia/Shanghai'), true, '不到间隔时它本来就不报；模型跑得久不算')
+  stamp('clock-home', fixed + 31 * MIN, SHANGHAI)
+  talk('clock-home', fixed + 60 * MIN, 'user')
+  talk('clock-home', fixed + 61 * MIN, '', 'assistant/message')
+  assert.equal(hostClockOn(home, 'Asia/Shanghai'), false, '早该报了却没报')
+  stamp('clock-home', fixed + 400 * MIN, SHANGHAI)
+  assert.equal(hostClockOn(home, 'Asia/Shanghai'), false)
+  resetHostClock()
+
+  // 压缩把那条报时盖掉了：她看不到，我们补；宿主再报一次就又让。
+  const folded = (sid, seqs) => noteHostClock(sid, { type: 'user/message', time: fixed + MIN, surfaceOp: { op: 'replace' }, sourceEventSeqs: seqs, data: { source: { kind: 'compaction' } } })
+  stamp('clock-home', fixed, SHANGHAI, { seq: 7 })
+  folded('clock-home', [1, 2, 3])
+  assert.equal(hostClockOn(home, 'Asia/Shanghai'), true, '没盖到它')
+  folded('clock-home', [5, 6, 7])
+  assert.equal(hostClockOn(home, 'Asia/Shanghai'), false)
+  stamp('clock-home', fixed + 10 * MIN, SHANGHAI, { seq: 12 })
+  assert.equal(hostClockOn(home, 'Asia/Shanghai'), true)
   resetHostClock()
 
   // 第四段：这一句碰到的旧话（1.0.4）。平时空串，等于不存在。
@@ -638,6 +680,11 @@ test('issue #110 / #251：首步先组装后落来信，轮内写盘不重发，
   // turn/end → 下一轮重新读
   emit('turn/end')
   assert.equal(sec.text(), '第二版身份')
+
+  // 上面那条宿主报时要真记进了账（会话事件里的那一处接线），重新装起来时又要清掉。
+  assert.equal(hostClockOn(agent), true)
+  handlers['agent/created']({ agent: { ...agent } })
+  assert.equal(hostClockOn(agent), false, '新装的这份不一定还挂着 time-context')
 
   // 没有 turn/start 的接入方仍能靠来信换轮。
   fs.writeFileSync(file, '第三版身份', 'utf8')
@@ -1336,12 +1383,55 @@ test('attachIdentity 顺手挂上组装钩子与正文清洗钩子，且拆卸�
   }
   const r = attachIdentity(agent, root)
   assert.equal(r.ok, true)
-  assert.equal(calls.length, 9, 'assemble 钩子不是 system prompt 的段，不许占段位；六段 + 处境/旧话/时钟三条 context')
+  assert.equal(calls.length, 11, 'assemble 钩子不是 system prompt 的段，不许占段位；五段 + 四条 context + 剪出来那两段的空占位')
+  // 剪出来的两段是钩子现推的，宿主拆的时候只宣布登记过的段作废，所以各登记一份空的。
+  for (const name of [REFLECTIONS_SECTION, BELIEFS_SECTION]) {
+    assert.deepEqual(calls.filter((c) => c.name === name).map((c) => c.text), [''], name)
+  }
   // 组装钩子（0.8.5 摘 persona-prefix）、正文清洗钩子（0.9.8 llm/stream）、空正文重试（1.0.2，新旧宿主的事件名各挂一个）
   assert.deepEqual(hooks.map((h) => h.evt), ['system-prompt/assemble', 'llm/stream', 'agent/request-error', 'agent/request-finish'])
   for (const h of hooks) assert.equal(h.o?.prepend, true, '钩子都要排最外层')
   // mountedCount 只数段与守卫；钩子单独记，但回家时必须一起拆
-  assert.equal(mountedCount(agent), 9)
+  assert.equal(mountedCount(agent), 11)
+})
+
+test('2026-12-30：她的话里带 {{…}} 也不会被宿主当成变量，占位和正文不重名', async (t) => {
+  // 宿主的替换遇到认不出的 {{名字}} 会抛，这一轮就起不来；文档每一轮都一样，于是一直起不来。
+  resetIdentityCache()
+  resetTurnIdentity()
+  const root = tmp(t)
+  fs.mkdirSync(join(root, 'home'), { recursive: true })
+  fs.writeFileSync(selfDocPath(root), [
+    '## 你是谁', '我是 {{char}}。', '## 你拒绝过', '- 「{{ x }}」', '## 你自己说过的话', '- 我记得 {{name}}。',
+  ].join('\n'), 'utf8')
+  const sections = []
+  let assemble = null
+  const agent = {
+    ctx: {
+      systemPrompt: { section: (o) => { sections.push(o); return () => {} }, context: () => () => {} },
+      on: (evt, fn) => { if (evt === 'system-prompt/assemble') assemble = fn; return () => {} },
+    },
+  }
+  assert.equal(attachIdentity(agent, root).ok, true)
+  const build = async () => (await assemble({}, {}, async () => ({
+    sections: [{ name: 'harness:identity', order: -1000, text: 'h' }, ...sections.map((s) => ({ ...s, text: typeof s.text === 'function' ? s.text() : s.text }))],
+  }))).sections.filter((s) => s.name.startsWith('fish:'))
+  const out = await build()
+  const byName = Object.fromEntries(out.map((s) => [s.name, s]))
+  assert.equal(Object.keys(byName).length, out.length, '同名的两段会让宿主整轮抛错')
+  assert.match(byName[IDENTITY_SECTION].text, /\{\{char\}\}/)
+  assert.match(byName[REFLECTIONS_SECTION].text, /\{\{ x \}\}/)
+  assert.match(byName[BELIEFS_SECTION].text, /\{\{name\}\}/)
+  for (const s of out) assert.equal(s.interpolate, false, s.name)
+
+  // 会变的小节全没了：两段都换成空的，宿主才会撤掉以前那份。
+  fs.writeFileSync(selfDocPath(root), '## 你是谁\n我是她。', 'utf8')
+  resetIdentityCache()
+  resetTurnIdentity()
+  const bare = Object.fromEntries((await build()).map((s) => [s.name, s]))
+  assert.equal(bare[REFLECTIONS_SECTION].text + bare[BELIEFS_SECTION].text, '')
+  assert.equal(bare[REFLECTIONS_SECTION].replacement, REFLECTIONS_GONE)
+  assert.equal(bare[BELIEFS_SECTION].replacement, BELIEFS_GONE)
 })
 
 test('attachAssembleFix：整改过程炸了也必须原样放行（不能让她一整轮没有系统提示词）', async () => {
@@ -1456,6 +1546,20 @@ test('splitVolatileIdentity：履历（我做过的事）也剪到尾巴——�
   assert.ok(!stable.includes('我做过的事'))
   assert.ok(stable.includes('## 我手上有什么'), '旁边那节不动')
   assert.ok(stable.includes('## 这个房间'))
+})
+
+test('2026-12-30：会变的小节来不来，身份正文一个空行都不差；挪走的几段少变的在前', () => {
+  const doc = (...tail) => ['## 你是谁', '你是她。', '## 你想成为什么样', '- 更稳。', ...tail, '', '## 我手上有什么', '- bili_look', '## 更早以前', '- 一句。'].join('\n')
+  const a = splitVolatileIdentity(doc())
+  const b = splitVolatileIdentity(doc('## 你读到的一句话', '「手工的东西有温度。」'))
+  assert.equal(a.stable, b.stable)
+
+  const { volatile } = splitVolatileIdentity([
+    '## 更早以前', '1', '## 现在', '2', '## 你读过的作品里的人', '3', '## 听主人提起过的人', '4', '## 你认识的主人', '5',
+  ].join('\n'))
+  assert.deepEqual(volatile.split('\n').filter((l) => l.startsWith('## ')), [
+    '## 你认识的主人', '## 听主人提起过的人', '## 你读过的作品里的人', '## 现在', '## 更早以前',
+  ])
 })
 
 test('splitVolatileIdentity：一段都没有时原样返回，不做任何改写', () => {
@@ -1725,6 +1829,9 @@ test('reorderVolatile：挪过去的段各占各的格子，别的段来去不�
   for (; tick < 8; tick += 1) { both = make('small', 'big'); reorderVolatile(both, { key }) }
   assert.equal(orderOf(both, 'small'), orderOf(alone, 'small'))
   assert.notEqual(orderOf(both, 'big'), orderOf(both, 'small'))
+  const bigOnly = make('big')
+  reorderVolatile(bigOnly, { key })
+  assert.equal(orderOf(bigOnly, 'big'), orderOf(both, 'big'), '前面那格空着，后面的也不往前补')
   const back = make('small')
   reorderVolatile(back, { key })
   assert.equal(orderOf(back, 'small'), orderOf(alone, 'small'))

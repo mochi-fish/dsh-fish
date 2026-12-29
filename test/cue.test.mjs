@@ -138,6 +138,12 @@ test('首步只省掉同轮身份段中已有的整条判断，保留来路不�
     recordSections(sid, [{ name: 'fish:beliefs', text: line.replace('）', ' 改的口）') }])
     prepareFlash(sid, 2, '叫老大')
     assert.match(flashFor(sid, { model }), /我想叫他老大/)
+    // 「你反复想起过的事」印的也是「- 原话＋来路」，单列在 fish:reflections 里，一样算看到了。
+    beginTurn(sid)
+    openTurn(sid, 3)
+    recordSections(sid, [{ name: 'fish:reflections', text: '## 你反复想起过的事\n' + line }])
+    prepareFlash(sid, 3, '叫老大')
+    assert.equal(flashFor(sid, { model }), '')
   } finally {
     closeTurn(sid)
     clearHuman(sid)
