@@ -38,7 +38,7 @@ node tools/recall-bench.mjs --live --root "C:\Users\你\.dsh-fish"
 
 `recall-cases-100.json` 通过 `extends` 引用原卷，原卷题目、事件、判据一个字都没动；新增 68 题按场景簇切成开发集 38 题 / 保留集 30 题，原卷 32 题沿用开发集，合计开发集 70 题 / 保留集 30 题，同一场景簇不跨集合。题由作者自己写，**不是第三方盲测**。
 
-**这四套都不在 `node --test` 里，CI 也不跑。** 全部手动执行：`node tools/recall-bench.mjs` 跑默认的 32 题，`--cases tools/recall-cases-100.json` 跑诊断卷，`--cases tools/recall-cases-user.json` 跑我们自己的卷子，`--live` 对当前真实账本跑 13 题。唯一被测试盯住的是 100 题卷的**题数**（`test/recall-evidence.test.mjs`：100 题 / 开发 70 / 保留 30 / 原卷 32，场景簇不跨 split），不跑检索、不看分数。
+**这四套的分数 CI 都不看。** 跑分的冒烟测试（`test/bench.test.mjs`）会把冻结的三套各跑一遍，只看跑不跑得起来。要看分数就手动执行：`node tools/recall-bench.mjs` 跑默认的 32 题，`--cases tools/recall-cases-100.json` 跑诊断卷，`--cases tools/recall-cases-user.json` 跑我们自己的卷子，`--live` 对当前真实账本跑 13 题。唯一被测试盯住的是 100 题卷的**题数**（`test/recall-evidence.test.mjs`：100 题 / 开发 70 / 保留 30 / 原卷 32，场景簇不跨 split），不跑检索、不看分数。
 
 冻结夹具里五类：
 
@@ -98,7 +98,7 @@ node tools/recall-compare.mjs --baseline ../fish-official-9fcee9a --json
 
 ## 口径
 
-- **这是诊断卷，不是阈值**：100 题工具默认退出码 0，失败题是给人看的证据，**不进 `node --test`、不接 CI 必过门**。要看的是每次跑出来的数字和失败题，不是拿它卡提交。
+- **这是诊断卷，不是阈值**：100 题工具默认退出码 0，失败题是给人看的证据，**不接 CI 必过门**。要看的是每次跑出来的数字和失败题，不是拿它卡提交。
 - **1.1.7 只落地最小时间意图**：时间词先解析成窗口/方向，再从查询词里摘掉；A1 同义表、A2 trigram、A3 topic 权重、A4 绝对门槛、B1 复现回声都仍未做。
 - **时间顺序优先**：没有关键词时走时间线，不打分；带关键词时按相关度，同分才看新旧。不要把「最近」做成 topic 权重。
 - **不写侧账**：工具只读；「被翻到几次」不记账，避免把检索变成复习。
