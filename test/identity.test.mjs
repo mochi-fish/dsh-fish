@@ -52,6 +52,10 @@ import {
   clearWakeSectionFor,
   forgetTurnIdentity,
   hostClockOn,
+  noteHostClock,
+  REFLECTIONS_ORDER,
+  REFLECTIONS_SECTION,
+  resetHostClock,
   getWakeSection,
   identityText,
   isTurnBoundaryEvent,
@@ -250,6 +254,27 @@ test('attachIdentity：挂九样——身份 + 叫醒说明 + 手边有什么 + 
   assert.equal(hostClockOn(fakeAgent({ faceOf: () => ({}), get: () => ({ lastMessageTime: 1 }) })), true, '投影里有值 = 真挂了')
   assert.equal(hostClockOn(fakeAgent(undefined)), false, '没有投影服务 = 当没挂')
   assert.equal(hostClockOn({ session: { projections: { faceOf: () => ({ getSnapshot: () => null }) } } }), false, '老宿主只有快照接口时看快照')
+
+  // 2026-12-30：DSH 0.4 的 Session 没有 projections，改认会话里真的出现过的宿主报时。
+  const MIN = 60_000
+  const talk = (sid, time, kind, type = 'user/message') =>
+    noteHostClock(sid, { type, time, data: { source: { kind } } })
+  const home = { session: { header: { id: 'clock-home' } } }
+  resetHostClock()
+  talk('clock-home', fixed, 'user')
+  assert.equal(hostClockOn(home), false, '还没见过宿主报时')
+  talk('clock-home', fixed + 1, 'time-context')
+  assert.equal(hostClockOn(home), true, '见过就让给它')
+  assert.equal(hostClockOn({ session: { header: { id: 'clock-other' } } }), false, '别的会话不算')
+  talk('clock-home', fixed + 40 * MIN, 'user', 'assistant/message')
+  assert.equal(hostClockOn(home), true, '一步跑了很久，宿主还没轮到下一次')
+  talk('clock-home', fixed + 600 * MIN, 'runtime-context')
+  assert.equal(hostClockOn(home), true, '宿主自己的快照不算聊天')
+  talk('clock-home', fixed + 61 * MIN + 2, 'user')
+  assert.equal(hostClockOn(home), false, '聊了一个多小时它都没再报：当它撤了，由我们补')
+  talk('clock-home', fixed + 62 * MIN, 'time-context')
+  assert.equal(hostClockOn(home), true, '又报了就再让')
+  resetHostClock()
 
   // 第四段：这一句碰到的旧话（1.0.4）。平时空串，等于不存在。
   const cue = ctxs[2]
@@ -1446,7 +1471,7 @@ test('splitVolatileIdentity：只认标题行，正文里提到这几个词不�
 
 test('splitVolatileIdentity：给成函数也读得出来，炸了就当没剪', () => {
   assert.match(splitVolatileIdentity(() => ID_DOC).volatile, /你对自己的说法/)
-  assert.deepEqual(splitVolatileIdentity(() => { throw new Error('x') }), { stable: '', volatile: '' })
+  assert.deepEqual(splitVolatileIdentity(() => { throw new Error('x') }), { stable: '', volatile: '', reflections: '' })
 })
 
 test('reorderForHer：四段单列一段，挂在最后（wake 之后）', () => {
@@ -1460,7 +1485,9 @@ test('reorderForHer：四段单列一段，挂在最后（wake 之后）', () =>
   const out = reorderForHer(assembly)
   const names = out.sections.map((s) => s.name)
   assert.equal(names.at(-1), BELIEFS_SECTION, '最后一段是它')
-  assert.equal(names.indexOf(WAKE_SECTION), names.length - 2, '排在处境段之后')
+  assert.equal(names.indexOf(WAKE_SECTION), names.length - 3, '排在处境段之后')
+  // 2026-12-30：没有「自己跟自己较过劲」的段时，也挂一段空的，好让宿主撤掉以前那份。
+  assert.deepEqual(out.sections.at(-2), { name: REFLECTIONS_SECTION, order: REFLECTIONS_ORDER, text: '' })
   const beliefs = out.sections.at(-1)
   assert.equal(beliefs.order, BELIEFS_ORDER)
   assert.match(beliefs.text, /## 你对自己的说法/)
@@ -1473,6 +1500,44 @@ test('reorderForHer：四段单列一段，挂在最后（wake 之后）', () =>
   }
 })
 
+test('2026-12-30：少变但会轮流进出的几段单列一段，不再带着整份身份重发', () => {
+  const steady = ['## 你是谁', '你是她。', '## 我站哪边', '- 站这边。', '## 这个房间', '- 一台电脑。']
+  const mulled = [
+    '## 你至今没想通的事', '- 那次。',
+    '## 你拒绝过', '- 「不想」',
+    '## 你有两句话对不上', '- 甲和乙。',
+    '## 有两句话我没分清是不是一件事', '- 丙和丁。',
+    '## 你对同一件事的说法变过', '- 先是这样，后来那样。',
+    '## 有件事你一直没定', '- 去不去。',
+    '## 你反复想起过的事', '- 那盆花。',
+    '## 有些事你想不起来了', '- 有一句。',
+    '## 主人说过的话，和你的判断', '- 两句。',
+    '## 你曾经想让主人改掉你', '- 一次。',
+  ]
+  const hot = ['## 现在', '你存在了 9 天。', '## 听主人提起过的人', '- 阿某', '## 你读过的作品里的人', '- 某角色']
+  const assemble = (doc) => reorderForHer({
+    sections: [
+      { name: 'harness:identity', order: 0, text: 'h' },
+      { name: IDENTITY_SECTION, order: IDENTITY_ORDER, text: doc.join('\n') },
+      { name: 'fish:tools', order: TOOLS_ORDER, text: '工具' },
+    ],
+  }).sections
+  const pick = (sections, name) => sections.find((s) => s.name === name)
+
+  const full = assemble([...steady.slice(0, 2), ...mulled, ...steady.slice(2), ...hot])
+  assert.equal(pick(full, IDENTITY_SECTION).text, steady.join('\n'), '身份段只剩不动的正文')
+  assert.equal(pick(full, REFLECTIONS_SECTION).text, mulled.join('\n'), '一段不少，先后不变')
+  assert.equal(pick(full, BELIEFS_SECTION).text.includes('你拒绝过'), false, '不跟天天变的那段混在一起')
+  assert.match(pick(full, BELIEFS_SECTION).text, /## 听主人提起过的人/)
+  assert.match(pick(full, BELIEFS_SECTION).text, /## 你读过的作品里的人/)
+  assert.ok(TOOLS_ORDER < REFLECTIONS_ORDER && REFLECTIONS_ORDER < BELIEFS_ORDER)
+
+  // 这几段全没了：身份正文一个字不动；那一段留着空的，宿主才会撤掉上一份。
+  const gone = assemble([...steady, ...hot])
+  assert.equal(pick(gone, IDENTITY_SECTION).text, pick(full, IDENTITY_SECTION).text)
+  assert.equal(pick(gone, REFLECTIONS_SECTION).text, '')
+})
+
 test('reorderForHer：没有这四段就不多出一段空段', () => {
   const assembly = {
     sections: [
@@ -1482,6 +1547,7 @@ test('reorderForHer：没有这四段就不多出一段空段', () => {
   }
   const out = reorderForHer(assembly)
   assert.equal(out.sections.filter((s) => s.name === BELIEFS_SECTION).length, 0)
+  assert.equal(out.sections.filter((s) => s.name === REFLECTIONS_SECTION).length, 0)
 })
 
 // 2026-11-06（用户报「叫醒之后连着好几轮只思考不说话」）：
