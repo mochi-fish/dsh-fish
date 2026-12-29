@@ -24,6 +24,8 @@ node tools/recall-bench.mjs --verbose
 node tools/recall-bench.mjs --live --root "C:\Users\你\.dsh-fish"
 ```
 
+想一次看全（检索对不对、每轮多等多久、启动、面板、备份），跑 `npm run bench`；它会用到这里的考卷。说明在 [跑分说明](https://github.com/mochi-fish/dsh-fish/blob/main/tools/bench/README.md)，只在仓库里有，不随 npm 包发布。
+
 ## 题库
 
 | 文件 | 用途 | 会随她生长变化吗 |
