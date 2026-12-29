@@ -42,6 +42,7 @@ npm run bench -- --write-baseline                # 写成 tools/bench/baseline.j
 | `start.restart`、`start.next-day` | 重启之后要等多久她才能用；隔天第一次要重算她是谁，会慢一些 |
 | `mem.idle`、`mem.searched`、`mem.peak` | 占多少内存：平时、刚翻完一次原文、最高的时候。她和宿主在同一个进程里，占多了整个应用一起卡 |
 | `panel.*` | 打开设置页、原文档案页、观测台、星图要等多久，星图那一页有多大。浏览器画出来的时间不算 |
+| `panel.stability` | 设置页打开后，「稳定」那一行要过多久才从「正在量」变成结果。这段时间后台线程一直在算，电脑也跟着忙 |
 | `backup.auto`、`backup.export`、`backup.restore` | 后台自动备份、手动导出、恢复各要多久，文件有多大 |
 | `backup.kept` | 导出再恢复一遍，账本、日记、聊天原文有几成一字不差。少一个文件都不行 |
 
