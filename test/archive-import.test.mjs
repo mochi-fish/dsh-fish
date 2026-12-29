@@ -27,6 +27,7 @@ import { repairArchive } from '../lib/archive-repair.js'
 import { hasSayTask, unwrapSayTask } from '../lib/archive-say-task.js'
 import { loadConfig } from '../lib/settings.js'
 import { withFileLock } from '../lib/tenant.js'
+import { runChecks } from '../lib/selfcheck.js'
 
 const execFileAsync = promisify(execFile)
 const CLI = fileURLToPath(new URL('../scripts/archive-import.mjs', import.meta.url))
@@ -1078,4 +1079,69 @@ test('补当前房预检：按宿主 seq 扣掉已进档案的轮次，只报还
   } finally {
     await fsp.rm(root, { recursive: true, force: true })
   }
+})
+
+// ---------------------------------------------------------------- 装了 trillion 又没选来源
+
+/** 一台 DSH 数据目录搬过家、profile 里装着 trillion-context 的机器。 */
+async function withMovedTrillion(fn) {
+  const root = await tempRoot()
+  const dsh = await fsp.mkdtemp(join(os.tmpdir(), 'fish-dsh-home-'))
+  const old = { DSH_HOME: process.env.DSH_HOME, DSH_PROFILE: process.env.DSH_PROFILE }
+  await fsp.mkdir(join(dsh, 'profiles', 'p1'), { recursive: true })
+  await fsp.writeFile(join(dsh, 'profiles', 'p1', 'package.json'), JSON.stringify({ dependencies: { '@mochi-fish/trillion-context': '^1.0.0' } }), 'utf8')
+  try {
+    process.env.DSH_HOME = dsh
+    process.env.DSH_PROFILE = 'p1'
+    clearArchiveProviderCache()
+    return await fn(root)
+  } finally {
+    for (const [k, v] of Object.entries(old)) { if (v === undefined) delete process.env[k]; else process.env[k] = v }
+    clearArchiveProviderCache()
+    await fsp.rm(root, { recursive: true, force: true })
+    await fsp.rm(dsh, { recursive: true, force: true })
+  }
+}
+
+test('DSH 的数据目录搬过家（DSH_HOME）：照样认得出 profile 里装了 trillion', async () => {
+  await withMovedTrillion(async (root) => {
+    const p = await resolveArchiveProvider(root, { archive: { enabled: true, provider: 'auto' } })
+    assert.equal(p.needsChoice, true, '认不出来就会悄悄写第二份原文')
+  })
+})
+
+test('因为没选来源而停写：日志里说一次怎么补，不双写，也不每轮都说', async () => {
+  await withMovedTrillion(async (root) => {
+    await writeConfig(root, { archive: { enabled: true, provider: 'auto' } })
+    const log = async () => (await fsp.readFile(join(root, 'logs', 'dsh-fish.log'), 'utf8').catch(() => '')).split('\n').filter((l) => l.includes('档案停写了'))
+    const why = []
+    const turn = { sessionId: 's1', me: '今天去看海', onSkip: (r) => why.push(r) }
+    assert.deepEqual(await appendFrame(root, turn), [], '「不双写」这个决定不变')
+    assert.deepEqual(why, ['provider'])
+    const first = await log()
+    assert.equal(first.length, 1)
+    assert.match(first[0], /\[warn\].*trillion-context.*记忆.*「原文从哪儿来」/)
+    await appendFrame(root, turn)
+    assert.equal((await log()).length, 1, '同一件事只说一次')
+
+    // 选好了就照写，不再说；以后又停下来，重新说一次。
+    await writeConfig(root, { archive: { enabled: true, provider: 'native' } })
+    assert.ok((await appendFrame(root, turn)).length > 0)
+    assert.equal((await log()).length, 1)
+    await writeConfig(root, { archive: { enabled: true, provider: 'auto' } })
+    await appendFrame(root, turn)
+    assert.equal((await log()).length, 2)
+  })
+})
+
+test('自检：档案开着却在等你选来源，报红并指到「原文从哪儿来」；选好了、没开档案都不出这一项', async () => {
+  await withMovedTrillion(async (root) => {
+    const item = async (archive) => (await runChecks({ root, config: { archive }, net: false, host: {}, peers: [] })).items.find((i) => i.id === 'archive-source')
+    const it = await item({ enabled: true, provider: 'auto' })
+    assert.equal(it?.ok, false)
+    assert.match(it.detail, /停写了.*trillion-context/)
+    assert.match(it.fix, /设置 → 大肥鱼 → 记忆.*「原文从哪儿来」/)
+    assert.equal(await item({ enabled: true, provider: 'native' }), undefined)
+    assert.equal(await item({ enabled: false, provider: 'auto' }), undefined)
+  })
 })

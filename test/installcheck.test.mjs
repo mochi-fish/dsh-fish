@@ -10,6 +10,7 @@ import {
   readDep,
   readDepEntry,
   findProfiles,
+  isRegistryDep,
   ownName,
   pkgNames,
   countJs,
@@ -313,4 +314,55 @@ test('--updates 只输出脱敏诊断，不把常规安装检查中的本机路�
   assert.match(output[0], /更新诊断/)
   assert.doesNotMatch(output[0], /private-data|dsh-home|D:\\private\\source/)
   assert.doesNotMatch(output[0], /正常|没有找到任何装过/)
+})
+
+/** 跑一遍命令行，收回退出码和它印的字。 */
+function runMain(argv) {
+  const out = []
+  const keep = { log: console.log, error: console.error }
+  try {
+    console.log = (v) => out.push(String(v))
+    console.error = (v) => out.push(String(v))
+    return { code: main(argv), text: out.join('\n') }
+  } finally { Object.assign(console, keep) }
+}
+
+test('从 npm 装的（版本号写法）：给它自己的「正常」，不再说「不是这套装法」', (t) => {
+  const home = tmp(t, 'fish-home-')
+  const profile = join(home, 'profiles', 'web')
+  const copy = join(profile, 'node_modules', ...PKG.split('/'))
+  writePkg(profile, { name: 'p', dependencies: { [PKG]: '^1.4.6' } })
+  assert.equal(inspectProfile(profile).verdict, 'empty-copy', '写了依赖却没装上，要算问题')
+  writePkg(copy, { name: PKG, version: '1.4.6' })
+  assert.equal(inspectProfile(profile).verdict, 'empty-copy', '只有 package.json 是装了一半')
+  mkdirSync(join(copy, 'lib'), { recursive: true })
+  writeFileSync(join(copy, 'lib', 'index.js'), '')
+  const r = inspectProfile(profile)
+  assert.equal(r.verdict, 'registry')
+  assert.match(r.why, /从 npm 装的 1\.4\.6/)
+  const { code, text } = runMain(['--home', home])
+  assert.equal(code, 0)
+  assert.match(text, /\[web\] 正常（从 npm 装的）/)
+  assert.doesNotMatch(text, /不是这套装法|没法定位源目录/)
+})
+
+test('只有版本号、标签、npm: 算从 npm 装的；GitHub、网址、本地路径照旧', () => {
+  for (const s of ['1.4.6', '^1.4.6', '>=1.4.0 <2', 'latest', 'npm:@ssamurias/dsh-fish@1.4.6']) assert.equal(isRegistryDep(s), true, s)
+  for (const s of ['', 'github:mochi-fish/dsh-fish', 'https://example.com/x.tgz', 'file:../fish', 'link:D:/fish', 'mochi-fish/dsh-fish', 'workspace:*']) assert.equal(isRegistryDep(s), false, s)
+})
+
+test('DSH 的数据目录搬过家（DSH_HOME）：不写 --home 也找得到；没找到时印的路径按本机写法', (t) => {
+  const home = tmp(t, 'fish-home-')
+  const profile = join(home, 'profiles', 'web')
+  writePkg(profile, { name: 'p', dependencies: { [PKG]: '1.4.6' } })
+  const old = process.env.DSH_HOME
+  t.after(() => { if (old === undefined) delete process.env.DSH_HOME; else process.env.DSH_HOME = old })
+  process.env.DSH_HOME = home
+  assert.deepEqual(findProfiles(), [profile])
+  assert.match(runMain([]).text, /\[web\]/)
+  const empty = tmp(t, 'fish-empty-')
+  const { code, text } = runMain(['--home', empty])
+  assert.equal(code, 2)
+  assert.ok(text.includes(join(empty, 'profiles')), text)
+  assert.match(text, /--home/, '要说清数据目录不在这儿时怎么办')
 })

@@ -8,6 +8,7 @@
 // 用法（零依赖，node 18+ 就能跑，不需要插件已加载）：
 //   node check-install.mjs
 //   node check-install.mjs --home D:/DSH --profile desktop
+// 不写 --home 时用环境变量 DSH_HOME，没设就是 ~/.dsh。
 //
 // 退出码：0 = 看着没问题；1 = 查到不对劲；2 = 参数/环境问题。
 
@@ -109,6 +110,12 @@ export function readDep(text) {
   return entry === null ? null : entry.dep
 }
 
+/** 从 npm 装的写法：`^1.4.6`、`1.4.6`、`latest`、`npm:包@版本`。带路径、网址或别的协议的都不算。 */
+export function isRegistryDep(spec) {
+  const s = String(spec ?? '').trim()
+  return /^npm:/.test(s) || (Boolean(s) && !/[:/\\]/.test(s))
+}
+
 /** 读一个目录里 package.json 的版本号；读不到返回 ''。 */
 export function versionOf(dir) {
   try {
@@ -142,7 +149,7 @@ export function countJs(dir) {
 /**
  * 查一个 profile。
  * 返回 {profile, pkgName, source, sourceVersion, copy, copyVersion, sourceJs, copyJs, verdict, why}
- * verdict: ok | linked | empty-copy | stale-copy | no-dep | no-profile
+ * verdict: ok | registry | linked | empty-copy | stale-copy | no-dep | no-profile
  */
 export function inspectProfile(profileDir) {
   const pkgFile = join(profileDir, 'package.json')
@@ -207,6 +214,20 @@ export function inspectProfile(profileDir) {
     return out
   }
 
+  // 从 npm 装的没有源目录可比，看装没装上就够了。
+  if (isRegistryDep(dep)) {
+    out.copyVersion = versionOf(out.copy)
+    out.copyJs = countJs(out.copy)
+    if (!out.copyVersion || !out.copyJs) {
+      out.verdict = 'empty-copy'
+      out.why = `依赖写法是 ${dep}，但 node_modules/${entry.name} 里没有装好的包：没装成功，或只落了一半`
+    } else {
+      out.verdict = 'registry'
+      out.why = `从 npm 装的 ${out.copyVersion}（依赖写法 ${dep}，${out.copyJs} 个 js 文件）`
+    }
+    return out
+  }
+
   out.source = parseFileDep(dep, profileDir)
   if (!out.source) {
     out.why = `依赖写法是 ${dep}（不是 file:，没法定位源目录）`
@@ -236,8 +257,14 @@ export function inspectProfile(profileDir) {
   return out
 }
 
+/** DSH 的数据根：先看环境变量 DSH_HOME，没设就是 ~/.dsh。 */
+export function dshHome() {
+  const fromEnv = String(process.env.DSH_HOME || '').trim()
+  return fromEnv ? resolve(fromEnv) : join(homedir(), '.dsh')
+}
+
 /** 找出一个 DSH_HOME 下所有装过这个包的 profile。 */
-export function findProfiles(home = join(homedir(), '.dsh')) {
+export function findProfiles(home = dshHome()) {
   const root = join(home, 'profiles')
   if (!existsSync(root)) return []
   const out = []
@@ -352,6 +379,7 @@ export function formatUpdateDiagnostics(dataDir, diagnostics = collectUpdateDiag
 
 const LABEL = {
   ok: '正常',
+  registry: '正常（从 npm 装的）',
   linked: '软链安装（已确认指向可用源目录）',
   'broken-link': '软链断了或源目录不可用',
   'stale-copy': '装的是旧副本',
@@ -365,7 +393,7 @@ export function main(argv = process.argv.slice(2)) {
     const i = argv.indexOf(`--${name}`)
     return i >= 0 && argv[i + 1] ? argv[i + 1] : dflt
   }
-  const home = arg('home', join(homedir(), '.dsh'))
+  const home = arg('home', dshHome())
   const dataDir = arg('data-dir', process.env.DSH_FISH_HOME || join(homedir(), '.dsh-fish'))
   const includeUpdates = argv.includes('--updates')
   const only = arg('profile', '').toLowerCase()
@@ -385,7 +413,7 @@ export function main(argv = process.argv.slice(2)) {
     }
   }
   if (!dirs.length) {
-    console.error(`在 ${home}\\profiles 里没找到任何装过 ${names} 的 profile`)
+    console.error(`在 ${join(home, 'profiles')} 里没找到任何装过 ${names} 的 profile。数据目录不在这儿的话，加 --home <目录> 再跑一次`)
     return 2
   }
 

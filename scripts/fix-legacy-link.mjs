@@ -218,7 +218,9 @@ export function migrateOne(profileDir, { write = false, log = (s) => console.log
 
 export function profileDirs(onlyProfile = '') {
   if (onlyProfile) return [path.resolve(onlyProfile)]
-  const profilesRoot = path.join(os.homedir(), '.dsh', 'profiles')
+  // DSH 的数据根可以用 DSH_HOME 搬走，没设才是 ~/.dsh。
+  const fromEnv = String(process.env.DSH_HOME || '').trim()
+  const profilesRoot = path.join(fromEnv ? path.resolve(fromEnv) : path.join(os.homedir(), '.dsh'), 'profiles')
   try {
     return fs
       .readdirSync(profilesRoot, { withFileTypes: true })

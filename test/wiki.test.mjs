@@ -277,3 +277,19 @@ test('点搜索结果要真的进得去：地址说话时先把搜索框清掉�
   // 搜索结果本身要是指得动的链接：点一下就该落到那一条上。
   assert.ok(/\<a href="#\/'\+list\[i\]\.id\+'"/.test(html) || html.includes('href="#/"'), '搜索结果不是链接')
 })
+
+test('第三方推荐插件：接 QQ、Telegram 各要装什么写对，不再说填一个端口就行，也不说能接微信', () => {
+  const it = entryById('third-party')
+  const lines = it.what.filter((l) => /fish-bridge|im_send/.test(l)).join('\n')
+  assert.match(lines, /接 QQ 要三样：fish-bridge、dsh-onebot-qq、一个 OneBot 实现/)
+  assert.match(lines, /接 Telegram 要两样：fish-bridge、fish-telegram/)
+  assert.match(lines, /0\.3\.0 起装上就在跑，更早的要在 profile 的 cordis\.patch\.yml 里手加一行/, '新旧两种版本装法不一样，都要写')
+  assert.match(lines, /身份文件/, '装上就在跑，也还要说清哪个号是你')
+  assert.doesNotMatch(lines, /不会自己启用/)
+  assert.match(lines, /im_send.*白名单/)
+  assert.doesNotMatch(lines + it.eg, /微信|本机口子递话/)
+  assert.doesNotMatch(it.eg, /再到「桥接兼容」里填一个端口/)
+  assert.match(it.eg, /不用填/)
+  const bridge = entryById('bridge')
+  assert.match(bridge.what[0], /自己写的桥.*fish-bridge.*不用填/, '开端口那页也要先说清这是给谁用的')
+})

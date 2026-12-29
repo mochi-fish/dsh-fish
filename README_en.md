@@ -62,19 +62,33 @@ Use a DSH desktop or web profile. The declared range `>=0.2.0-rc.1 <0.5.0` cover
 
 `dsh-fish` runs inside a **DSH** profile with **zero third-party runtime dependencies** (optional local `ffmpeg` enables 9-frame video snapshots; degrades gracefully to text & subtitles otherwise).
 
-```bash
-# Recommended: install from npm
-"<DSH>/resources/runtime/cli/bin/dsh.cmd" plugin --profile <profile> add "@ssamurias/dsh-fish"
-
-# Or install directly from GitHub
-"<DSH>/resources/runtime/cli/bin/dsh.cmd" plugin --profile <profile> add "github:mochi-fish/dsh-fish"
-```
-
-Ensure `@ssamurias/dsh-fish` (full scoped name) is listed in both `dependencies` and `dsh.profile.bundles` of your profile's `package.json` alongside `@deepseek-ai/dsh-web-app`, then restart DSH and open **Settings → 大肥鱼**. Run the zero-dependency health check anytime:
+**Platforms**: the plugin is plain JavaScript with nothing to compile, and it installs the same way on Windows, macOS and Linux. Every commit runs the test suite on Ubuntu and Windows. The suite has not been run on macOS; we only have reports from people using it there. The "download → restart and install" button in Settings only works in the Windows desktop app. Everywhere else, run the install command below again to upgrade.
 
 ```bash
-node tools/check-install.mjs
+# DSH installed with npm (same on Windows, macOS and Linux); the profile is usually called web
+dsh plugin --profile <profile> add "@ssamurias/dsh-fish"
+
+# The command line bundled with the Windows desktop app; the profile is called desktop
+"<DSH>/resources/runtime/cli/bin/dsh.cmd" plugin --profile desktop add "@ssamurias/dsh-fish"
+
+# Or install directly from GitHub (desktop app: use the dsh.cmd path above instead of dsh)
+dsh plugin --profile <profile> add "github:mochi-fish/dsh-fish"
 ```
+
+- Open the desktop app once before you install into it: it creates its own profile on first start, and installing earlier fails. A `dsh` installed with npm cannot change the desktop profile. We have not checked where the macOS desktop app keeps its command line.
+- **On the day of a release**, newer pnpm versions skip the brand-new version and install the previous one. To get the new one right away, name it: `"@ssamurias/dsh-fish@<version>"`.
+
+Ensure `@ssamurias/dsh-fish` (full scoped name) is listed in both `dependencies` and `dsh.profile.bundles` of your profile's `package.json` alongside `@deepseek-ai/dsh-web-app`, then restart DSH and open **Settings → 大肥鱼**. Run the zero-dependency health check anytime. The script ships inside the installed package, so use the full path (`<DSH_HOME>` is the DSH data directory, `~/.dsh` unless you moved it):
+
+```bash
+node "<DSH_HOME>/profiles/<profile>/node_modules/@ssamurias/dsh-fish/tools/check-install.mjs"
+```
+
+If you moved the DSH data directory, the script reads the `DSH_HOME` environment variable; you can also pass `--home <directory>`.
+
+**Tools from other plugins**: a plugin can report which of its tools are meant for her (the `dsh-fish/tools` event), and those are allowed automatically. Settings → 大肥鱼 → 插件 lists who reported what and whether it is allowed right now; the switch there (`tools.fromPlugins`) turns this off. Tools that run commands, edit files or install plugins are never allowed this way. Reported tools work in turns you start or she starts herself. In turns started by other people (groups, guests) or by someone the plugin cannot identify, they are held back unless a per-turn gate such as fish-bridge is installed. There are two exceptions. `im_send`, which she uses to reply, and `compress`, which trillion-context needs to fold her context, always work. The few tools a live stream needs (`live_say`, `live_block`, `live_end`, `mc_do`, `mc_chat`) also work in turns started only by live chat.
+
+**QQ and Telegram**: use fish-bridge (QQ, plus dsh-onebot-qq and a OneBot implementation) and fish-telegram (Telegram, plus fish-bridge) from [fish-sessionless](https://github.com/mochi-fish/fish-sessionless).
 
 ---
 

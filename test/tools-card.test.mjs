@@ -715,3 +715,92 @@ test('旧房检索：一条原文都没有时说明是空档案，不是坏了',
   noRenderErrors(H)
 })
 
+
+// ---------------------------------------------------------------------------
+// 插件自己报上来的工具（`dsh-fish/tools`，见 lib/plugin-tools.js）
+// ---------------------------------------------------------------------------
+
+const PLUGINS = {
+  running: true,
+  on: true,
+  asked: 1,
+  compressGap: '',
+  groups: [
+    { from: 'fish-bridge', tools: [{ name: 'bash', state: 'never' }, { name: 'im_send', state: 'on' }, { name: 'telegram', state: 'listed' }] },
+    { from: 'fish-live', tools: [{ name: 'live_say', state: 'absent' }, { name: 'schedule_create', state: 'reserved' }] },
+  ],
+}
+const toolsWith = (plugins, more = {}) => ({
+  ok: true, known: [...HER, 'web_search', 'im_send'], ownLayer: [], blocked: [], herTools: HER, herSceneTools: [], allowNow: HER, plugins, ...more,
+})
+/** 工具卡里那颗开关。 */
+const pluginSwitch = (H) => H.find((n) => n.props?.role === 'switch', H.find(
+  (n) => n.props?.className === 'fld' && H.textOf(n).startsWith('插件报上来的工具自动放行'), toolsCard(H))[0])[0]
+
+test('工具卡列出谁报了哪些、此刻放行了没有；放行着的不再摆进「装了但没放行」', async () => {
+  const H = mount({ ...routesFor({ allow: ['telegram'] }), 'GET /tools': { body: toolsWith(PLUGINS) } })
+  await H.settle()
+  await H.click('插件')
+  const text = H.textOf(toolsCard(H))
+  assert.match(text, /fish-bridge：im_send（已放行）；telegram（本来就放行着，不靠报名）；bash（谁报都不自动放行；想给就自己填进白名单）/)
+  assert.match(text, /fish-live：live_say（报了名，但她这条会话里还没有这件工具）；schedule_create（有自己的开关或确认，不从这里放行）/)
+  await H.click('这台机器上还有这些', toolsCard(H))
+  await H.click('全部展开', toolsCard(H))
+  const chips = H.find((n) => n.type === 'button' && String(n.props.className ?? '').startsWith('chip'), toolsCard(H)).map((n) => H.textOf(n))
+  assert.ok(chips.includes('web_search'), `前提：没放行的照旧能点：${chips.join(' ')}`)
+  assert.ok(!chips.includes('im_send'), '已经放行的不该再叫人点一遍')
+  noRenderErrors(H)
+})
+
+test('拨「插件报上来的工具自动放行」：自动存盘，存完重新问一遍放没放行', async () => {
+  let on = true
+  const routes = routesFor({ allow: [] })
+  routes['GET /tools'] = () => ({ body: toolsWith({ ...PLUGINS, on, groups: [{ from: 'fish-bridge', tools: [{ name: 'im_send', state: on ? 'on' : 'off' }] }] }) })
+  routes['POST /config'] = ({ body }) => { on = body.tools.fromPlugins; return { body: { ok: true, toolsLive: { ok: true, deferred: 0 }, config: body } } }
+  const H = mount(routes)
+  await H.settle()
+  await H.click('插件')
+  assert.match(H.textOf(toolsCard(H)), /im_send（已放行）/)
+  const sw = pluginSwitch(H)
+  assert.ok(sw, '工具卡里要有这颗开关')
+  sw.props.onClick()
+  await H.settle()
+  await new Promise((r) => setTimeout(r, 900)) // 自动保存攒 700 毫秒
+  await H.settle()
+  const sent = H.calls.filter((c) => c.method === 'POST' && c.path.endsWith('/config')).at(-1)
+  assert.equal(sent?.body?.tools?.fromPlugins, false)
+  assert.match(H.textOf(toolsCard(H)), /im_send（没放行：上面这颗开关关着）/)
+  noRenderErrors(H)
+})
+
+test('compress 没放给她时，工具卡说清是开关关着还是 trillion-context 太旧', async () => {
+  for (const [gap, re] of [['off', /上面这颗开关关着，快装满时摘要由 trillion-context 代写/], ['old', /升到会报名的版本，或者把 compress、acp_status 填进白名单/]]) {
+    const H = mount({ ...routesFor(), 'GET /tools': { body: toolsWith({ ...PLUGINS, groups: [], compressGap: gap }) } })
+    await H.settle()
+    await H.click('插件')
+    assert.match(H.textOf(toolsCard(H)), re)
+    noRenderErrors(H)
+  }
+  const H = mount({ ...routesFor(), 'GET /tools': { body: toolsWith(PLUGINS) } })
+  await H.settle()
+  await H.click('插件')
+  assert.doesNotMatch(H.textOf(toolsCard(H)), /trillion-context/, '没这回事的人不该看见这一句')
+})
+
+test('手动保存：盘上已有的名字此刻没见到也不拦，新敲错的照旧拦', async () => {
+  const H = mount(routesFor({ allow: ['im_send', 'web_search'] }))
+  await H.settle()
+  await H.click('插件')
+  const input = () => H.find((n) => n.type === 'input' && String(n.props.placeholder || '').startsWith('例如：web_search'))[0]
+  input().props.onChange({ target: { value: 'im_send, web_search, her_say' } })
+  await H.settle()
+  await H.click('保存设置', toolsCard(H))
+  const posts = () => H.calls.filter((c) => c.method === 'POST' && c.path.endsWith('/config') && c.body?.strictTools)
+  assert.equal(posts().length, 1, '前端不该把盘上已有的 im_send 说成不对')
+  assert.deepEqual([...posts()[0].body.tools.allow], ['im_send', 'web_search', 'her_say'])
+  input().props.onChange({ target: { value: 'im_send, web_search, im_sned' } })
+  await H.settle()
+  await H.click('保存设置', toolsCard(H))
+  assert.match(H.textOf(toolsCard(H)), /这些名字不对：im_sned/)
+  assert.equal(posts().length, 1, '对照：错名字照旧不发出去')
+})

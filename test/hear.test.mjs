@@ -91,7 +91,7 @@ test('旁听：桥加在开头的来源抬头不会被当成「他说」的那�
 test('旁听：桥套的 <user_message> 包装不会被当成「他说」的那句（issue #180）', () => {
   // 2026-11-27：QQ 桥递进来的是整段 XML 包装。包装行四十多个字符、他说的话十几个，
   // 取最长句就记成了包装——她每轮读到「你记着他说过的一句：「<user_message qq=…」。
-  const raw = '<user_message qq="1778861520" nickname="\u2060">我回来了，感觉怎么样</user_message>'
+  const raw = '<user_message qq="10001" nickname="\u2060">我回来了，感觉怎么样</user_message>'
   assert.equal(stripBridgeEnvelope(raw), '我回来了，感觉怎么样')
   assert.equal(pickHearSentence(raw), '我回来了，感觉怎么样')
   // 换行包的形状也认
@@ -114,7 +114,7 @@ test('旁听：桥套的 <user_message> 包装不会被当成「他说」的那�
   )
   // 包装没落在首尾（桥在前后又加了字）：纯标签行不能靠长度赢过正文（issue #182 建议 2）
   assert.equal(
-    pickHearSentence('我跟他聊了这个标签是怎么用的\n<user_message qq="1778861520" nickname="">\n真的有意思'),
+    pickHearSentence('我跟他聊了这个标签是怎么用的\n<user_message qq="10001" nickname="">\n真的有意思'),
     '我跟他聊了这个标签是怎么用的',
   )
 })

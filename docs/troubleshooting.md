@@ -7,11 +7,12 @@ README 只留最常见的三条。这一份收的是那些「一次踩过、以�
 先确认一件事：**插件装没装进去**。插件自己看不见自己没被加载，所以下面这条脚本要先跑：
 
 ```
-node tools/check-install.mjs                 # 扫所有 profile
-node tools/check-install.mjs --profile desktop
+node "<DSH_HOME>/profiles/<profile>/node_modules/@ssamurias/dsh-fish/tools/check-install.mjs"
 ```
 
-零依赖，插件没加载也能跑，会说出是「正常 / 装的是旧副本 / 副本空的或装了一半」，后两种直接给修法。npm 装的话脚本在 `node_modules/@ssamurias/dsh-fish/tools/check-install.mjs`。
+`<DSH_HOME>` 是 DSH 的数据目录，没改过就是 `~/.dsh`；搬过家的，脚本会认环境变量 `DSH_HOME`，也可以加 `--home <目录>`。不加参数就扫所有 profile，加 `--profile desktop` 只看一个。从源码仓库里跑就是 `node tools/check-install.mjs`。
+
+零依赖，插件没加载也能跑，会说出是「正常 / 装的是旧副本 / 副本空的或装了一半」，后两种直接给修法。
 
 更新安装失败或中断时，可把升级现场一并导出给排查者：
 
