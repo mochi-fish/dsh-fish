@@ -160,7 +160,7 @@ test('撞过白名单之后，自检里多出一项「被白名单挡住的调�
     assert.match(it.detail, /白名单/, '要说清是白名单没放行，不是她坏了')
     assert.match(it.fix, /重启/, '改了白名单要重启才生效，得提前讲')
     // 界面上那张卡叫什么、在哪一页，自检就得写什么；卡片标题跟着代称换，这句也要换。
-    assert.match(it.fix, /设置 → 大肥鱼 → 插件 →「她能用的工具（第三方插件兼容）」/)
+    assert.match(it.fix, /侧栏「大肥鱼」→ 插件 →「她能用的工具（第三方插件兼容）」/)
     const his = ITEM(await runChecks({ root, net: false, host: {}, peers: [], config: { self: { pronoun: '他' } } }), 'tools-blocked')
     assert.match(his.fix, /「他能用的工具（第三方插件兼容）」/)
     const card = await readFile(join(ROOT, 'lib', 'client', '03-widgets-header.js'), 'utf8')

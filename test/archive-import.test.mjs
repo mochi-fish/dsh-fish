@@ -1140,7 +1140,7 @@ test('自检：档案开着却在等你选来源，报红并指到「原文从�
     const it = await item({ enabled: true, provider: 'auto' })
     assert.equal(it?.ok, false)
     assert.match(it.detail, /停写了.*trillion-context/)
-    assert.match(it.fix, /设置 → 大肥鱼 → 记忆.*「原文从哪儿来」/)
+    assert.match(it.fix, /侧栏「大肥鱼」→ 记忆.*「原文从哪儿来」/)
     assert.equal(await item({ enabled: true, provider: 'native' }), undefined)
     assert.equal(await item({ enabled: false, provider: 'auto' }), undefined)
   })

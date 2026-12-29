@@ -38,7 +38,7 @@ Node 20 上 `test/archive-import.test.mjs` 里依赖 zstd 的 22 条用例会按
 
 用 [issue 模板](.github/ISSUE_TEMPLATE) 起头。最有用的信息是三样：
 
-- **版本号**（设置 → 大肥鱼 → 插件，或 profile 里 `node_modules/@ssamurias/dsh-fish/package.json` 的 `version`）
+- **版本号**（侧栏「大肥鱼」→ 插件，或 profile 里 `node_modules/@ssamurias/dsh-fish/package.json` 的 `version`）
 - **DSH 版本**（哪个 profile、桌面版还是 via `node`）
 - **`node tools/check-install.mjs` 的输出**（零依赖，插件没加载也能跑）
 

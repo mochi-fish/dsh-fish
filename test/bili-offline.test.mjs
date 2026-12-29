@@ -270,7 +270,7 @@ function fakeReact(initialState = {}) {
 
 /** FishSection 里第几个 useState 是这个名字（从源码顺序数，加了新 state 不用改这里） */
 function stateIndex(src, name) {
-  const body = src.slice(src.indexOf('function FishSection()'))
+  const body = src.slice(src.indexOf('function FishSection('))
   const names = [...body.matchAll(/const \[(\w+), set\w+\] = useState\(/g)].map((m) => m[1])
   const i = names.indexOf(name)
   assert.ok(i >= 0, `FishSection 里找不到 useState：${name}`)
