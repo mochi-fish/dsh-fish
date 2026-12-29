@@ -127,8 +127,8 @@ export function compare(now, base, { margin = 0.3 } = {}) {
     return { r, was, delta: a ? (b - a) / Math.abs(a) : 0, state: bad ? 'worse' : 'ok' }
   })
   const envDiff = ['runtime', 'cpu', 'cores', 'os'].filter((k) => now.env[k] !== base.env[k])
-  const ran = new Set(now.results.map((r) => r.id))
-  const gone = [...new Set(base.results.map((r) => r.id))].filter((id) => !ran.has(id))
+  const ran = new Set(now.results.map(keyOf))
+  const gone = [...new Set(base.results.filter((r) => !ran.has(keyOf(r))).map((r) => r.id))]
   return { rows, gone, envDiff }
 }
 
