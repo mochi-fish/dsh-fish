@@ -39,7 +39,7 @@
 - 🌊 **[Paired Single-Session Companion Architecture: `mochi-fish/fish-sessionless`](https://github.com/mochi-fish/fish-sessionless)**
 
 > [!NOTE]
-> **Current Version: `1.4.6`** (2026-12-29). You can now lock how she addresses you, quoted or negated "you can call me …" sentences no longer overwrite your name, new-room wakes are labeled and the handoff includes her latest self-wake message, appointments carry IDs, shelf books can be marked by a unique quote, and the daily-memory settings card is cleaner. See the [1.4.6 release notes](https://github.com/mochi-fish/dsh-fish/blob/main/docs/releases/RELEASE-NOTES-1.4.6.md) and [release history](https://github.com/mochi-fish/dsh-fish/blob/main/docs/releases/README.md) in Chinese.
+> **Current Version: `1.4.7`** (2026-12-30). Tools that other plugins bring for her work right after install, with no allowlist to fill in; they are available only in turns started by you or by her; she is recognized when the data directory is a link; and she can hand out follow-up tasks after a result comes back. See the [1.4.7 release notes](https://github.com/mochi-fish/dsh-fish/blob/main/docs/releases/RELEASE-NOTES-1.4.7.md) and [release history](https://github.com/mochi-fish/dsh-fish/blob/main/docs/releases/README.md) in Chinese.
 
 ---
 

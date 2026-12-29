@@ -1,3 +1,16 @@
+## 1.4.7 — 2026-12-30
+
+这一版合入 PR #298：别的插件给她的工具改成自己报名，数据目录是链接也认得出她，并补齐自检与安装体检。测试基线 **5040 条（345 个测试文件）**。
+
+- **工具报名（#298）。** 新增 `lib/plugin-tools.js`：`askPluginTools` 用同步事件 `dsh-fish/tools` 现问，各插件按会话 `ask.add('插件名', [工具名])`；`NEVER_AUTO_TOOLS` 与 `NEVER_AUTO_PREFIXES`（`terminal_`、`job_`、`mcp__`）谁报都不放，她自己的工具不能经报名改。`config.tools.fromPlugins` 默认 `true`。
+- **按轮收放。** `voiceOf` 按来路判这一轮是谁引起的，`heldThisTurn` 在 `lib/restrict.js` 的守卫里拦；`NEVER_HELD_TOOLS`（`im_send`、`compress`）除外，`LIVE_TURN_TOOLS` 只在全是弹幕的那一轮放。没有记录或中途出错的轮次按「别人」收着。宿主里有按轮判的门时让给门。
+- **自己派出去的活。** `noteChildCreated`、`noteHandedOver`、`noteChildHeard`、`isOwnErrand` 记下子会话是谁的轮派的、中途听过谁的话，只有全程是她自己的才算她自己的。只记在内存里，重启后不算。
+- **链接目录。** 新增 `lib/realdir.js` 的 `atRealDir`、`underRealDir`：字面对不上时再比真地址，盘根和文件系统根不认。`claim.js`、`tenant.js`、`restrict.js`、`home.js`、`move.js`、`session-pressure.js`、`observe-outing.js` 等跟着用。
+- **设置。** `lib/observe-config.js` 保存时保留盘上已有的 `tools.allow` 条目，不因为那个插件此刻没加载就删掉。
+- **自检与安装体检。** `lib/selfcheck.js` 报工具报名和原文档案停写；`tools/check-install.mjs` 与 `scripts/fix-legacy-link.mjs` 认 `DSH_HOME`，前者认 npm 装的包。
+- **没动的一处。** 出门和请神时，不许她用宿主工具碰家里文件的守卫仍只比字面路径，数据目录是链接时写真地址可能绕过去，没有实际试出来，留待单独处理。
+- **版本与文档：** 根 `CHANGELOG.md`、`README.md` / `README_en.md`、`docs/releases/README.md`、本文件与新增的 `RELEASE-NOTES-1.4.7.md` 统一到 2026-12-30；`package.json` 与 `lib/index.js` 的 `VERSION` 均为 **1.4.7**。
+
 ## 1.4.6 — 2026-12-29
 
 这一版合入 PR #293，并补齐称呼锁定与误抽收紧、约定编号、换房交接页自醒与书架 `mark`、设置页「日常记忆」卡片和主人书房 `/say` 前缀，同时更新内置说明。测试基线 **4972 条（343 个测试文件）**；`node --test`、`doc-check`、`pack-check`、`build-client --check`、`build-map-html --check`、`tsc --noEmit` 全过。
