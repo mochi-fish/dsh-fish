@@ -13,7 +13,7 @@ import { mkdtemp, rm, mkdir, writeFile, readFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
-import { migrateOne, specOf, specKind, dropLegacyBundle, NEW, LEGACY } from '../scripts/fix-legacy-link.mjs'
+import { migrateOne, profileDirs, specOf, specKind, dropLegacyBundle, NEW, LEGACY } from '../scripts/fix-legacy-link.mjs'
 
 const quiet = () => {}
 
@@ -115,5 +115,21 @@ test('源码目录那条老路照样能走：改依赖键、建链接、老链�
     )
   } finally {
     await rm(src, { recursive: true, force: true })
+  }
+})
+
+test('DSH 的数据目录搬过家（DSH_HOME）：去新地方找 profile，不再只翻 ~/.dsh', async () => {
+  const home = await mkdtemp(join(tmpdir(), 'fish-dsh-home-'))
+  const old = process.env.DSH_HOME
+  try {
+    await mkdir(join(home, 'profiles', 'web'), { recursive: true })
+    await writeFile(join(home, 'profiles', 'web', 'package.json'), '{}', 'utf8')
+    process.env.DSH_HOME = home
+    assert.deepEqual(profileDirs(), [join(home, 'profiles', 'web')])
+    const one = join(home, 'elsewhere')
+    assert.deepEqual(profileDirs(one), [one], '点名的 --profile 照旧优先')
+  } finally {
+    if (old === undefined) delete process.env.DSH_HOME; else process.env.DSH_HOME = old
+    await rm(home, { recursive: true, force: true })
   }
 })

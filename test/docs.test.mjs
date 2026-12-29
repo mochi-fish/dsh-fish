@@ -9,9 +9,49 @@ import { tmpdir } from 'node:os'
 import { dirname, join, relative, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { versionProblems } from '../.github/doc-check.mjs'
+import { NEVER_AUTO_PREFIXES, NEVER_AUTO_TOOLS } from '../lib/plugin-tools.js'
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..')
 const read = (p) => readFileSync(join(root, p), 'utf8')
+
+test('随包发出去的示例里不留像真的号和用户名：用一看就是占位的写法', () => {
+  // 桥的占位号照全仓的写法：10001、20002 这种。
+  for (const [file, re] of [['lib/hear.js', /qq="(\d+)"/g], ['lib/turns.js', /这个群是 (\d+)/g]]) {
+    const got = [...read(file).matchAll(re)].map((m) => m[1])
+    assert.ok(got.length > 0, `${file} 里的示例挪走了，这条要跟着改`)
+    for (const n of got) assert.match(n, /^[12]000\d$/, `${file} 里的 ${n} 看着像真的号`)
+  }
+  const users = [...read('lib/webui/ui/demo-data.js').matchAll(/Users\\\\([^\\']+)/g)].map((m) => m[1])
+  assert.ok(users.length > 0)
+  for (const u of users) assert.equal(u, 'me', `演示数据里的用户名 ${u} 看着像真的`)
+})
+
+test('README 中英文：每种装法都有命令，体检脚本写全路径，说清刚发布那天怎么装', () => {
+  for (const [file, day, opened] of [['README.md', /刚发布的那一天/, /桌面版要先打开过一次/], ['README_en.md', /On the day of a release/, /Open the desktop app once/]]) {
+    const text = read(file)
+    assert.match(text, /^dsh plugin --profile <profile> add "@ssamurias\/dsh-fish"$/m, `${file}：用 npm 装的 DSH 没有 dsh.cmd，要另给一条`)
+    assert.match(text, /dsh\.cmd" plugin --profile desktop add/, `${file}：桌面版那条还要在`)
+    assert.match(text, /<DSH_HOME>\/profiles\/<profile>\/node_modules\/@ssamurias\/dsh-fish\/tools\/check-install\.mjs/, file)
+    assert.doesNotMatch(text, /^\s*node tools\/check-install\.mjs/m, `${file}：装好的人不在仓库目录里，这么写跑不起来`)
+    assert.match(text, day)
+    assert.match(text, opened)
+    assert.match(text, /@ssamurias\/dsh-fish@<(?:版本|version)>/, file)
+    assert.match(text, /fish-bridge/)
+    assert.match(text, /fish-telegram/)
+  }
+})
+
+test('报名放行（dsh-fish/tools）的约定写进四份文档：怎么写、什么不放、旧版怎么办', () => {
+  for (const f of ['docs/第三方适配指南.md', 'docs/插件约定.md', 'docs/外接扩展插件适配规则.md', 'docs/桥接契约.md']) {
+    const text = read(f)
+    assert.match(text, /dsh-fish\/tools/, f)
+    assert.match(text, /tools\.allow/, `${f}：旧版和关掉开关时仍要手填`)
+    assert.match(text, /1\.4\.6 和更早/, f)
+  }
+  const guide = read('docs/第三方适配指南.md')
+  for (const n of NEVER_AUTO_TOOLS) assert.ok(guide.includes(`\`${n}\``), `指南里没写 ${n} 不放`)
+  for (const p of NEVER_AUTO_PREFIXES) assert.ok(guide.includes(`\`${p}\``), `指南里没写 ${p} 开头的不放`)
+})
 
 function covered(files, target) {
   return files.some((f) => !f.includes('*') && (target === f || target.startsWith(`${f}/`)))

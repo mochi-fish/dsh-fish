@@ -93,38 +93,46 @@
 
 `dsh-fish` 没有独立启动器，它是 **DSH profile 的插件**，随 DSH 一并启动。运行时 **0 第三方依赖**。
 
+**系统**：插件是纯 JavaScript，没有要编译的东西，Windows、macOS、Linux 的装法一样。每次提交在 Ubuntu 和 Windows 上跑自动测试；macOS 没跑过自动测试，只收到过用户在上面用的反馈。设置页里的「下载 → 重启并安装」只做了 Windows 桌面版，别的环境重跑一遍下面的安装命令就是升级。
+
 > **前置可选工具**：看视频画面（抽九帧拼图）需本机安装 `ffmpeg`（可通过 `DSH_FISH_FFMPEG` 指定路径；抽帧走 `stdout` 由插件自己落盘，默认开启 `-tls_verify 1`，不带任何 cookie）；未装 `ffmpeg` 时会自动提示并降级为只看文字与字幕。
 
 ### 1. 一键安装（推荐）
 
-从 **npm** 安装到还没加载本插件的 profile 时无需预先下载，也无需先关掉 DSH；升级、重装或替换已加载的版本前，请先退出 DSH：
+从 **npm** 安装到还没加载本插件的 profile 时无需预先下载，也无需先关掉 DSH；升级、重装或替换已加载的版本前，请先退出 DSH。命令看你的 DSH 是怎么来的：
 
 ```bash
-"<DSH>/resources/runtime/cli/bin/dsh.cmd" plugin --profile <profile> add "@ssamurias/dsh-fish"
+# 用 npm 装的 DSH（Windows、macOS、Linux 都一样），profile 一般叫 web
+dsh plugin --profile <profile> add "@ssamurias/dsh-fish"
+
+# Windows 桌面版自带的命令行，profile 叫 desktop
+"<DSH>/resources/runtime/cli/bin/dsh.cmd" plugin --profile desktop add "@ssamurias/dsh-fish"
 ```
 
-或直接从 **GitHub** 安装：
+- 桌面版要先打开过一次，它自己的 profile 才建好；没打开过就装会报错。用 npm 装的 `dsh` 动不了桌面版的 profile。macOS 桌面版自带的命令行在哪，还没核对过。
+- **刚发布的那一天**，新一点的 pnpm 会先避开当天的新版本，装到上一版。想马上用新版，把版本写明：`"@ssamurias/dsh-fish@<版本>"`。
+
+或直接从 **GitHub** 安装（桌面版把开头的 `dsh` 换成上面那条 `dsh.cmd`，下面那条也一样）：
 
 ```bash
-"<DSH>/resources/runtime/cli/bin/dsh.cmd" plugin --profile <profile> add "github:mochi-fish/dsh-fish"
+dsh plugin --profile <profile> add "github:mochi-fish/dsh-fish"
 ```
 
 若需要**链接本地源码目录开发调试**，必须**先关掉 DSH**（运行中替换已加载包会触发 `EPERM` 导致目录残留）：
 
 ```bash
-"<DSH>/resources/runtime/cli/bin/dsh.cmd" plugin --profile <profile> add "link:<本目录绝对路径>"
+dsh plugin --profile <profile> add "link:<本目录绝对路径>"
 ```
 
 ### 2. 安装后必核对的两件事
 
 1. **依赖与 `bundles` 必须成对**：profile 的 `package.json` 里 `dependencies` 与 `dsh.profile.bundles` 都必须有带 scope 的完整包名 **`@ssamurias/dsh-fish`**（不能是裸名 `dsh-fish`，否则下次 `pnpm` 清理会删包或导致客户端界面静默不加载）。
 2. **全新 profile 需包含 `@deepseek-ai/dsh-web-app`**：只装 `dsh-base` 会停在 `pending (waiting for services: sessionController, webServer)`。
-3. **重启 DSH**，打开 **设置 → 大肥鱼** 即可进入观测台；亦可随时运行零依赖安装体检：
+3. **重启 DSH**，打开 **设置 → 大肥鱼** 即可进入观测台；亦可随时运行零依赖安装体检。脚本在装好的包里，要写全路径（`<DSH_HOME>` 是 DSH 的数据目录，没改过就是 `~/.dsh`）：
    ```bash
-   node tools/check-install.mjs                 # 扫描全部 profile
-   node tools/check-install.mjs --profile desktop
-   node tools/check-install.mjs --updates --data-dir <数据目录>  # 单独导出脱敏升级诊断
+   node "<DSH_HOME>/profiles/<profile>/node_modules/@ssamurias/dsh-fish/tools/check-install.mjs"
    ```
+   后面可以加 `--profile desktop` 只看一个 profile，加 `--updates --data-dir <数据目录>` 单独导出脱敏升级诊断。DSH 的数据目录搬过家的，脚本会认环境变量 `DSH_HOME`，也可以用 `--home <目录>` 指给它。
 
    - **手机窄屏也能用（1.1.6）**：设置页在 ≤600px 时页签横滑不折行、单页单列、输入框不再顶出卡片；星图把常驻信息收进底部抽屉（见第八节）。
 
@@ -142,7 +150,7 @@
 | 你当初怎么装的 | 怎么升 | 会发生什么 |
 | --- | --- | --- |
 | npm / GitHub（含旧裸包名） | 设置 → 大肥鱼 → 插件 → 选择 release / beta → 检查更新 → 下载 → 重启安装 | release 仅在档案声明 scoped 依赖时先移除旧解析，旧裸包安装直接添加正式包；beta 锁定完整 commit。安装前先关掉当前这个桌面应用（按进程号，不影响同机其他实例），装完自动重开。两通道安装后按内容核对每个文件都来自验过的归档（包清单仅忽略 `gitHead` 与 JSON 排版）；自动清理旧裸名依赖键与 `bundles` 条目，旧目录改名为 `.disabled-<时间戳>` 留底。升级前备份 profile 与插件包；中断且插件无法加载时，可通过 `updates/recover-last.cmd` 从本机备份离线恢复。|
-| `link:` 源码目录 | 先关应用，跑 `node scripts/fix-legacy-link.mjs --write`（不加 `--write` 为预览） | 自动建好 `node_modules/@ssamurias/dsh-fish`、更新依赖键并停用旧裸名链接（中文路径建议先建 ASCII junction） |
+| `link:` 源码目录 | 先关应用，跑 `node scripts/fix-legacy-link.mjs --write`（不加 `--write` 为预览；DSH 的数据目录搬过家的，先设好环境变量 `DSH_HOME`） | 自动建好 `node_modules/@ssamurias/dsh-fish`、更新依赖键并停用旧裸名链接（中文路径建议先建 ASCII junction） |
 | 停在 0.8.9 或 0.8.8 及更早 | 手动执行 `plugin --profile <profile> add "@ssamurias/dsh-fish"`，再跑一次 `node scripts/fix-legacy-link.mjs --profile <profile> --write` | 清理残留裸名 `dsh-fish` 键与旧 `bundles` 条目，确保满足「`dependencies` 有全名、`bundles` 有全名、`node_modules` 无裸名目录」三条绿线 |
 
 </details>
@@ -412,7 +420,7 @@
 
 ### 装完出问题？三步定位
 
-1. 先看 **设置 → 大肥鱼 →「数据」页顶部诊断卡**，或运行零依赖脚本 `node tools/check-install.mjs`。
+1. 先看 **设置 → 大肥鱼 →「数据」页顶部诊断卡**，或运行零依赖脚本 `check-install.mjs`（完整命令见上面「安装后必核对的两件事」）。
 2. 查看 `~/.dsh-fish/logs/dsh-fish.log`（或设置页底部一键导出运行日志包），1.0.6 起分为 `error`（整轮失败必查）/ `warn`（单步失败可重试）/ `info`（日常事实）/ `debug`（默认不落盘，设环境变量 `DSH_FISH_LOG_DEBUG=1` 重启开启，查完请关回）四条车道，直接检索 `[warn]` 或 `[error]` 即可挑出真问题。
 3. 更多场景（升级未生效、两个工作区两个家、会话归档不重开、多实例撞目录、DSH 版本兼容）详见 **[排查手册（docs/troubleshooting.md）](https://github.com/mochi-fish/dsh-fish/blob/main/docs/troubleshooting.md)**。
 
@@ -428,7 +436,7 @@
 lib/        插件本体，249 个模块。入口是 index.js，她看到的那段提示词在 persona.js，
             她唯一的写入口是 capture.js，判断规则的四层在 rules.js，默认值只在 settings.js，
             契约类型在 types.d.ts；浏览器那半边在 client.js（分片源码在 lib/client/）
-test/       343 个测试文件，node --test 直接跑，全量 4972 条
+test/       345 个测试文件，node --test 直接跑，全量 5040 条
 media/      README 与设置页用到的图
 scripts/    安装迁移与前端拼接脚本（fix-legacy-link.mjs、build-client.mjs）
 tools/      命令行自检（check-install.mjs，零依赖，插件没加载也能跑）
@@ -443,17 +451,20 @@ node --test
 
 ### 给大肥鱼加工具或写独立兼容插件
 
-- **私人自用工具（放本仓库外面）**：新建独立目录写普通 DSH 插件（`inject = ['tools']`，`ctx.tools.register(...)`）→ `dsh plugin --profile <profile> add "link:<你的插件目录>"` → 将工具名加入 `config.json` 的 `tools.allow`（或设置页白名单）并重启。不要塞进本仓库目录内（升级会被替换且会影响测试基线）。可参考社区示例 [PR #134 `dsh-fish-mirror`](https://github.com/mochi-fish/dsh-fish/pull/134)。
+- **自己写的工具（放本仓库外面）**：新建独立目录写普通 DSH 插件（`inject = ['tools']`，`ctx.tools.register(...)`）→ `dsh plugin --profile <profile> add "link:<你的插件目录>"` → 让插件自己报名（听 `dsh-fish/tools` 事件，写法见 [第三方适配指南](https://github.com/mochi-fish/dsh-fish/blob/main/docs/第三方适配指南.md)），或者把工具名加进设置页白名单（`config.json` 的 `tools.allow`）。不要塞进本仓库目录内（升级会被替换且会影响测试基线）。可参考社区示例 [PR #134 `dsh-fish-mirror`](https://github.com/mochi-fish/dsh-fish/pull/134)。
   接第三方桥、素材工具或记忆后端之前，先看 [第三方适配指南](https://github.com/mochi-fish/dsh-fish/blob/main/docs/第三方适配指南.md)、[插件扩展与接入](https://github.com/mochi-fish/dsh-fish/blob/main/docs/插件扩展与接入.md)、[记忆后端协议](https://github.com/mochi-fish/dsh-fish/blob/main/docs/记忆后端协议.md) 与 [外接扩展插件适配规则](https://github.com/mochi-fish/dsh-fish/blob/main/docs/外接扩展插件适配规则.md)；记忆后端的连接只能由你在 fish 设置页确认。
   第三方文档的总入口在 **[docs/README](https://github.com/mochi-fish/dsh-fish/blob/main/docs/README.md)**：先读指南，再按「加工具 / 送素材 / 接桥 / 换记忆后端 / 改界面」挑对应契约。
 - **白名单不会被人一次请求整份换掉（1.1.7）**：外部脚本提交的名单少了盘上原有的工具时默认挡下（409），只在设置页里由你亲手删、亲手保存才生效；真删掉的那次会在日志里留下少了哪几个。「装了但没放行」那一块还多了「补齐 N / 全部补齐 N」，只往框里加、不替你去掉。
+- **插件报上来的工具自动放行（1.4.6 之后，默认开）**：插件自己说明哪几件是给她用的，装上就能用；设置页「她能用的工具」列出谁报了哪些、此刻放行了没有，那里有开关（`tools.fromPlugins`），关掉就只看白名单。能跑命令、改文件、装插件的工具谁报都不自动放。报上来的工具只在你说话、或者她自己起头的那一轮能用；群友、来客、认不清是谁说的那几轮，没装按轮判的门时先收着（回话用的 `im_send`、压缩上下文用的 `compress`，还有弹幕那几轮里直播要用的几样除外）。
 - **放行的工具可以各写一句「什么时候想起它」（1.1.9）**：设置页白名单下面，一行一条「工具名=什么时候用」，最多念 8 条；只写处境、不写参数。另修好「新建或换房之后她的工具面被宿主默认 preset 吃空」——留空一律按 `standard` 建，宿主不认时回落并在日志里写明。
 - **发布到 npm 的独立兼容插件**：在独立仓库维护发包，遵守 **[插件约定（docs/插件约定.md）](https://github.com/mochi-fish/dsh-fish/blob/main/docs/%E6%8F%92%E4%BB%B6%E7%BA%A6%E5%AE%9A.md)**（必填 `keywords: ["dsh-plugin"]`、`engines.dsh`、不写安装期脚本、不改她的数据也不做人格入口）；结构化素材形状见 **[素材契约（docs/素材契约.md）](https://github.com/mochi-fish/dsh-fish/blob/main/docs/%E7%B4%A0%E6%9D%90%E5%A5%91%E7%BA%A6.md)**。目前通用第三方工具返回值不会自动进入素材流，须有具体来源接线。
 - **卸载与歇息**：卸载执行 `dsh plugin --profile <profile> remove @ssamurias/dsh-fish`（`~/.dsh-fish/` 记忆原样保留）；只想让她暂时歇着，把「每天醒几次」设为 `0` 即进入零后台活动状态。
 
 ### 想把她接到 QQ / 微信 / 别的聊天软件（桥接）
 
-大肥鱼**不内置**任何 IM 协议、登录或收发——桥是别人的独立进程，插件只提供投递口。要接的话，先读 **[docs/桥接契约.md](https://github.com/mochi-fish/dsh-fish/blob/main/docs/桥接契约.md)**：
+想直接用现成的，看 [fish-sessionless](https://github.com/mochi-fish/fish-sessionless) 仓库里的 **fish-bridge**（QQ，另外要 dsh-onebot-qq 和一个 OneBot 实现）和 **fish-telegram**（Telegram，也要装 fish-bridge），照它们的说明装，不用管下面这个投递口。
+
+自己写桥的，看下面。大肥鱼**不内置**任何 IM 协议、登录或收发——桥是别人的独立进程，插件只提供投递口。要接的话，先读 **[docs/桥接契约.md](https://github.com/mochi-fish/dsh-fish/blob/main/docs/桥接契约.md)**：
 
 - **只走 HTTP**：桥把消息 `POST /dsh-fish/say`（或插件自带的本机投递口 `127.0.0.1:<bridge.port>/say`），不要自己再起一条 DSH 会话（会人格分裂、还会被 `instance.json` 判成只读房客）。
 - **报清楚「谁说的、是不是他」**：`scene` / `speaker` / `speakerId` / `guest` / `owner` 各有含义，群聊与他本人必须分开；私下接了别人的好友，把主人 QQ 号填进 `config.bridge.ownerIds`，别人的私聊就不会被记成他。
@@ -468,7 +479,7 @@ node --test
 ### 参与贡献与安全反馈
 
 - **提交代码前**：请先阅读 **[CONTRIBUTING.md](https://github.com/mochi-fish/dsh-fish/blob/main/CONTRIBUTING.md)** 与 **[AGENTS.md](AGENTS.md)**（零依赖、无捏人设入口、AGENTS.md 的硬约束与文案守门词均由测试强制守卫）。
-- **报 Bug**：请附上插件版本、DSH 版本与 `node tools/check-install.mjs` 输出，使用 **[Bug 模板](https://github.com/mochi-fish/dsh-fish/issues/new?template=bug_report.yml)**。
+- **报 Bug**：请附上插件版本、DSH 版本与 `check-install.mjs` 输出，使用 **[Bug 模板](https://github.com/mochi-fish/dsh-fish/issues/new?template=bug_report.yml)**。
 - **安全漏洞**：切勿发公开 Issue，请按 **[SECURITY.md](https://github.com/mochi-fish/dsh-fish/blob/main/SECURITY.md)** 走私有安全报告渠道。
 
 ---
