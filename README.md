@@ -436,7 +436,7 @@ dsh plugin --profile <profile> add "link:<本目录绝对路径>"
 lib/        插件本体，249 个模块。入口是 index.js，她看到的那段提示词在 persona.js，
             她唯一的写入口是 capture.js，判断规则的四层在 rules.js，默认值只在 settings.js，
             契约类型在 types.d.ts；浏览器那半边在 client.js（分片源码在 lib/client/）
-test/       345 个测试文件，node --test 直接跑，全量 5041 条
+test/       346 个测试文件，node --test 直接跑，全量 5046 条
 media/      README 与设置页用到的图
 scripts/    安装迁移与前端拼接脚本（fix-legacy-link.mjs、build-client.mjs）
 tools/      命令行自检（check-install.mjs，零依赖，插件没加载也能跑）
@@ -448,6 +448,8 @@ docs/       面向使用者的补充说明（素材契约、插件约定、认�
 ```bash
 node --test
 ```
+
+想知道改完有没有变慢、翻旧事准不准，跑 `npm run bench`（一两分钟，不联网，只用临时目录里的合成数据）。每一项是什么意思、怎么和改之前比，见 [跑分说明](https://github.com/mochi-fish/dsh-fish/blob/main/tools/bench/README.md)。它只在仓库里有，不随 npm 包发布。
 
 ### 给大肥鱼加工具或写独立兼容插件
 

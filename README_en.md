@@ -131,6 +131,12 @@ All state lives under `~/.dsh-fish/` (`events.jsonl` append-only source of truth
 
 ---
 
+## ⏱️ Benchmark
+
+From a repository checkout, `npm run bench` measures how much time the plugin adds to each turn, how well she finds old things, how fast startup and the panels are, and whether a backup comes back intact. It takes a minute or two, runs offline on synthetic data in a temporary directory, and can compare against an earlier run. See the [benchmark guide](https://github.com/mochi-fish/dsh-fish/blob/main/tools/bench/README.md) (Chinese). It is not part of the npm package.
+
+---
+
 ## ❤️ Acknowledgments & License
 
 Built from scratch in `lib/` with **zero runtime dependencies** (`node --test` runs the full suite out of the box). Warm thanks to community contributors **@吴晓观**, **@无**, **@Bacon-01**, **@BBleae**, **@foxbye**, **@zifa25796**, **@t2972746**, **@0921-Furina**, **@hx19834584476-dev**, and **@joydog** — see [README.md](./README.md) and [THIRD-PARTY-NOTICES.md](./THIRD-PARTY-NOTICES.md) for detailed credits and cognitive psychology references.

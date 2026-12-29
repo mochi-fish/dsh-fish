@@ -66,7 +66,9 @@ const REQUIRED = [
 // 两份一起发等于把前端带两遍。两个拼接脚本离开分片也跑不了，跟着一起不进包。
 const FORBIDDEN = ['test/', '.github/', 'SECURITY.md', 'CONTRIBUTING.md', 'RELEASE.md', 'scripts/check-host.mjs', 'scripts/check-host-runtime.mjs',
   'lib/client/', 'scripts/build-client.mjs', 'scripts/sync-pressure-formulas.mjs',
-  'lib/memorymap-page.html', 'scripts/build-map-html.mjs'];
+  'lib/memorymap-page.html', 'scripts/build-map-html.mjs',
+  // 跑分是给改代码的人用的，还要仓库里的 test/fixtures 才跑得起来。
+  'tools/bench.mjs', 'tools/bench/'];
 
 const bad = [];
 for (const p of REQUIRED) if (!has(p)) bad.push('缺了 ' + p);

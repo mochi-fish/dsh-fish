@@ -30,10 +30,13 @@
     "!scripts/check-host.mjs",
     "!scripts/check-host-runtime.mjs",
     "tools",
-    "!tools/recall-live-cases.json"
+    "!tools/recall-live-cases.json",
+    "!tools/bench.mjs",
+    "!tools/bench/"
   ],
   "scripts": {
     "test": "node --test",
+    "bench": "node tools/bench.mjs",
     "build:client": "node scripts/build-client.mjs",
     "build:map": "node scripts/build-map-html.mjs",
     "webui:serve": "node scripts/serve-webui.mjs"
