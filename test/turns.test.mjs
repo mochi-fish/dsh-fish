@@ -2043,6 +2043,7 @@ test('换房过去一阵、新会话也聊过了，他回旧窗口说话不再�
           sessionId: 's-new-1',
           createdAt: '2026-10-31T00:50:27.000Z',
           turns: 3,
+          roomTurns: 3,
           rotatedFrom: HER_SESSION,
           rotatedAt: new Date(Date.now() - 3 * 60 * 60_000).toISOString(),
         },
@@ -2060,7 +2061,10 @@ test('换房过去一阵、新会话也聊过了，他回旧窗口说话不再�
 
       const h = await homeStatus(root)
       assert.equal(h.sessionId, 's-new-1', '屋子不该被搬回旧会话')
-      assert.equal(h.turns, 3, '不属于这间屋子的话不结算，轮数不该动')
+      // 2026-12-30：以前这里断言 turns 停在 3，那正是要修的毛病——屋子不搬，话也跟着丢了。
+      // 现在两本账分开看：说话总数照涨，现在这间的换房预算不动（和桥自建的会话一个口径）。
+      assert.equal(h.turns, 4, '话照记，说话总数照涨')
+      assert.equal(h.roomTurns, 3, '不占现在这间屋子的换房预算')
       const raw = JSON.parse(await readFile(join(paths(root).root, 'home.json'), 'utf8'))
       assert.equal(raw.rotatedFrom, HER_SESSION, 'rotatedFrom 留着，等下一次轮换自然替换')
       assert.ok(
@@ -2074,6 +2078,59 @@ test('换房过去一阵、新会话也聊过了，他回旧窗口说话不再�
     await rm(root, { recursive: true, force: true, maxRetries: 20, retryDelay: 50 })
   }
 })
+
+// 2026-12-30（长跑里查到）：换房过了认回的时间窗，他翻回旧窗口接着聊，她照样回答，
+// 但以前两边说的话一句都不进账，界面上也没有提示。换过两次以上的那些更是连「他来过」都不记。
+for (const [name, home] of [
+  ['刚换下来的那间', { rotatedFrom: HER_SESSION, pressureRoomIds: [HER_SESSION, 's-new-1'] }],
+  ['更早换下来的那间', { rotatedFrom: 's-middle', pressureRoomIds: [HER_SESSION, 's-middle', 's-new-1'] }],
+  ['没有房间名单的旧档', { rotatedFrom: HER_SESSION }],
+]) {
+  test(`换房以后回旧窗口说话，屋子不搬，两边的话都照记：${name}`, async () => {
+    const root = await tmpRoot({
+      sessionId: 's-new-1',
+      // 现在这间已经聊满了：旧窗口里说一句，也不该把它换掉
+      turns: 60,
+      roomTurns: 41,
+      rotatedTo: 's-new-1',
+      rotatedAt: new Date(Date.now() - 3 * 60 * 60_000).toISOString(),
+      ...home,
+    })
+    try {
+      await writeCfg(root, { chat: { rotateAfter: 40 }, archive: { enabled: true, provider: 'native' } })
+      const { ctx, created } = fakeCtx()
+      const logs = []
+      const off = registerTurns(ctx, { root, log: (...args) => logs.push(args.join(' ')) })
+      try {
+        for (let i = 0; i < 3; i++) {
+          ctx.emit('session/event', session(HER_SESSION), humanMsg(`翻回旧窗口说第${i + 1}句，阳台的薄荷又长高了`))
+          ctx.emit('session/event', session(HER_SESSION), herMsg([{ type: 'text', text: `第${i + 1}句我听见了，薄荷该剪一剪。` }]))
+          await ctx.emit('session/event', session(HER_SESSION), TURN_END)
+        }
+        const seen = `插件日志：\n${logs.join('\n') || '（空）'}`
+        const h = await homeStatus(root)
+        assert.equal(h.sessionId, 's-new-1', '屋子不搬')
+        assert.equal(h.turns, 63, `说话总数照涨。${seen}`)
+        assert.equal(h.roomTurns, 41, '现在这间的换房预算不动')
+        assert.deepEqual(created, [], '不拿旧窗口里的话去换房')
+
+        const said = await recentExchanges(root, 10)
+        assert.equal(said.length, 3, '三轮都在')
+        assert.match(said[0].me, /第1句.*薄荷/)
+        assert.match(said[2].her, /第3句我听见了/)
+        const { events } = await readEvents(root)
+        assert.equal(events.filter((e) => e.type === 'utterance' && e.flags?.includes('uncommitted')).length, 3, '她的话进了事件流')
+        assert.equal(events.filter((e) => e.type === 'meta' && String(e.text).startsWith('seen:')).length, 3, '他来过，一轮一条')
+        assert.equal((await searchFrames(root, { query: '薄荷' })).rows.length, 3, '原文档案里翻得到')
+        assert.equal(logs.filter((l) => /屋子已经搬走了/.test(l)).length, 1, '日志一分钟最多一行')
+      } finally {
+        off()
+      }
+    } finally {
+      await rm(root, { recursive: true, force: true, maxRetries: 20, retryDelay: 50 })
+    }
+  })
+}
 
 // 叫醒没落地时，新会话一轮都没跑过（turns 还是 0）。那种情况他只能还在旧窗口里说话，
 // 隔多久都得认回——不然这一整段话全丢。
