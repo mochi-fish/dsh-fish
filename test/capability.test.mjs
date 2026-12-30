@@ -11,6 +11,7 @@ import { anchorOf, ANCHOR_WINDOW_MS } from '../lib/anchor.js'
 import { gapwallsOf, gapwallLine } from '../lib/gapwall.js'
 import { resumeLines } from '../lib/use.js'
 import { renderSelfDoc } from '../lib/selfdoc.js'
+import { splitVolatileIdentity } from '../lib/identity.js'
 import { deriveSelf } from '../lib/derive.js'
 
 const T0 = Date.parse('2026-11-07T01:00:00.000Z')
@@ -123,4 +124,18 @@ test('身份文档：有履历才出现「我做过的事」这一节', () => {
   assert.match(withResume, /我用过 her_note/)
   const without = renderSelfDoc(model, {})
   assert.doesNotMatch(without, /## 我做过的事/)
+})
+
+test('身份文档：履历剪出去时只带走它自己那几行（2026-12-30）', () => {
+  // 她每用一次工具履历就换一行。它后面要是跟着没有标题的工具说明，按标题剪就会把说明一起剪走，
+  // 每次都陪着重发一遍。
+  const resume = '## 我做过的事\n- 我用过 her_note，记下了：买灯泡'
+  const doc = renderSelfDoc(deriveSelf([]), { resume, dream: true, scheduleNames: ['schedule_create'] })
+  const { stable, volatile } = splitVolatileIdentity(doc)
+  const mine = volatile.split(/\n(?=## )/).find((block) => block.startsWith('## 我做过的事'))
+  assert.equal(mine.trim(), resume, '这一节只有履历')
+  assert.match(stable, /her_note/, '便条怎么用留在不动的那一段')
+  // 换一条履历，不动的那一段一个字都不变。
+  const later = renderSelfDoc(deriveSelf([]), { resume: `${resume}\n- 我用过 her_make，留下了《夜灯》`, dream: true, scheduleNames: ['schedule_create'] })
+  assert.equal(splitVolatileIdentity(later).stable, stable)
 })
