@@ -28,7 +28,7 @@ import {
   testAnswerCredit,
   TURN_TEXT_MAX,
 } from '../lib/turns.js'
-import { homeStatus } from '../lib/home.js'
+import { ensureTalkSession, homeStatus } from '../lib/home.js'
 import { renderArchive, searchFrames } from '../lib/archive.js'
 import { appendEvent, readEvents, writeAtomic, paths, mutateJson } from '../lib/store.js'
 import { recentExchanges } from '../lib/talkmem.js'
@@ -2230,18 +2230,66 @@ test('新会话一直叫不醒：屋子跟着他留在旧窗口，隔一段再�
     const { ctx, created, prompted } = roomHost({ wakes: false })
     const off = registerTurns(ctx, { root, log: () => {} })
     try {
-      for (let i = 1; i <= 34; i++) {
+      for (let i = 1; i <= 45; i++) {
         ctx.emit('session/event', session(HER_SESSION), humanMsg(`第${i}句`))
         await ctx.emit('session/event', session(HER_SESSION), TURN_END)
       }
       assert.equal((await homeStatus(root)).sessionId, HER_SESSION, '看不见的那间不能当家')
       assert.deepEqual(created, ['s-new-1'])
-      assert.equal(prompted.length, 3, '第 13、23、33 轮各叫一次')
+      assert.equal(prompted.length, 3, '第 13、26、39 轮各叫一次')
     } finally {
       off()
     }
   } finally {
     resetHandoff()
+    await rm(root, { recursive: true, force: true, maxRetries: 20, retryDelay: 50 })
+  }
+})
+
+// 没有房可搬的时候，旧窗口得重新给一整段预算。接着旧数算的话它永远是满的：每歇一会儿再开口
+// 就又换一次——叫不醒的白叫一声，宿主没有会话列表的还每次多建一间。
+for (const [name, listed, rooms] of [['新会话一直叫不醒', true, 1], ['宿主没有会话列表', false, 6]]) {
+  test(`${name}，他隔一阵说一句：聊满一整段才再试一次，不是每句都试`, async (t) => {
+    const root = await tmpRoot()
+    t.mock.timers.enable({ apis: ['Date'], now: Date.parse('2026-12-30T01:00:00Z') })
+    try {
+      await writeCfg(root, { chat: { rotateAfter: 5 } })
+      const { ctx, created, prompted } = roomHost({ wakes: false })
+      if (!listed) delete ctx.sessionController.list
+      const off = registerTurns(ctx, { root, log: () => {} })
+      try {
+        for (let i = 1; i <= 30; i++) {
+          t.mock.timers.tick(25 * 60_000)
+          ctx.emit('session/event', session(HER_SESSION), humanMsg(`第${i}句`))
+          await ctx.emit('session/event', session(HER_SESSION), TURN_END)
+        }
+        assert.equal(created.length, rooms)
+        assert.equal(prompted.length, 6, '每五轮叫一次')
+        assert.equal((await homeStatus(root)).turns, 0, '刚又试了一次')
+      } finally {
+        off()
+      }
+    } finally {
+      t.mock.timers.reset()
+      resetHandoff()
+      await rm(root, { recursive: true, force: true, maxRetries: 20, retryDelay: 50 })
+    }
+  })
+}
+
+test('他把新开的那间收起来：回到旧窗口重新给一整段预算，不会歇一会儿又冒出一间', async () => {
+  const root = await tmpRoot({ sessionId: 's-new-1', rotatedTo: 's-new-1', rotatedFrom: HER_SESSION, rotatedAt: new Date().toISOString(), roomCounts: { [HER_SESSION]: 40 } })
+  try {
+    const { ctx } = roomHost()
+    const workspaceRegistry = {
+      archivedSessionIds: ['s-new-1'],
+      get: () => ({ sessionIds: ['s-new-1', HER_SESSION] }),
+    }
+    ctx.get = (name) => (name === 'workspaceRegistry' ? workspaceRegistry : null)
+    const got = await ensureTalkSession(ctx, { root, wsId: 'ws-1' })
+    assert.equal(got.sessionId, HER_SESSION)
+    assert.equal((await homeStatus(root)).roomTurns, 0)
+  } finally {
     await rm(root, { recursive: true, force: true, maxRetries: 20, retryDelay: 50 })
   }
 })
