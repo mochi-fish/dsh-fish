@@ -765,6 +765,8 @@ test('拨「插件报上来的工具自动放行」：自动存盘，存完重�
   assert.match(H.textOf(toolsCard(H)), /im_send（已放行）/)
   const sw = pluginSwitch(H)
   assert.ok(sw, '工具卡里要有这颗开关')
+  assert.match(H.textOf(toolsCard(H)), /只对专门对接过「报名」的插件生效/, '要说清不是装上任意插件都会自动生效')
+  assert.match(H.textOf(toolsCard(H)), /不是关闭上面的「工具面收窄」/, '要和关闭工具面收窄分开说')
   sw.props.onClick()
   await H.settle()
   await new Promise((r) => setTimeout(r, 900)) // 自动保存攒 700 毫秒

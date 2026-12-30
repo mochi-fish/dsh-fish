@@ -574,6 +574,8 @@ test('tools.fromPlugins：缺省关，只有明写 true 才算开', () => {
   assert.equal(normalizeConfig({ tools: { fromPlugins: 'x' } }).tools.fromPlugins, false)
   const field = SETTINGS_GROUPS.flatMap((g) => g.fields).find((f) => f.path === 'tools.fromPlugins')
   assert.equal(field?.type, 'toggle', '独立设置页里也要有这颗')
+  assert.match(field?.hint ?? '', /只对专门对接过「报名」的插件生效/)
+  assert.match(field?.hint ?? '', /不是关闭上面的「收窄她的工具面」/)
 })
 
 test('关掉开关：回到只看白名单，拨回来又放行', async () => {
