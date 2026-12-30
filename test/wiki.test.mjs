@@ -290,6 +290,14 @@ test('第三方推荐插件：接 QQ、Telegram 各要装什么写对，不再�
   assert.doesNotMatch(lines + it.eg, /微信|本机口子递话/)
   assert.doesNotMatch(it.eg, /再到「桥接兼容」里填一个端口/)
   assert.match(it.eg, /不用填/)
+  const all = it.what.join('\n')
+  for (const name of ['fish-live', 'fish-skills', 'fish-telegram']) {
+    assert.ok(all.includes(name), `推荐里要介绍 ${name}`)
+  }
+  assert.match(all, /fish-live[^\n]*Minecraft \/ RimWorld/)
+  assert.match(all, /fish-skills[^\n]*skill 和 write/)
+  assert.match(all, /fish-telegram[^\n]*访客白名单/)
+  assert.match(it.one, /六件/)
   const bridge = entryById('bridge')
   assert.match(bridge.what[0], /自己写的桥.*fish-bridge.*不用填/, '开端口那页也要先说清这是给谁用的')
 })
