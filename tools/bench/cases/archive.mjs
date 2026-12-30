@@ -102,7 +102,7 @@ export default async function run({ events, frames, reps, home, once, smoke, ful
   }
 
   const results = [
-    speed('archive.search', '她翻一次原文（刚聊过一句，索引要重读）', first, { events, frames }),
+    speed('archive.search', '她翻一次原文（刚聊过一句）', first, { events, frames }),
     speed('archive.search-again', '紧接着再翻一次', again, { events, frames }),
     speed('archive.load', '冷读一份索引（还有一百轮没并进去）', merge, params),
     speed('archive.rebuild', '索引整份重建', rebuild, params),

@@ -14,7 +14,7 @@ export default async function run({ events, frames, reps, home }) {
   const params = { events, frames }
   return [
     size('mem.idle', '聊了十轮之后，JS 堆里还占着的', 'MB', mid('idle'), params, runs.length),
-    size('mem.searched', '刚翻完一次原文，JS 堆里还占着的（下次再翻才放掉）', 'MB', mid('searched'), params, runs.length),
+    size('mem.searched', '刚翻完一次原文，JS 堆里还占着的', 'MB', mid('searched'), params, runs.length),
     size('mem.peak', '整个进程到过的最高内存（含 Node 自己）', 'MB', mid('peak'), params, runs.length),
   ]
 }
