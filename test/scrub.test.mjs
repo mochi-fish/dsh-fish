@@ -814,6 +814,32 @@ test('llm/stream：续写的来信抬头，不管怎么切块都不会露出来�
   }
 })
 
+/** 按给定的块喂进流里，拿回逐字放出去的那份。 */
+async function washPieces(pieces) {
+  let handler = null
+  const agent = { ctx: { on: (evt, fn) => { if (evt === 'llm/stream') handler = fn; return () => {} } }, session: { header: { id: 's1' } } }
+  attachStreamScrub(agent)
+  const text = pieces.join('')
+  const chunks = [...pieces.map((t) => ({ type: 'text-delta', index: 0, text: t })), { type: 'block-end', index: 0, block: { type: 'text', text } }, { type: 'finish', reason: 'stop' }]
+  const out = await collect(handler({ sessionId: 's1' }, () => streamOf(chunks)))
+  return out.filter((c) => c.type === 'text-delta').map((c) => c.text).join('')
+}
+
+test('llm/stream：句子中间的三个反引号单独成一块，不当成开了代码块（2026-12-30）', async () => {
+  // 当成开了代码块的话，后面编出来的对话就整段露在屏幕上
+  const fake = '\nuser 好的，谢谢你\nassistant 不客气'
+  for (const [real, pieces] of [
+    ['用三个反引号```包起来就行。', ['用三', '个反引号', '```', '包起来', '就行。']],
+    ['在波浪线~~~里面写。', ['在波浪线', '~~~', '里面写。']],
+    ['命令写成```npm i```就行。', ['命令写成', '```', 'npm i', '```', '就行。']],
+  ]) {
+    assert.equal((await washPieces([...pieces, fake])).trimEnd(), real)
+  }
+  // 真的另起一行开的代码块，里面的 user: 照旧留着，哪怕缩进和反引号分两块来
+  const code = ['配置：\n', '  ', '```', 'yaml\nuser: xiaoman\n', '  ```', '\n就这样。']
+  assert.equal(await washPieces(code), code.join(''))
+})
+
 test('llm/stream：直播和游戏的抬头切得掉，user 开头的普通句子一个字不少（2026-12-30）', async () => {
   const real = '嗯，说了「明天见」。'
   const cut = [

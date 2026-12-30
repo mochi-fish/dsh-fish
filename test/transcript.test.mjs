@@ -351,11 +351,19 @@ test('user 开头、但是在讲这个词的句子不切（2026-12-30）', () =>
     'user（用户）在这里就是你。',
     '你看这两个词：\nuser 是用户的意思\nassistant 是助手的意思\n都不是我',
     'human 指的是人类。',
+    'user 表里多了三行。',
+    'user 权限不够，先提一级。',
+    'user 代表用户，assistant 代表我。',
+    'user 前面少了个冒号。',
     '用户 ID 填错了，应该是 7 位。',
     '用户 A 和用户 B 都登不上。',
   ]) assert.equal(stripTranscriptTail(s), s, `不该动：${s}`)
   // 分不清是在讲这个词、还是替对方说话的，照旧切
-  for (const s of ['user 是谁啊', 'user 的确是这样', 'user 的话我都记着', 'user 和你一起去', 'user 这个好看吗', 'user 3点见', '用户 3点见', '用户 A了一把']) {
+  for (const s of [
+    'user 是谁啊', 'user 的确是这样', 'user 的话我都记着', 'user 和你一起去', 'user 这个好看吗', 'user 3点见', '用户 3点见', '用户 A了一把',
+    // 开头像在讲字段、讲意思，其实是在接话
+    'user 权限给你开了，你试试', 'user 角色扮演好玩吗', 'user 目录在哪', 'user 参数怎么调', 'user 表示理解', 'user 后面加一句晚安',
+  ]) {
     assert.equal(stripTranscriptTail(`好\n${s}`), '好', `该切：${s}`)
   }
 })
