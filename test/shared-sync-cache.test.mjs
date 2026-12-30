@@ -76,6 +76,21 @@ test('同样大小换一份：当场重看，不拿旧答案', async () => {
     await readEvents(root)
     assert.equal(isSharedSessionSync(root), false)
     const size = statSync(file).size
+    // Windows 同一时钟刻度内原地改写，连 ctime 都可能不变。强制两次都看到旧时间。
+    const stat = fsCjs.statSync
+    const stamp = stat(file)
+    const raw = readFileSync(file, 'utf8')
+    try {
+      fsCjs.statSync = (path, ...args) => path === file ? stamp : stat(path, ...args)
+      syncBuiltinESMExports()
+      writeFileSync(file, raw.replace('"via":"wx"', '"via":"qq"'))
+      assert.equal(isSharedSessionSync(root), true)
+      writeFileSync(file, raw)
+      assert.equal(isSharedSessionSync(root), false)
+    } finally {
+      fsCjs.statSync = stat
+      syncBuiltinESMExports()
+    }
     // 原地改
     writeFileSync(file, readFileSync(file, 'utf8').replace('"via":"wx"', '"via":"qq"'))
     assert.equal(statSync(file).size, size)

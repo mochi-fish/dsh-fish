@@ -828,6 +828,8 @@ async function washPieces(pieces) {
 test('llm/stream：句子中间的三个反引号单独成一块，不当成开了代码块（2026-12-30）', async () => {
   // 当成开了代码块的话，后面编出来的对话就整段露在屏幕上
   const fake = '\nuser 好的，谢谢你\nassistant 不客气'
+  assert.equal(await washPieces(['正文\n? us', 'er 你好']), '正文\n? user 你好')
+  assert.equal((await washPieces(['正文\n> us', 'er 你好'])).trimEnd(), '正文')
   for (const [real, pieces] of [
     ['用三个反引号```包起来就行。', ['用三', '个反引号', '```', '包起来', '就行。']],
     ['在波浪线~~~里面写。', ['在波浪线', '~~~', '里面写。']],
@@ -871,6 +873,7 @@ test('llm/stream：直播和游戏的抬头切得掉，user 开头的普通句�
     'user `name` 要小写，`user` 也是。',
     // 反引号落在还没判清的那一截里：不能当场切，也不能把行内代码的状态数两次
     'user 是 `assistant` 的反义词，写成 `<b>` 也行。',
+    '上句落了一个 `\nuser 和 `assistant` 是两种角色，下面写 `<cp>m123</cp>`。',
     'user 和 `assistant` 是两种角色。\n下一行还在。',
     '【导播】是谁呀\n我不认识。',
     '- 一\n- 二\n---\n* 三',

@@ -149,11 +149,16 @@ test('正好看在一轮写到一半的时候：等它写完，不整份重建',
     const next = { ...last, id: 'ar_a_000004', seq: 4 }
     await appendFile(file, `${JSON.stringify(next)}\n`)
     await writeFile(paths.state, JSON.stringify({ ...state, frames: 4, seq: { a: 4 } }))
-    const open = t.mock.method(fs.promises, 'open')
-    let done = false
-    looking = loadIndex(root).finally(() => { done = true })
-    // 等它看过一眼、来敲过锁，再把这一轮的最后一步写完
-    while (!done && !open.mock.calls.some((c) => c.arguments[0] === archiveLockPath(root))) await new Promise((r) => setTimeout(r, 2))
+    // 等到它真的来敲锁，再把这一轮的最后一步写完。
+    const open = fs.promises.open
+    const waiting = new Promise((resolve) => {
+      t.mock.method(fs.promises, 'open', (path, ...args) => {
+        if (path === archiveLockPath(root)) resolve(true)
+        return open(path, ...args)
+      })
+    })
+    looking = loadIndex(root)
+    assert.equal(await Promise.race([waiting, looking]), true, '读索引应等这一轮写完')
     await appendFile(paths.pending, `${JSON.stringify({ ...next, file })}\n`)
   })
   assert.equal((await looking).entries.length, 4)
