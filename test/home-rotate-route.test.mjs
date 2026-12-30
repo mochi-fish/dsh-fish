@@ -138,6 +138,24 @@ test('换房路由：上次开好的那间还空着，就搬进那间，不再�
   } finally { rmSync(root, { recursive: true, force: true }) }
 })
 
+test('换房路由：上次开好的那间还没醒，说清楚侧栏里暂时看不见（2026-12-30）', async () => {
+  const root = withRoot()
+  const home = JSON.parse(readFileSync(join(root, 'home.json'), 'utf8'))
+  writeFileSync(join(root, 'home.json'), JSON.stringify({ ...home, rotatedTo: 's2' }, null, 2), 'utf8')
+  const sessionController = {
+    create() { return { sessionId: 's3' } },
+    rename() { return Promise.resolve({ ok: true }) },
+    list() { return Promise.resolve({ items: [{ sessionId: 's1', blank: false }, { sessionId: 's2', blank: true }] }) },
+  }
+  const { call } = harness(root, { sessionController })
+  try {
+    const r = await call('POST', '/home/rotate', { confirm: 'rotate' })
+    assert.equal(r.json.sessionId, 's2', r.json?.error)
+    assert.match(r.json.note, /等她说出第一句，侧栏里就会出现/)
+    assert.doesNotMatch(r.json.note, /它就在侧栏里/)
+  } finally { rmSync(root, { recursive: true, force: true }) }
+})
+
 for (const [why, patch, rows, extra] of [
   ['宿主那边已经没有这一间', {}, [{ sessionId: 's1', blank: false }], {}],
   ['他把那间收起来了', {}, [{ sessionId: 's2', blank: false }], { archivedSessionIds: ['s2'] }],

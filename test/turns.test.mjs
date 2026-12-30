@@ -2278,7 +2278,7 @@ for (const [name, listed, rooms] of [['新会话一直叫不醒', true, 1], ['�
 }
 
 test('他把新开的那间收起来：回到旧窗口重新给一整段预算，不会歇一会儿又冒出一间', async () => {
-  const root = await tmpRoot({ sessionId: 's-new-1', rotatedTo: 's-new-1', rotatedFrom: HER_SESSION, rotatedAt: new Date().toISOString(), roomCounts: { [HER_SESSION]: 40 } })
+  const root = await tmpRoot({ sessionId: 's-new-1', rotatedTo: 's-new-1', rotatedFrom: HER_SESSION, rotatedAt: new Date().toISOString(), roomCounts: { [HER_SESSION]: 40, 's-new-1': 30 } })
   try {
     const { ctx } = roomHost()
     const workspaceRegistry = {
@@ -2289,7 +2289,70 @@ test('他把新开的那间收起来：回到旧窗口重新给一整段预算�
     const got = await ensureTalkSession(ctx, { root, wsId: 'ws-1' })
     assert.equal(got.sessionId, HER_SESSION)
     assert.equal((await homeStatus(root)).roomTurns, 0)
+    // 收起来的那间以后又放回来，不能当成一句没说过的空房
+    const saved = JSON.parse(await readFile(join(paths(root).root, 'home.json'), 'utf8'))
+    assert.deepEqual(saved.roomCounts, { 's-new-1': 30 })
   } finally {
+    await rm(root, { recursive: true, force: true, maxRetries: 20, retryDelay: 50 })
+  }
+})
+
+// 手机上说的话落进新房，桌面上还在旧窗口说：两边来回时，新房说过几句也照样接着用。
+// 只认「一句没说过」的话，每歇一会儿就多一间。
+test('一边在手机上说、一边在旧窗口说：没聊满的那间接着用，不另开', async (t) => {
+  const root = await tmpRoot()
+  t.mock.timers.enable({ apis: ['Date'], now: Date.parse('2026-12-30T01:00:00Z') })
+  try {
+    await writeCfg(root, { chat: { rotateAfter: 40 } })
+    const { ctx, created } = roomHost()
+    const off = registerTurns(ctx, { root, log: () => {} })
+    const say = async (id, text) => {
+      t.mock.timers.tick(60_000)
+      ctx.emit('session/event', session(id), humanMsg(text))
+      await ctx.emit('session/event', session(id), TURN_END)
+    }
+    try {
+      for (let block = 0; block < 25; block++) {
+        t.mock.timers.tick(25 * 60_000)
+        for (let i = 0; i < 4; i++) await say(HER_SESSION, `旧窗口 ${block}-${i}`)
+        const { sessionId } = await homeStatus(root)
+        if (sessionId !== HER_SESSION) await say(sessionId, `手机上 ${block}`)
+      }
+      assert.deepEqual(created, ['s-new-1'])
+    } finally {
+      off()
+    }
+  } finally {
+    t.mock.timers.reset()
+    resetHandoff()
+    await rm(root, { recursive: true, force: true, maxRetries: 20, retryDelay: 50 })
+  }
+})
+
+test('新会话还没醒，中间先来了一句 QQ：他在旧窗口说话，屋子照样认回旧窗口', async () => {
+  const root = await tmpRoot({
+    sessionId: 's-new-1',
+    turns: 1, // QQ 那边的一轮：算在说话总数里，不算在这间房里
+    roomTurns: 0,
+    roomCounts: { [HER_SESSION]: 40 },
+    rotatedFrom: HER_SESSION,
+    rotatedTo: 's-new-1',
+    rotatedAt: new Date(Date.now() - 3 * 60 * 60_000).toISOString(),
+  })
+  try {
+    await writeCfg(root, { chat: { rotateAfter: 40 } })
+    const { ctx, rows } = roomHost({ wakes: false })
+    rows.set('s-new-1', true)
+    const off = registerTurns(ctx, { root, log: () => {} })
+    try {
+      ctx.emit('session/event', session(HER_SESSION), humanMsg('新窗口还是看不见'))
+      await ctx.emit('session/event', session(HER_SESSION), TURN_END)
+      assert.equal((await homeStatus(root)).sessionId, HER_SESSION)
+    } finally {
+      off()
+    }
+  } finally {
+    resetHandoff()
     await rm(root, { recursive: true, force: true, maxRetries: 20, retryDelay: 50 })
   }
 })
