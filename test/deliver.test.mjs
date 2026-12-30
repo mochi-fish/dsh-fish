@@ -18,6 +18,7 @@ import { join } from 'node:path'
 
 import {
   FISH_SOURCE_KIND,
+  WAKE_NOTICE_EVENT,
   WAKE_PING,
   fishMessage,
   resolveLiveAgent,
@@ -131,6 +132,70 @@ test('flush 抛错不影响投递结论：消息已经进了收件箱', async ()
   assert.equal(out.ok, true)
   assert.equal(agent.got.length, 1)
   assert.equal(why.length, 0, 'flush 自己抛错时静默处理，不要往日志里刷失败')
+})
+
+test('醒来轮通知：投递成功后、flush 前发一条冻结的只读快照（issue #310）', async () => {
+  const agent = fakeAgent({ id: 'session-1' })
+  const seen = []
+  const ctx = {
+    emit: (name, payload) => seen.push({ name, payload, frozen: Object.isFrozen(payload) }),
+    sessions: { flush: async () => { seen.push({ name: 'flush' }); return true } },
+  }
+  const out = await deliverWake(ctx, fakeSc({ agent }), 'session-1', {
+    rpcId: 'wake-9',
+    noteCount: 2,
+    anchorReview: true,
+  })
+  assert.equal(out.ok, true)
+  assert.deepEqual(seen.map((x) => x.name), [WAKE_NOTICE_EVENT, 'flush'], '通知要在 flush 前发出')
+  assert.equal(seen[0].frozen, true, '给监听器的载荷必须是冻结快照')
+  assert.deepEqual(seen[0].payload, {
+    sessionId: 'session-1',
+    rpcId: 'wake-9',
+    noteCount: 2,
+    anchorReview: true,
+  })
+})
+
+test('醒来轮通知：默认没有便条也没有锚点提醒，数字归一', async () => {
+  const agent = fakeAgent()
+  const seen = []
+  const ctx = { emit: (name, payload) => seen.push(payload), sessions: { flush: async () => true } }
+  await deliverWake(ctx, fakeSc({ agent }), 'session-2', { rpcId: 'wake-10' })
+  assert.deepEqual(seen[0], { sessionId: 'session-2', rpcId: 'wake-10', noteCount: 0, anchorReview: false })
+  await deliverWake(ctx, fakeSc({ agent }), 'session-2', { rpcId: 'wake-11', noteCount: -3, anchorReview: 'true' })
+  assert.equal(seen[1].noteCount, 0)
+  assert.equal(seen[1].anchorReview, false)
+})
+
+test('醒来轮通知：监听器抛错只记日志，不算投递失败', async () => {
+  const agent = fakeAgent()
+  const why = []
+  const ctx = {
+    emit: () => { throw new Error('listener exploded') },
+    sessions: { flush: async () => true },
+  }
+  const out = await deliverWake(ctx, fakeSc({ agent }), 'session-1', {
+    rpcId: 'wake-12',
+    log: (a, b) => why.push([a, b]),
+  })
+  assert.equal(out.ok, true)
+  assert.equal(agent.got.length, 1)
+  assert.equal(why.length, 1)
+  assert.equal(why[0][0], 'wake notice failed')
+  assert.match(String(why[0][1]), /listener exploded/)
+  assert.equal(why[0][1].length <= 160, true)
+})
+
+test('醒来轮通知：投递失败不发', async () => {
+  const seen = []
+  const out = await deliverWake(
+    { emit: (name) => seen.push(name) },
+    { resolveAgent: async () => { throw new Error('host down') } },
+    'session-1',
+  )
+  assert.equal(out.ok, false)
+  assert.equal(seen.length, 0)
 })
 
 test('宿主没给 sessions / 没给 agent.session：跳过 flush，照样算投递成功', async () => {

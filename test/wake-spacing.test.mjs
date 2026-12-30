@@ -20,6 +20,8 @@ import { normalizeConfig, dateKey } from '../lib/settings.js'
 import { getWakeSection, clearWakeSection } from '../lib/identity.js'
 import { registerCapture } from '../lib/capture.js'
 import { inWake } from '../lib/wakewin.js'
+import { WAKE_NOTICE_EVENT } from '../lib/deliver.js'
+import { addNote } from '../lib/note.js'
 
 const at = (h, m, day = 29) => new Date(2026, 9, day, h, m).getTime()
 const wakeEv = (t, dk = '2026-10-29') => ({ type: 'meta', text: `wake:${dk} x`, ts: new Date(t).toISOString() })
@@ -59,11 +61,15 @@ test('nextWakeAt：今天还没醒过不拦；醒过之后把剩下的摊到时�
 function fakeHost(onCreate) {
   const listeners = []
   const prompts = []
+  const wakeNotices = []
   const ctx = {
     on: (ev, fn) => {
       if (ev !== 'session/event') return () => {}
       listeners.push(fn)
       return () => { const i = listeners.indexOf(fn); if (i >= 0) listeners.splice(i, 1) }
+    },
+    emit: (name, payload) => {
+      if (name === WAKE_NOTICE_EVENT) wakeNotices.push(payload)
     },
     sessionController: {
       create: async () => { await onCreate?.(); throw new Error('exists') },
@@ -84,7 +90,7 @@ function fakeHost(onCreate) {
   }
   const emit = (type) => { for (const fn of [...listeners]) fn({ id: 's-main' }, { type }) }
   const emitEvent = (event) => { for (const fn of [...listeners]) fn({ header: { id: 's-main' }, id: 's-main' }, event) }
-  return { ctx, prompts, emit, emitEvent, listeners }
+  return { ctx, prompts, wakeNotices, emit, emitEvent, listeners }
 }
 
 async function withRoot(fn, baseNow = null) {
@@ -158,6 +164,27 @@ test('叫醒一直失败：不再每分钟试一次、写一行', async () => {
       const { events } = await readEvents(root)
       assert.equal(events.filter((e) => e.type === 'meta' && String(e.text).startsWith('wakefail:')).length, 1, '45 分钟内只试一次')
       assert.equal(h.prompts.length, 0)
+    } finally {
+      s.dispose()
+    }
+  })
+})
+
+test('醒来轮通知：定时醒来把这一轮主包摆的便条数一起告诉外部插件（issue #310）', async () => {
+  await withRoot(async (root) => {
+    const today = dateKey(new Date(Date.now()))
+    const added = await addNote(root, { text: '今天要把伞带上', due: today })
+    assert.equal(added.ok, true)
+    const h = fakeHost()
+    const s = startScheduler(h.ctx, { root, sessionId: 's-main', log: () => {} })
+    try {
+      await s.tick()
+      assert.equal(h.prompts.length, 1)
+      assert.equal(h.wakeNotices.length, 1)
+      assert.equal(h.wakeNotices[0].sessionId, 's-main')
+      assert.equal(h.wakeNotices[0].rpcId, h.prompts[0].req.message.source.rpcId)
+      assert.equal(h.wakeNotices[0].noteCount, 1)
+      assert.equal(h.wakeNotices[0].anchorReview, false)
     } finally {
       s.dispose()
     }
