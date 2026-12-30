@@ -250,7 +250,9 @@ test('apply 先只登记旧设置页和压力胶囊；侧栏控制台等点了�
   assert.equal(typeof settings.meta.label, 'function')
   assert.equal(settings.meta.label(), '大肥鱼')
   const sectionsBefore = globalThis[Symbol.for('mochi-fish.console')].sections
-  assert.equal(sectionsBefore.has('fish'), false, '没点按钮前侧栏不能有控制台')
+  assert.equal(sectionsBefore.has('fish'), true, '别家的控制台外壳先挂上时，共享册子里也该已经有大肥鱼这一节')
+  assert.equal(registered.some((item) => ['main', 'sidebar.panellist', 'sidebar.panellist.trailing'].includes(item.meta.name)), false,
+    '没点按钮前，本插件自己的侧栏入口不能登记')
 
   const tree = settings.Component({})
   assert.equal(tree.type, exports.FishSection, '旧设置页还是原来的页面组件')
@@ -318,6 +320,50 @@ test('控制台里十页一页不少，顺序不变，每一页都画得出来�
     assert.equal(find(tree, (n) => n?.type === 'h2').length, 0, `「${page.title}」的标题由控制台画`)
     assert.ok(textOf(tree).join('').length > 40, `「${page.title}」不能是空的`)
   }
+  dispose()
+})
+
+test('控制台页头和第一组同名时，第一组不再重复画标题；独立页照旧', async () => {
+  const react = fakeReact({ 0: stateWith() })
+  const { section, dispose } = await applied(react)
+  const find = (node, hit) => [...(hit(node) ? [node] : []), ...(node?.children ?? []).flatMap((child) => find(child, hit))]
+  for (const [page, title] of [['now', '状态'], ['grow', '成长'], ['bili', '上网']]) {
+    react.resetCursor()
+    const tree = section.view({ page, go() {} })
+    const repeated = find(tree, (node) => node?.type === 'h3' && textOf(node).join('') === title)
+    assert.equal(repeated.length, 0, `「${title}」已经在页头写过，卡片里不该再出现一遍`)
+  }
+  const alone = (await loadClient({ react: fakeReact({ 0: stateWith() }) })).exports.FishSection()
+  assert.ok(find(alone, (node) => node?.type === 'h3' && textOf(node).join('') === '状态').length > 0, '独立设置页没有页头，组标题要留着')
+  dispose()
+})
+
+test('界面大小可以手动选紧凑、标准、大，默认标准', async () => {
+  const react = fakeReact()
+  const { registered, dispose } = await applied(react)
+  const main = registered.find((item) => item.meta.name === 'main').Component
+  const find = (node, hit) => [...(hit(node) ? [node] : []), ...(node?.children ?? []).flatMap((child) => find(child, hit))]
+  const render = () => {
+    react.resetCursor()
+    const tree = main()
+    const root = find(tree, (node) => node?.props?.className === 'mfc')[0]
+    assert.ok(root, '控制台要画出来')
+    const nav = find(tree, (node) => typeof node?.props?.onSize === 'function')[0]
+    assert.ok(nav, '侧栏要画出来')
+    return { tree: nav.type(nav.props), size: root.props['data-size'] }
+  }
+  let { tree, size } = render()
+  assert.equal(size, 'standard')
+  const pick = (label) => {
+    const button = find(tree, (node) => node?.type === 'button' && textOf(node).join('') === label)[0]
+    assert.ok(button, `要能找到「${label}」`)
+    button.props.onClick()
+    ;({ tree, size } = render())
+  }
+  pick('紧凑')
+  assert.equal(size, 'compact')
+  pick('大')
+  assert.equal(size, 'large')
   dispose()
 })
 

@@ -389,7 +389,7 @@ dsh plugin --profile <profile> add "link:<本目录绝对路径>"
 
 ## 🔭 观测台、自检与运行日志
 
-打开**「设置 → 大肥鱼」**，点页面顶部的**打开侧栏控制台**，之后就能从**侧栏的「大肥鱼」**进入内置观测台（重新打开 DSH 后要再点一次；受宿主连接信任栅栏保护，不支持在外部浏览器直接裸敲 `/dsh-fish`）：
+打开**「设置 → 大肥鱼」**，点页面顶部的**打开侧栏控制台**，之后就能从**侧栏的「大肥鱼」**进入内置观测台；侧栏底部可切换**界面大小：紧凑 / 标准 / 大**（重新打开 DSH 后要再点一次；受宿主连接信任栅栏保护，不支持在外部浏览器直接裸敲 `/dsh-fish`）：
 
 在「旧话提醒」里，可以分别选择聊天时提示旧话、聊天时提示未了事项、读材料时提示未了事项。总开关会保留分项选择。接入外部记忆后，旧判断默认暂停，可在这里单独开启。详见[记忆后端协议](https://github.com/mochi-fish/dsh-fish/blob/main/docs/记忆后端协议.md)。
 
@@ -436,7 +436,7 @@ dsh plugin --profile <profile> add "link:<本目录绝对路径>"
 lib/        插件本体，249 个模块。入口是 index.js，她看到的那段提示词在 persona.js，
             她唯一的写入口是 capture.js，判断规则的四层在 rules.js，默认值只在 settings.js，
             契约类型在 types.d.ts；浏览器那半边在 client.js（分片源码在 lib/client/）
-test/       346 个测试文件，node --test 直接跑，全量 5061 条
+test/       346 个测试文件，node --test 直接跑，全量 5063 条
 media/      README 与设置页用到的图
 scripts/    安装迁移与前端拼接脚本（fix-legacy-link.mjs、build-client.mjs）
 tools/      命令行自检（check-install.mjs，零依赖，插件没加载也能跑）
