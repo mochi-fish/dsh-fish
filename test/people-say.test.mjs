@@ -53,6 +53,20 @@ function fakeCtx() {
       return { sessionId: n === 1 ? 's-house' : `s-room-${n - 1}` }
     },
     async rename(p) { calls.push({ op: 'rename', ...p }) },
+    // 群聊现在走 agent.followup（source.kind='webhook'）；替身把消息交给同一个 speak 钩子。
+    async resolveAgent(sessionId) {
+      return {
+        agent: {
+          id: sessionId,
+          session: { header: { id: sessionId } },
+          followup(message) {
+            const req = { requestId: message?.source?.rpcId, sessionId, content: message?.content, source: message?.source }
+            calls.push({ op: 'prompt', req, message })
+            sc.onDeliver?.(req)
+          },
+        },
+      }
+    },
     async prompt(req, signal) { calls.push({ op: 'prompt', req, signal }) },
   }
   const workspaceRegistry = {
@@ -79,7 +93,7 @@ function fakeCtx() {
 
 /** 让她「真的说出几句」：assistant/message 才是正文，工具参数不算。 */
 function speak(ctx, emit, ...texts) {
-  ctx.sessionController.prompt = async (req) => {
+  const deliver = async (req) => {
     let n = 0
     for (const text of texts) {
       n += 1
@@ -87,6 +101,8 @@ function speak(ctx, emit, ...texts) {
     }
     emit(req?.sessionId, { type: 'turn/end' })
   }
+  ctx.sessionController.prompt = deliver
+  ctx.sessionController.onDeliver = deliver
 }
 
 async function groupLines(root) {

@@ -14,6 +14,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { mkdtemp, readFile, rm, writeFile, mkdir } from 'node:fs/promises'
+import { appendFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { Readable } from 'node:stream'
@@ -42,6 +43,13 @@ async function seed(root) {
   await appendEvent({ type: 'seed', text: '你不是助手。' }, { day: 1, stage: 1, source: 'system' }, root)
 }
 
+/** 同步写一条合法事件：假宿主在 followup 里模拟落盘时用，避免和读缓存赛跑。 */
+function appendEventSync(root, raw, ctx = { day: 1, stage: 1, source: 'tool' }) {
+  const ev = validateEvent(raw, ctx)
+  appendFileSync(join(root, 'events.jsonl'), JSON.stringify(ev) + '\n', 'utf8')
+  return ev
+}
+
 /**
  * 假宿主：能建会话、能改名、能投递。
  * `prompt` 里用 setTimeout 补 turn/start → turn/end——say.js 是先投递再等这一轮，
@@ -61,6 +69,30 @@ function fakeCtx() {
       return { sessionId: n === 1 ? 's-house' : `s-room-${n - 1}` }
     },
     async rename(p) { calls.push({ op: 'rename', ...p }) },
+    // 群聊消息现在走 agent.followup（source.kind='webhook'），不再走 sc.prompt。
+    // 测试替身把它记成一条 prompt 形状的记录，旧断言继续看 req.content / requestId。
+    async resolveAgent(sessionId) {
+      return {
+        agent: {
+          id: sessionId,
+          session: { header: { id: sessionId } },
+          followup(message) {
+            const req = { requestId: message?.source?.rpcId, sessionId, content: message?.content, source: message?.source }
+            calls.push({
+              op: 'prompt',
+              req,
+              message,
+            })
+            Promise.resolve().then(() => sc.onDeliver?.(req)).catch(() => { /* 测试钩子不改变投递 */ }).then(() => {
+              setTimeout(() => {
+                for (const fn of handlers.get('session/event') ?? []) fn({ header: { id: sessionId } }, { type: 'turn/start' })
+                for (const fn of handlers.get('session/event') ?? []) fn({ header: { id: sessionId } }, { type: 'turn/end' })
+              }, 50)
+            })
+          },
+        },
+      }
+    },
     async prompt(req, signal) {
       calls.push({ op: 'prompt', req, signal })
       const sid = String(req?.sessionId ?? '')
@@ -410,16 +442,19 @@ test('群聊出口脱敏：她叫主人的名字不会发给桥；私聊照旧',
     )
     const { ctx } = fakeCtx()
     const { prompt } = ctx.sessionController
-    ctx.sessionController.prompt = async (req, signal) => {
+    const onSay = (req) => {
       if (String(req?.requestId).startsWith('say-')) {
-        await appendEvent(
+        appendEventSync(root,
           { type: 'utterance', text: '时梦尘跟我说的。' },
           { day: 1, stage: 1, source: 'tool' },
-          root,
         )
       }
+    }
+    ctx.sessionController.prompt = async (req, signal) => {
+      await onSay(req)
       return prompt(req, signal)
     }
+    ctx.sessionController.onDeliver = onSay
 
     const group = await sayToHer(ctx, '群里有人问你在不在', {
       root, waitMs: 5_000, channel: 'qq-group:1', scene: 'group', speaker: '路人',
@@ -461,17 +496,17 @@ test('等群里这一轮时侧栏结了账：没认领的聊天行不算她在�
     // 群里最长等 75 秒，这期间侧栏回合结束，turns.js 就写一行 uncommitted（形状照抄 turns.js）。
     const writes = []
     const { prompt } = ctx.sessionController
-    ctx.sessionController.prompt = async (req, signal) => {
+    const onSay = (req) => {
       if (String(req?.requestId).startsWith('say-')) {
-        for (const w of writes.splice(0)) await w()
+        for (const w of writes.splice(0)) w()
       }
+    }
+    ctx.sessionController.prompt = async (req, signal) => {
+      await onSay(req)
       return prompt(req, signal)
     }
-    const chatLine = (text) => () => appendEvent(
-      { type: 'utterance', text, flags: ['uncommitted'] },
-      { day: 1, stage: 1, source: 'system' },
-      root,
-    )
+    ctx.sessionController.onDeliver = onSay
+    const chatLine = (text) => () => appendEventSync(root, { type: 'utterance', text, flags: ['uncommitted'] }, { day: 1, stage: 1, source: 'system' })
     const opts = { root, waitMs: 5_000, channel: 'qq-group:1', scene: 'group', speaker: '路人' }
 
     writes.push(chatLine('这句只在侧栏说（合成）。'))
@@ -486,23 +521,23 @@ test('等群里这一轮时侧栏结了账：没认领的聊天行不算她在�
 
     // 她在这一轮真认领了一句：照常算，只滤掉聊天行
     writes.push(chatLine('这句也只在侧栏说（合成）。'))
-    writes.push(() => appendEvent({ type: 'utterance', text: '这句是她认领的（合成）。' }, { day: 1, stage: 1, source: 'tool' }, root))
+    writes.push(() => appendEventSync(root, { type: 'utterance', text: '这句是她认领的（合成）。' }, { day: 1, stage: 1, source: 'tool' }))
     const r2 = await sayToHer(ctx, '群里又有人问', opts)
     assert.deepEqual(r2.said.map((s) => s.text), ['这句是她认领的（合成）。'])
     assert.equal(r2.herReply, '这句是她认领的（合成）。')
 
     // 2026-12-13（外部反馈 B1）：同一轮里落盘的 revise 是内心改口，不是对用户说的话。
     // newHerEventsSince 按全部 HER_TYPES 放行，以前会被拼进 herReply 发给群里。
-    writes.push(async () => {
-      const first = await appendEvent(
+    writes.push(() => {
+      const first = appendEventSync(
+        root,
         { type: 'utterance', text: '她先认领的一句话（合成）。' },
         { day: 1, stage: 1, source: 'tool' },
-        root,
       )
-      await appendEvent(
+      appendEventSync(
+        root,
         { type: 'revise', text: '改口：其实她想说的是另一回事（内心）。', verdict: 'refined', refs: [first.id] },
         { day: 1, stage: 1, source: 'tool' },
-        root,
       )
     })
     const r3 = await sayToHer(ctx, '群里再问一次', opts)
@@ -575,6 +610,29 @@ test('/say 的 requestId：主人书房私聊带 say-owner-，群聊和外客不
     assert.match(ids[0], /^say-owner-/, '主人书房私聊用 say-owner- 前缀')
     assert.match(ids[1], /^say-(?!owner-)/, '群聊仍用 say- 前缀')
     assert.match(ids[2], /^say-(?!owner-)/, '外客私聊仍用 say- 前缀')
+  } finally { await rm(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }) }
+})
+
+test('群聊 /say 走机器消息（webhook 折叠条），书房仍走 sc.prompt 的用户气泡', async () => {
+  const root = await tmpRoot()
+  try {
+    await seed(root)
+    const { ctx, calls } = fakeCtx()
+    const desk = await sayToHer(ctx, '书房里说一句', { root, waitMs: 5_000 })
+    const group = await sayToHer(ctx, '群里有人问你在不在', {
+      root, waitMs: 5_000, channel: 'qq-group:1', scene: 'group', speaker: '路人',
+    })
+    assert.equal(desk.ok, true)
+    assert.equal(group.ok, true)
+    const delivered = calls.filter((c) => c.op === 'prompt')
+    const deskCall = delivered.find((c) => !c.message && String(c.req?.requestId ?? '').startsWith('say-owner-'))
+    const groupCall = delivered.find((c) => c.message && String(c.req?.requestId ?? '').startsWith('say-'))
+    assert.ok(deskCall, '书房私聊仍走 sessionController.prompt')
+    assert.equal(deskCall.req?.source, undefined, 'sc.prompt 由宿主写 source.kind=user')
+    assert.ok(groupCall, '群聊走 agent.followup')
+    assert.equal(groupCall.req?.source?.kind, 'webhook')
+    assert.match(String(groupCall.req?.source?.rpcId), /^say-(?!owner-)/)
+    assert.equal(classifyMessage({ source: groupCall.req.source }), 'plugin', 'rpcId 仍让 fish 把她当成桥/插件投递')
   } finally { await rm(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }) }
 })
 
@@ -942,6 +1000,11 @@ function fakeCtxWatching({ shown = false } = {}) {
     at.push({ rid: String(req?.requestId ?? ''), sid, armed: handoffArmed(sid) })
     if (shown && handoffArmed(sid)) markHandoffShown(sid)
     return orig(req, signal)
+  }
+  sc.onDeliver = (req) => {
+    const sid = String(req?.sessionId ?? '')
+    at.push({ rid: String(req?.requestId ?? ''), sid, armed: handoffArmed(sid) })
+    if (shown && handoffArmed(sid)) markHandoffShown(sid)
   }
   return { ...box, at }
 }
