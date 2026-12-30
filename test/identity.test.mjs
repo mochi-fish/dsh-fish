@@ -301,6 +301,9 @@ test('attachIdentity：挂九样——身份 + 叫醒说明 + 手边有什么 + 
   assert.equal(hostClockOn(home, ''), true, '没配时区：退回的也是进程时区，不拿它去否定浏览器的')
   assert.equal(hostClockOn(home, away), false, '下一句聊天软件来信会按进程时区报')
   resetHostClock()
+  stamp('clock-home', fixed, '换了写法的报时\nBrowser time zone for this request: unavailable.')
+  assert.equal(hostClockOn(home, 'Asia/Shanghai'), false, '认不出它按哪个时区报：没法核对，我们自己报')
+  resetHostClock()
 
   // 间隔调长了：一步开始时离上次报时 65 分钟，它没报。以后都由我们补，它再报一次也不算数。
   stamp('clock-home', fixed, SHANGHAI)
