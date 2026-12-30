@@ -769,20 +769,22 @@ test('llm/stream：cp 定位标记被拆进多个 chunk 时也不漏出来（iss
   }
 })
 
-test('llm/stream：续写的来信抬头，不管怎么切块都不会露出来，普通文字一个字不少（2026-12-26）', async () => {
-  const run = async (text, size) => {
-    let handler = null
-    const agent = { ctx: { on: (evt, fn) => { if (evt === 'llm/stream') handler = fn; return () => {} } }, session: { header: { id: 's1' } } }
-    attachStreamScrub(agent)
-    const chunks = []
-    for (let i = 0; i < text.length; i += size) chunks.push({ type: 'text-delta', index: 0, text: text.slice(i, i + size) })
-    chunks.push({ type: 'block-end', index: 0, block: { type: 'text', text } }, { type: 'finish', reason: 'stop' })
-    const out = await collect(handler({ sessionId: 's1' }, () => streamOf(chunks)))
-    return {
-      deltas: out.filter((c) => c.type === 'text-delta').map((c) => c.text).join(''),
-      block: out.find((c) => c.type === 'block-end').block.text,
-    }
+/** 把一段话切成每块 `size` 字喂进流里，拿回放出去的增量和最后那一整块。 */
+async function washStream(text, size) {
+  let handler = null
+  const agent = { ctx: { on: (evt, fn) => { if (evt === 'llm/stream') handler = fn; return () => {} } }, session: { header: { id: 's1' } } }
+  attachStreamScrub(agent)
+  const chunks = []
+  for (let i = 0; i < text.length; i += size) chunks.push({ type: 'text-delta', index: 0, text: text.slice(i, i + size) })
+  chunks.push({ type: 'block-end', index: 0, block: { type: 'text', text } }, { type: 'finish', reason: 'stop' })
+  const out = await collect(handler({ sessionId: 's1' }, () => streamOf(chunks)))
+  return {
+    deltas: out.filter((c) => c.type === 'text-delta').map((c) => c.text).join(''),
+    block: out.find((c) => c.type === 'block-end').block.text,
   }
+}
+
+test('llm/stream：续写的来信抬头，不管怎么切块都不会露出来，普通文字一个字不少（2026-12-26）', async () => {
   const real = '嗯，说了「明天见」。'
   const letter = [
     '（QQ 私聊 · 阿明 · qq:private:10001）',
@@ -800,12 +802,51 @@ test('llm/stream：续写的来信抬头，不管怎么切块都不会露出来�
   ]
   for (const size of [1, 2, 3, 5, 7, 11, 16, 40, 1000]) {
     for (const from of [0, 1, 3]) {
-      const got = await run(`${real}\n\n${letter.slice(from).join('\n')}`, size)
+      const got = await washStream(`${real}\n\n${letter.slice(from).join('\n')}`, size)
       assert.equal(got.deltas.trimEnd(), real, `每块 ${size} 字，从第 ${from} 行起`)
       assert.equal(got.block, real)
     }
     for (const text of kept) {
-      const got = await run(text, size)
+      const got = await washStream(text, size)
+      assert.equal(got.deltas, text, `每块 ${size} 字，不该动：${text}`)
+      assert.equal(got.block, text)
+    }
+  }
+})
+
+test('llm/stream：直播和游戏的抬头切得掉，user 开头的普通句子一个字不少（2026-12-30）', async () => {
+  const real = '嗯，说了「明天见」。'
+  const cut = [
+    '（直播 · live:danmaku）\n【直播间】\n- 弹幕 "小鹿"："主播晚上好"',
+    '【直播间】\n- 醒目留言 "小鹿"："唱首歌吧"（一共 30 元）',
+    '【游戏公屏】\n- "Steve_01"："谁有铁"',
+    '【导播】冷场了，找点新话题说两句。',
+    '（MC 私聊 · Steve_01 · mc:Steve_01）\n来一下',
+    '（桌面 · 主人直接打的，写在这里主人看得到）\n在吗',
+    'user 是的，不过我只是骑到这边\nassistant 嗯',
+    'user 的确是这样',
+  ]
+  const kept = [
+    // 逐字来的时候，写到「user」就停一下，原来会当成标记，后面整段都没了
+    'users 表里多了三行。',
+    'user experience 是用户体验的意思。',
+    '用户们在排队，用户，我在。',
+    'user 是用户的意思，assistant 是助手。',
+    'user 的头像还没换。\n我提醒过一次。',
+    '【直播间】\n- 弹幕好多\n- 有人送了花',
+    '【直播间】\n今天人好多。',
+    '（桌面 · 有点乱）\n收拾一下。',
+    '配置这样写：\n```yaml\nuser: xiaoman\n```\n保存就行。',
+    'user `name` 要小写，`user` 也是。',
+  ]
+  for (const size of [1, 2, 3, 5, 7, 11, 16, 40, 1000]) {
+    for (const text of cut) {
+      const got = await washStream(`${real}\n\n${text}`, size)
+      assert.equal(got.deltas.trimEnd(), real, `每块 ${size} 字，该切：${text}`)
+      assert.equal(got.block, real)
+    }
+    for (const text of kept) {
+      const got = await washStream(text, size)
       assert.equal(got.deltas, text, `每块 ${size} 字，不该动：${text}`)
       assert.equal(got.block, text)
     }
