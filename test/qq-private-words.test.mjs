@@ -18,7 +18,7 @@ const SAID = '19:36 小满（QQ 10001）私聊你，这条编号 123：'
 test('认出来的话和换写法之前一样', () => {
   let seed = 17
   const int = (n) => {
-    seed = (Math.imul(seed, 1103515245) + 12345) >>> 0
+    seed = (Math.imul(seed, 0x41c64e6d) + 12345) >>> 0
     return (seed >>> 8) % n
   }
   const bits = [
