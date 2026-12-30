@@ -6,6 +6,9 @@
  * 这一组守两件事：
  *   ① `stabilityLazy()` 不在请求里现算：第一次只给 pending，后台算完再给值；
  *   ② 后台记账（`meta`）不再让缓存失效——那才是「每次打开都是冷启动」的原因。
+ * 2026-12-30 又加两件：
+ *   ③ 刚聊过一句再打开，先给上次量的数，不从「正在量」开始；换了账本、换了设置不许拿旧的顶；
+ *   ④ 量一次只把全本算一遍、只起一个线程，不是抽几次就从头算几遍。
  */
 
 import { test } from 'node:test'
@@ -13,7 +16,7 @@ import assert from 'node:assert/strict'
 
 import { computeStabilityPlan, stability, stabilityLazy, clearStabilityCache } from '../lib/quality.js'
 import { enterLoad, leaveLoad } from '../lib/loadgate.js'
-import { deriveSelf, lastDerived } from '../lib/derive.js'
+import { deriveSample, deriveSelf, lastDerived } from '../lib/derive.js'
 
 const DAY = 86_400_000
 const T0 = Date.parse('2026-11-01T10:00:00.000Z')
@@ -177,4 +180,87 @@ test('页面这波请求还没走完，抽样也照算（它已经不在主线�
   } finally {
     leaveLoad()
   }
+})
+
+/** 几百条旁听加她自己的五句：大到要去后台量，又不用算很久。 */
+function grown(voices) {
+  const events = Array.from({ length: voices }, (_, i) => ev(`ev_${i}`, 'voice', i % 300, `第 ${i} 条旁听：我不喜欢被催。`))
+  return [...events, ...ledger().map((e) => ({ ...e, id: `${e.id}_u` }))]
+}
+
+async function settled(events, opts, ablate) {
+  for (let i = 0; i < 1500; i++) {
+    const v = stabilityLazy(events, opts, ablate)
+    if (!v.stale) return v
+    await new Promise((resolve) => setTimeout(resolve, 10))
+  }
+  return assert.fail('后台一直没算完')
+}
+
+test('刚聊过一句再打开：先给上次量的数，后台量新的，不再从「正在量」开始', async () => {
+  clearStabilityCache()
+  const opts = { now: T0 + 10 * DAY }
+  const events = grown(420)
+  assert.equal(stabilityLazy(events, opts).pending, true, '前提：头一回没有上一份可给')
+  const before = await settled(events, opts)
+
+  const more = [...events, ev('ev_new', 'utterance', 9, '我喜欢把话说清楚。')]
+  const now = stabilityLazy(more, opts)
+  assert.equal(now.pending, false, '上次量过，就别让他对着「正在量」等')
+  assert.equal(now.stale, true, '是上一份就说是上一份')
+  assert.deepEqual([now.score, now.sample, now.beliefs], [before.score, before.sample, before.beliefs])
+
+  const after = await settled(more, opts)
+  assert.equal(after.beliefs, before.beliefs + 1, '后台量的是加了那句之后的她')
+  clearStabilityCache()
+  const direct = stability(more, opts)
+  assert.deepEqual([after.score, after.worst, after.sample], [direct.score, direct.worst, direct.sample])
+})
+
+test('不是同一本账接着写的，就不拿上次的数顶：恢复过备份、前面改过一条、换了设置', async () => {
+  clearStabilityCache()
+  const opts = { now: T0 + 10 * DAY }
+  const events = grown(420)
+  await settled(events, opts)
+  const line = ev('ev_new', 'utterance', 9, '我喜欢把话说清楚。')
+  const ask = (list, o = opts, ablate = {}) => stabilityLazy(list, o, ablate).pending
+  assert.equal(ask([...events, line]), false, '对照：只在后面多一条，有得顶')
+  assert.equal(ask([...events.map((e) => ({ ...e })), line]), true, '重新读进来的一份，可能是别的家、别的备份')
+  assert.equal(ask([...events.slice(0, 7), { ...events[7], text: '改过的一条' }, ...events.slice(8), line]), true, '前面被改过')
+  assert.equal(ask([...events.slice(0, -1), line]), true, '最后一条被换掉了')
+  assert.equal(ask([...events, line], { ...opts, growthDays: 7 }), true, '她长得快慢改了')
+  assert.equal(ask([...events, line], opts, { shown: 9 }), true, '摆几条改了')
+  // 后台只排着最后问的那份。等它量完，别让还没跑完的线程混进下一个用例
+  await settled([...events, line], opts, { shown: 9 })
+})
+
+test('量一次稳定：只起一个线程，花的也远不到抽几次就从头算几遍', async () => {
+  const opts = { now: T0 + 100 * DAY }
+  const about = ['阳台的薄荷', '那本没看完的书', '周末去爬山这件事', '这个游戏', '把话说满']
+  const how = ['挺值得', '会让人安心', '得慢慢来', '说到底是在等一个答复']
+  const events = Array.from({ length: 1260 }, (_, i) => ev(`ev_${i}`, i % 3 ? 'utterance' : 'voice', i / 20,
+    `${about[i % 5]}${i % 4 ? '' : '不'}${how[(i * 7) % 4]}，第${(i * 37) % 500}回${about[(i * 3) % 5]}`))
+
+  clearStabilityCache()
+  const started = []
+  const seen = (w) => started.push(w)
+  process.on('worker', seen)
+  try {
+    assert.ok((await settled(events, opts)).sample > 0)
+  } finally {
+    process.off('worker', seen)
+  }
+  assert.equal(started.length, 1, '多一个线程就多一份账本、多从头算一遍')
+
+  // 数 CPU 不数钟，各取最快的一次：别的进程挤占、垃圾回收都只会让它变慢
+  const least = (fn) => Math.min(...[1, 2, 3].map(() => {
+    clearStabilityCache()
+    const t = process.cpuUsage()
+    fn()
+    const d = process.cpuUsage(t)
+    return (d.user + d.system) / 1000
+  }))
+  const once = least(() => deriveSample([...events], opts))
+  const all = least(() => assert.equal(stability(events, opts).sample, 24, '前提：真抽了二十四次'))
+  assert.ok(all < once * 8, `从头算一遍 ${once} ms，抽二十四次 ${all} ms`)
 })

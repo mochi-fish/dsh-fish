@@ -25,7 +25,7 @@ import { mkdtemp, mkdir, readFile, readdir, rm, writeFile } from 'node:fs/promis
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
-import { paths, readEvents, writeConfig, pruneDiary } from '../lib/store.js'
+import { appendEvent, paths, readEvents, writeConfig, pruneDiary } from '../lib/store.js'
 import { normalizeConfig } from '../lib/settings.js'
 import { deriveSelf, lastDerived } from '../lib/derive.js'
 import { stability, clearStabilityCache } from '../lib/quality.js'
@@ -331,14 +331,37 @@ test('抽样交给 worker 之后结果不变：在别的线程上整段算完，
     const got = await new Promise((resolve, reject) => {
       worker.once('message', resolve)
       worker.once('error', reject)
-      worker.postMessage({ events, opts, ablate: {}, from: 0, to: local.sample })
+      worker.postMessage({ events, opts, ablate: {} })
     })
     assert.equal(got.ok, true, String(got.why))
-    assert.equal(got.sample, local.sample, '抽样次数要和本进程一致，少了就是有一段没跑')
-    assert.ok(Math.abs(got.sum / got.sample - local.score) < 1e-12, `分数要一致，实际 ${got.sum / got.sample} 对 ${local.score}`)
+    assert.deepEqual(got.result, local, '抽了几次、平均、最大、一共几条，每个数都要和本进程一样')
   } finally {
     await worker.terminate()
   }
+})
+
+test('账本大了以后，刚记下一句就打开设置页：「稳定」先给上次的数，不退回「正在量」', async () => {
+  await withRoot(async (root) => {
+    clearStabilityCache()
+    const t0 = Date.now() - 3 * DAY
+    await writeEvents(root, [
+      line('seed', '你不是助手。', t0),
+      ...TWENTY.map((text, i) => line('utterance', text, t0 + (i + 1) * 60_000)),
+      ...Array.from({ length: 450 }, (_, i) => line('voice', `第 ${i} 条旁听`, t0 + DAY + i * 1000)),
+    ])
+    const ask = async () => (await call(root, '/quality')).json.stability
+    assert.equal((await ask()).pending, true, '前提：头一回没有上一份可给')
+    let first = await ask()
+    for (let i = 0; first.stale && i < 1500; i++) {
+      await new Promise((resolve) => setTimeout(resolve, 10))
+      first = await ask()
+    }
+    assert.ok(first.sample > 0 && !first.stale, '后台一直没算完')
+    await appendEvent({ type: 'utterance', text: '窗台上那盆薄荷又活过来了' }, {}, root)
+    const again = await ask()
+    assert.equal(again.pending, false, '量过的数还在，别让他对着「正在量」等')
+    assert.deepEqual([again.stale, again.score, again.band], [true, first.score, first.band])
+  })
 })
 
 // ---------------------------------------------------------------- 2
