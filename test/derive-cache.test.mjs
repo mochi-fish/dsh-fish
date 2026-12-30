@@ -58,6 +58,22 @@ test('算完落盘：下一个进程第一次派生直接拿盘上那份，不�
   })
 })
 
+// 2026-12-30：以前每派生一次就当场把整份模型拼成字（两万条事件时一次四十多毫秒），
+// 一秒内连着几次，前面几份拼完就扔。
+test('拼成字不在派生那一刻做：连着几次只拼最后一份', async () => {
+  await withCache(async ({ file, cache }) => {
+    let spelled = 0
+    const model = (name) => ({ name, get seed() { spelled += 1; return '' } })
+    for (const name of ['一', '二', '三']) cache.save(`键${name}`, model(name))
+    assert.equal(spelled, 0, '正在回话的这一趟不该等它拼完')
+    await settle()
+    assert.equal(spelled, 1)
+    const saved = JSON.parse(await readFile(file, 'utf8'))
+    assert.equal(saved.key, '键三')
+    assert.equal(saved.model.name, '三')
+  })
+})
+
 test('凭据对不上就重算：盘上那份一个字都不用', async () => {
   await withCache(async ({ file }) => {
     deriveSelf([], { growthDays: 30 })
