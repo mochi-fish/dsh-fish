@@ -11,7 +11,8 @@
  *   3. 挑候选的写法换过了，配出来的「对不上」和「认下的评论」跟换之前一样——
  *      老写法原样抄在下面当标准答案。
  *
- *   4. 省下来的是真的：多记一句的开销不到从头算的四分之一（实际差十倍上下）。
+ *   4. 省下来的是真的：多记一句的开销不到从头算的四分之一（实际差十倍上下）；
+ *   5. 「稳定」抽掉几条再算（deriveSampler），和给一份少了几条的账本从头算一样。
  *
  * 从头算：给 `deriveSample` 一份普通数组（不是 store 的快照），它就不碰底稿。
  */
@@ -22,7 +23,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
 import {
-  contentKey, DAY_MS, deriveSample, deriveSelf, detectTensions, orderEvents, polarity, resetDeriveCache,
+  contentKey, DAY_MS, deriveSample, deriveSampler, deriveSelf, detectTensions, orderEvents, polarity, resetDeriveCache,
   similarity, stripNegation, TENSION_DRIFT_DAYS, PERSON_DRIFT_MIN_DAYS,
 } from '../lib/derive.js'
 import { getEventToken, isEventSnapshot, markEventSnapshot } from '../lib/eventtoken.js'
@@ -392,4 +393,56 @@ test('调用方自己的数组原地改了也看得见，不拿底稿里的旧�
   assert.equal(deriveSample(events, opts).tensionsTotal, 1)
   events[1].text = '晚上想吃面'
   assert.equal(deriveSample(events, opts).tensionsTotal, 0)
+})
+
+test('抽掉几条再算：和给一份少了几条的账本从头算逐字节相等', () => {
+  const seen = { tensions: 0, revived: 0, moved: 0, added: 0, echo: 0 }
+  const equal = (events, opts, drop, sampler, where) => {
+    const want = deriveSample(events.filter((e) => !drop.has(e.id)), opts)
+    const got = sampler.without(drop)
+    if (JSON.stringify(got) !== JSON.stringify(want)) {
+      const key = Object.keys(want).find((k) => JSON.stringify(want[k]) !== JSON.stringify(got[k]))
+      assert.deepEqual(got[key], want[key], `${where}：${key} 不一样`)
+      assert.fail(`${where}：字节不一样（字段顺序？）`)
+    }
+    return want
+  }
+  for (let round = 0; round < 80; round++) {
+    const r = rng(4100 + round)
+    const clock = { t: T0 }
+    const events = []
+    for (let n = 20 + r.int(180); n > 0; n--) events.push(nextEvent(r, events, clock))
+    const opts = { now: clock.t + r.pick([0, 20 * DAY_MS]), growthDays: r.pick([7, 30]), sharedSession: r.hit(0.2) }
+    const sampler = deriveSampler(events, opts)
+    assert.equal(JSON.stringify(sampler.model), JSON.stringify(deriveSample([...events], opts)), `第 ${round} 本，一条没抽`)
+    const all = sampler.model.beliefsHistory ?? sampler.model.beliefs
+    if (!all.length) continue
+    const active = new Set(sampler.model.beliefs.map((b) => b.id))
+    const echoers = events.filter((e) => sampler.model.voices.some((v) => v.echoedAt === e.ts))
+    for (let i = 0; i < 12; i++) {
+      // 多半抽她的判断，也抽认下评论的那句，偶尔什么都抽：编号重了的、记账的
+      const pool = r.hit(0.7) ? all : r.hit(0.7) && echoers.length ? echoers : events
+      const drop = new Set(Array.from({ length: 1 + r.int(4) }, () => r.pick(pool).id))
+      const model = equal(events, opts, drop, sampler, `第 ${round} 本抽 ${[...drop]}`)
+      seen.tensions += model.tensionsTotal
+      seen.revived += model.beliefs.filter((b) => !active.has(b.id) && all.some((x) => x.id === b.id)).length
+      seen.added += model.beliefs.filter((b) => !all.some((x) => x.id === b.id)).length
+      seen.moved += Number(JSON.stringify(model.beliefs.map((b) => b.mentions)) !== JSON.stringify(sampler.model.beliefs.filter((b) => !drop.has(b.id)).map((b) => b.mentions)))
+      seen.echo += model.voices.filter((v) => v.echoed && sampler.model.voices.find((x) => x.id === v.id)?.echoedAt !== v.echoedAt).length
+    }
+    // 抽过那么多回，底稿还是全本的那份
+    equal(events, opts, new Set(), sampler, `第 ${round} 本，抽完再一条不抽`)
+  }
+  for (const [k, n] of Object.entries(seen)) assert.ok(n > (k === 'echo' ? 5 : 30), `随机账本里要真有${k}，只有 ${n}`)
+
+  // 对数多到留不全的账本：底稿只剩排在前面的两万对，抽掉几条也不能摆错
+  const r = rng(32)
+  const list = sameTopic(r, 360)
+  for (let i = 200; i < list.length; i += 9) list[i] = { ...list[i], type: 'revise', refs: [list[r.int(i)].id], verdict: 'refined' }
+  const same = list.map((e, i) => (i < 330 ? { ...e, type: 'utterance', text: i % 2 ? '他晚上不爱说话' : '他晚上爱说话' } : e))
+  for (const events of [list, same]) {
+    const opts = { now: T0 + 400 * DAY_MS }
+    const sampler = deriveSampler(events, opts)
+    for (let i = 0; i < 6; i++) equal(events, opts, new Set([r.pick(events).id, r.pick(events.slice(200)).id]), sampler, '同一个题目')
+  }
 })
