@@ -294,8 +294,13 @@ test('## 你是谁：seed 原话一字不改，后面加一句时间定位', () 
   const text = seedSection(model({ seed, day: 8 }))
   assert.ok(text.startsWith('## 你是谁\n'), '仍是这一段，不拆出去')
   assert.ok(text.includes(seed), '原话必须完整保留')
-  assert.match(text, /现在是第 8 天/)
-  assert.match(text, /你自己一天天过来的/, '要把"中间这些天"说成她自己的，不是被谁推着走的')
+  assert.match(text, /后来这些天，是你自己一天天过来的/, '要把"后来这些天"说成她自己的，不是被谁推着走的')
+  // 2026-12-30：天数写在「## 现在」里。这一段是身份正文的开头，带一个每天加一的数字，
+  // 宿主就每天把整份身份重发一遍。
+  assert.equal(seedSection(model({ seed, day: 9 })), text, '过了一天，这一段一个字都不变')
+  assert.match(personaLine(model({ seed, day: 8 })), /你存在了 8 天/, '第几天她照样读得到')
+  // 头一天还没有「后来」。
+  assert.ok(!seedSection(model({ seed, day: 1 })).includes('一天天过来'))
 })
 
 // 导入的那一位不能套我们的成长叙事（AGENTS.md 第 1 条：别人的既成事实）。
@@ -303,7 +308,7 @@ test('## 你是谁：导入的人设不加天框', () => {
   const seed = '我是另一个人写好的。'
   const text = seedSection(model({ seed, day: 30, persona: { imported: true, source: 'import' } }))
   assert.ok(text.includes(seed))
-  assert.ok(!text.includes('现在是第'), '导进来的人设不该被我们改成成长故事')
+  assert.ok(!text.includes('后来这些天'), '导进来的人设不该被我们改成成长故事')
   assert.ok(!text.includes('一天天过来'))
 })
 
