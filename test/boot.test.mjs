@@ -411,7 +411,7 @@ test('/dsh-fish 不再吐单页观测台，而是给一句"搬走了"', async ()
     const res = fakeRes()
     await route.handler({ url: '/dsh-fish', method: 'GET' }, res)
     assert.equal(res.code, 200)
-    assert.ok(res.body.includes('设置'), '要告诉人去设置里看')
+    assert.ok(res.body.includes('侧栏的「大肥鱼」'), '要告诉人去侧栏的「大肥鱼」里看')
     assert.ok(!res.body.includes('现在叫醒她'), '旧页面不该还在（它打不开，留着就是死代码）')
 
     h.dispose?.()

@@ -602,7 +602,7 @@ function textOf(node, out = []) {
  */
 async function render(named) {
   const src = await readFile(CLIENT, 'utf8')
-  const body = src.slice(src.indexOf('function FishSection()'))
+  const body = src.slice(src.indexOf('function FishSection('))
   const names = [...body.matchAll(/const \[(\w*), *\w+\] = useState\(/g)].map((m) => m[1])
   assert.equal(names.length, (body.match(/useState\(/g) || []).length, '每个 useState 都要能对上名字')
   const init = {}

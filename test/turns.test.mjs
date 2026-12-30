@@ -2122,7 +2122,7 @@ for (const [name, home] of [
         assert.equal(events.filter((e) => e.type === 'utterance' && e.flags?.includes('uncommitted')).length, 3, '她的话进了事件流')
         assert.equal(events.filter((e) => e.type === 'meta' && String(e.text).startsWith('seen:')).length, 3, '他来过，一轮一条')
         assert.equal((await searchFrames(root, { query: '薄荷' })).rows.length, 3, '原文档案里翻得到')
-        assert.equal(logs.filter((l) => /屋子已经搬走了/.test(l)).length, 1, '日志一分钟最多一行')
+        assert.equal(logs.filter((l) => /屋子已经搬走了/.test(l)).length, 1, '日志十分钟最多一行')
       } finally {
         off()
       }
