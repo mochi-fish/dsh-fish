@@ -12,6 +12,9 @@
  */
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import { mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 
 import {
   FISH_SOURCE_KIND,
@@ -22,6 +25,7 @@ import {
   reviveIfBlank,
 } from '../lib/deliver.js'
 import { classifyMessage } from '../lib/turns.js'
+import { noteScene, sceneOf } from '../lib/shared.js'
 
 /** 假 sessionController：能给出 agent，也能不给。 */
 function fakeSc({ agent, error } = {}) {
@@ -182,6 +186,58 @@ test('没有会话 id 直接拒绝，不去碰宿主', async () => {
   const out = await deliverWake({}, fakeSc({ agent }), '')
   assert.equal(out.ok, false)
   assert.equal(agent.got.length, 0)
+})
+
+test('自醒投递：主人在书房会话里的自醒记成书房（issue #304）', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'fish-wake-scene-'))
+  try {
+    await writeFile(join(root, 'home.json'), JSON.stringify({ sessionId: 'session-issue304-home' }))
+    const agent = fakeAgent({ id: 'session-issue304-home' })
+    const out = await deliverWake({}, fakeSc({ agent }), 'session-issue304-home', { root, rpcId: 'wake-home' })
+    assert.equal(out.ok, true)
+    assert.equal(sceneOf(root, 'session-issue304-home'), 'desk', '没有 user/message，自醒也该知道这是书房')
+  } finally {
+    await rm(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 })
+  }
+})
+
+test('自醒投递：别的会话、channels 里的房间和上一轮群聊都不记成书房', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'fish-wake-scene-'))
+  try {
+    await writeFile(join(root, 'home.json'), JSON.stringify({ sessionId: 'session-issue304-home-2' }))
+    await writeFile(join(root, 'channels.json'), JSON.stringify({
+      version: 1,
+      list: [{ key: 'qq:group:1', scene: 'group', sessionId: 'session-issue304-group' }],
+    }))
+    const other = fakeAgent({ id: 'session-issue304-other' })
+    await deliverWake({}, fakeSc({ agent: other }), 'session-issue304-other', { root })
+    assert.equal(sceneOf(root, 'session-issue304-other'), '', '不在 home.json 里的会话不能靠自醒拿到书房')
+    const group = fakeAgent({ id: 'session-issue304-group' })
+    await deliverWake({}, fakeSc({ agent: group }), 'session-issue304-group', { root })
+    assert.equal(sceneOf(root, 'session-issue304-group'), 'group', 'channels 里的群房也不能被改记成书房')
+    noteScene('session-issue304-home-2', 'group')
+    const home = fakeAgent({ id: 'session-issue304-home-2' })
+    await deliverWake({}, fakeSc({ agent: home }), 'session-issue304-home-2', { root })
+    assert.equal(sceneOf(root, 'session-issue304-home-2'), 'group', '上一轮明确是群聊时，不能因为叫醒而改口')
+  } finally {
+    await rm(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 })
+  }
+})
+
+test('自醒投递：channels 里登记过的会话即使是家也不记成书房', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'fish-wake-scene-'))
+  try {
+    await writeFile(join(root, 'home.json'), JSON.stringify({ sessionId: 'session-issue304-home-3' }))
+    await writeFile(join(root, 'channels.json'), JSON.stringify({
+      version: 1,
+      list: [{ key: 'qq:group:2', scene: 'group', sessionId: 'session-issue304-home-3' }],
+    }))
+    const agent = fakeAgent({ id: 'session-issue304-home-3' })
+    await deliverWake({}, fakeSc({ agent }), 'session-issue304-home-3', { root })
+    assert.equal(sceneOf(root, 'session-issue304-home-3'), 'group', '登记表里写的是群房，家也不能替它翻案')
+  } finally {
+    await rm(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 })
+  }
 })
 
 // ---- 退路不能再造空壳（2026-11-06 换房报告） ----
