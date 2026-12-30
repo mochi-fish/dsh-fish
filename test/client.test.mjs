@@ -62,7 +62,7 @@ function textOf(node, out = []) {
   return out
 }
 
-async function loadClient({ react }) {
+async function loadClient({ react, document: givenDocument }) {
   const src = await readFile(CLIENT, 'utf8')
   const loaded = []
   const window = {
@@ -72,7 +72,7 @@ async function loadClient({ react }) {
   }
   // 客户端文件是**脚本**不是模块：用 Function 在当前作用域里跑，把 window 与 require 注进去
   const fn = new Function('window', 'require', 'document', src)
-  const document = {
+  const document = givenDocument || {
     querySelector: () => null,
     createElement: () => ({ setAttribute() {}, textContent: '' }),
     head: { appendChild() {} },
@@ -125,6 +125,39 @@ test('观测站关着时不摆入口（默认关，2026-12-04）', async () => {
   }
 })
 
+test('观测站入口真的点得开：PR301 把弹层搬进控制台外壳后不能丢这个函数（2026-12-30）', async () => {
+  // 这个按钮从设置页挪进 00-zconsole 外壳里，函数作用域跟着变了；
+  // 只断言 onClick 是函数（上一条）抓不到点下去 ReferenceError，所以真点一次。
+  const appended = []
+  let shown = 0
+  const document = {
+    querySelector: () => null,
+    createElement: () => ({
+      style: {},
+      setAttribute() {},
+      append() {},
+      addEventListener() {},
+      showModal() { shown += 1 },
+      close() {},
+      remove() {},
+      focus() {},
+    }),
+    body: { appendChild(node) { appended.push(node) } },
+    head: { appendChild() {} },
+  }
+  const react = fakeReact({ 0: stateWith({ webui: { enabled: true } }) })
+  const { exports } = await loadClient({ react, document })
+  const page = exports.FishSection()
+  const collect = (node) => [...(node?.props?.className === 'webui-entry' ? [node] : []),
+    ...(node?.children ?? []).flatMap(collect)]
+  const [entry] = collect(page)
+  let prevented = false
+  entry.props.onClick({ preventDefault() { prevented = true }, currentTarget: { focus() {} } })
+  assert.equal(prevented, true)
+  assert.equal(appended.length, 1)
+  assert.equal(shown, 1, '要真的把 dialog 打开')
+})
+
 
 test('设置页不再画会话压力图，压力入口挪到对话页（2026-11-17 用户 m02888）', async () => {
   const react = fakeReact({})
@@ -158,12 +191,14 @@ test('压力胶囊点得开：reload 三件套必须接住，弹层用固定定�
 })
 
 /** 真的 apply 一次，收下它登记的每一样，和它放进控制台册子里的那一节 */
-async function applied(react = fakeReact()) {
+async function applied(react = fakeReact(), { open = true } = {}) {
   const { exports } = await loadClient({ react })
   const registered = []
   const disposers = []
+  const selected = []
   exports.apply({
     effect: (fn) => { disposers.push(fn()); return () => {} },
+    get: () => ({ selectPanel: (id) => { selected.push(id) } }),
     slots: {
       inject(name, fn, label) {
         assert.ok(String(label).includes('dsh-fish:'), label)
@@ -176,16 +211,60 @@ async function applied(react = fakeReact()) {
       },
     },
   })
+  if (open) {
+    const settings = registered.find((item) => item.meta.name === 'settings.section')
+    assert.ok(settings, '旧设置页要先登记，按钮才有地方放')
+    settings.Component({}).props.openConsole()
+  }
   const sections = globalThis[Symbol.for('mochi-fish.console')].sections
-  return { registered, section: sections.get('fish'), sections, dispose: () => disposers.forEach((off) => off?.()) }
+  return { registered, section: sections.get('fish'), sections, selected, dispose: () => disposers.forEach((off) => off?.()) }
 }
 
-test('apply 登记到侧栏的控制台，id 与 label 都对，「设置」里不再有一份', async () => {
-  // 2026-12-30：设置页从 settings.section 搬到侧栏的「大肥鱼」控制台。
-  // 对话页的小胶囊照旧（2026-11-17）。
-  const { registered, section, sections, dispose } = await applied()
+test('apply 先只登记旧设置页和压力胶囊；侧栏控制台等点了按钮才登记', async () => {
+  // 2026-12-30（用户 m00842）：旧「设置 → 大肥鱼」原样保留，只多一个打开按钮，
+  // 点了之后才在侧栏出现控制台。对对话页的小胶囊照旧（2026-11-17）。
+  const { exports } = await loadClient({ react: fakeReact() })
+  const registered = []
+  const disposers = []
+  const selected = []
+  exports.apply({
+    effect: (fn) => { disposers.push(fn()); return () => {} },
+    get: () => ({ selectPanel: (id) => { selected.push(id) } }),
+    slots: {
+      inject(name, fn, label) {
+        assert.ok(String(label).includes('dsh-fish:'), label)
+        fn()
+        return () => {}
+      },
+      register(meta, Component) {
+        registered.push({ meta, Component })
+        return () => {}
+      },
+    },
+  })
   assert.deepEqual(registered.map((item) => item.meta.name).sort(),
-    ['conversation.session.header.actions', 'main', 'plugins.bundle.config', 'sidebar.panellist', 'sidebar.panellist.trailing'])
+    ['conversation.session.header.actions', 'settings.section'])
+  const settings = registered.find((item) => item.meta.name === 'settings.section')
+  assert.equal(settings.meta.id, 'fish')
+  assert.equal(settings.meta.order, 7)
+  assert.equal(typeof settings.meta.label, 'function')
+  assert.equal(settings.meta.label(), '大肥鱼')
+  const sectionsBefore = globalThis[Symbol.for('mochi-fish.console')].sections
+  assert.equal(sectionsBefore.has('fish'), false, '没点按钮前侧栏不能有控制台')
+
+  const tree = settings.Component({})
+  assert.equal(tree.type, exports.FishSection, '旧设置页还是原来的页面组件')
+  assert.equal(typeof tree.props.openConsole, 'function')
+  tree.props.openConsole()
+  assert.deepEqual(registered.map((item) => item.meta.name).sort(),
+    ['conversation.session.header.actions', 'main', 'plugins.bundle.config', 'settings.section', 'sidebar.panellist', 'sidebar.panellist.trailing'])
+  assert.deepEqual(selected, ['mochi-fish'], '点开后停在侧栏控制台这一页')
+  disposers.forEach((off) => off?.())
+  assert.equal(sectionsBefore.has('fish'), false, '插件停了，控制台里不能留着它的页')
+})
+
+test('apply 点开后的控制台登记，id 与 label 都对，十页元数据不变', async () => {
+  const { registered, section, sections, dispose } = await applied()
 
   const entry = registered.find((item) => item.meta.name === 'sidebar.panellist')
   const page = registered.find((item) => item.meta.name === 'main')
@@ -198,6 +277,30 @@ test('apply 登记到侧栏的控制台，id 与 label 都对，「设置」里�
   assert.equal(section.pkg, '@ssamurias/dsh-fish')
   dispose()
   assert.equal(sections.has('fish'), false, '插件停了，控制台里不能留着它的页')
+})
+
+test('旧设置页只多一个「打开侧栏控制台」按钮，控制台里不显示', async () => {
+  const { exports } = await loadClient({ react: fakeReact({ 0: stateWith() }) })
+  const buttonsIn = (tree) => {
+    const out = []
+    const walk = (node) => {
+      if (!node || typeof node !== 'object') return
+      if (Array.isArray(node)) { node.forEach(walk); return }
+      if (node.type === 'button' && textOf(node).join('') === '打开侧栏控制台') out.push(node)
+      ;(node.children || []).forEach(walk)
+    }
+    walk(tree)
+    return out
+  }
+  let opened = 0
+  const oldPage = exports.FishSection({ openConsole: () => { opened += 1 } })
+  const buttons = buttonsIn(oldPage)
+  assert.equal(buttons.length, 1)
+  buttons[0].props.onClick()
+  assert.equal(opened, 1)
+
+  assert.equal(buttonsIn(exports.FishSection({ page: 'now' })).length, 0, '控制台里不再重复这个按钮')
+  assert.equal(buttonsIn(exports.FishSection()).length, 0, '没有打开回调的旧页面（比如旧测试）不凭空多按钮')
 })
 
 test('控制台里十页一页不少，顺序不变，每一页都画得出来，自己不再画标题和页签', async () => {

@@ -78,7 +78,7 @@ dsh plugin --profile <profile> add "github:mochi-fish/dsh-fish"
 - Open the desktop app once before you install into it: it creates its own profile on first start, and installing earlier fails. A `dsh` installed with npm cannot change the desktop profile. We have not checked where the macOS desktop app keeps its command line.
 - **On the day of a release**, newer pnpm versions skip the brand-new version and install the previous one. To get the new one right away, name it: `"@ssamurias/dsh-fish@<version>"`.
 
-Ensure `@ssamurias/dsh-fish` (full scoped name) is listed in both `dependencies` and `dsh.profile.bundles` of your profile's `package.json` alongside `@deepseek-ai/dsh-web-app`, then restart DSH and open **大肥鱼 in the sidebar** (1.4.6 and earlier: Settings → 大肥鱼). Run the zero-dependency health check anytime. The script ships inside the installed package, so use the full path (`<DSH_HOME>` is the DSH data directory, `~/.dsh` unless you moved it):
+Ensure `@ssamurias/dsh-fish` (full scoped name) is listed in both `dependencies` and `dsh.profile.bundles` of your profile's `package.json` alongside `@deepseek-ai/dsh-web-app`, then restart DSH, open **Settings → 大肥鱼**, and click **打开侧栏控制台** at the top of the page; after that, **大肥鱼** appears in the sidebar (click it again after reopening DSH). Run the zero-dependency health check anytime. The script ships inside the installed package, so use the full path (`<DSH_HOME>` is the DSH data directory, `~/.dsh` unless you moved it):
 
 ```bash
 node "<DSH_HOME>/profiles/<profile>/node_modules/@ssamurias/dsh-fish/tools/check-install.mjs"
