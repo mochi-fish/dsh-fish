@@ -3357,6 +3357,73 @@ test('桥没声明场次、正文是群消息转述：不从他人口中认他�
   })
 })
 
+// 2026-12-30：QQ 桥把他的私聊直接 prompt 进她的会话（rpcId 是 sys-im-qq-…-a），不走 /say、也不登记来源，
+// 这边按插件消息放下，他在 QQ 上说「以后叫我 X」就一直没人记。只补这一样：不涨轮数、不写「他来过」。
+const qqMsg = (text, mark = 'a', n = 1) => ({
+  type: 'user/message',
+  data: { id: `qq-${n}-${mark}`, role: 'user', content: [{ type: 'text', text }], source: { kind: 'user', rpcId: `sys-im-qq-1700000000001-${n}-${mark}` } },
+})
+const qqPrivate = (...said) => ['（QQ 私聊 · 主人 · qq:private:10001）', ...said].join('\n')
+
+test('他在 QQ 私聊里改口：记下来，但不算一轮、也不写「他来过」（2026-12-30）', async () => {
+  for (const [what, text] of [
+    ['平常话写法', qqPrivate('19:36 小满（QQ 10001）私聊你，这条编号 123：', '　　[图片:一只猫]以后叫我俊儇吧')],
+    ['攒成一轮的两条', qqPrivate('这个私聊里接连来了 2 条，攒成这一轮一起给你，按先后排：', '19:36 小满（QQ 10001）私聊你，这条编号 123：', '　　在吗', '19:37 小满（QQ 10001）私聊你，这条编号 124：', '　　以后叫我俊儇吧')],
+    ['信封写法', qqPrivate('<user_message qq="10001" nickname="小满" mid="123">', '以后叫我俊儇吧', '</user_message>')],
+  ]) {
+    await withNamedRoot(async (root, ctx) => {
+      ctx.emit('session/event', session(), qqMsg(text))
+      await settled()
+      const { events } = await readEvents(root)
+      assert.deepEqual(renameMetas(events).map((e) => e.text), [`${NAME_SET_PREFIX}俊儇`], what)
+      assert.equal(events.filter((e) => String(e.text).startsWith('seen:')).length, 0, `${what}：来没来过归桥管`)
+      assert.equal((await homeStatus(root)).turns, 0, `${what}：不涨轮数`)
+    })
+  }
+})
+
+test('QQ 上不能确定是他本人在私聊里说的，一律不改称呼（2026-12-30）', async () => {
+  const HEAD = '19:36 小满（QQ 10001）私聊你，这条编号 123：'
+  const SAID = '　　以后叫我阿满吧'
+  const cases = {
+    群里他自己说的: [['（QQ 群 示例群 · qq:group:20002）', '19:36 小满（QQ 10001，管理员）在群里说，这条编号 123：', SAID].join('\n'), 'a'],
+    群友说的: [['（QQ 群 示例群 · qq:group:20002）', '19:36 阿明（QQ 10002，成员）在群里@了你，这条编号 123：', SAID].join('\n'), 'm'],
+    来客的私聊: [['（QQ 私聊 · 阿明 · qq:private:10002）', '19:36 阿明（QQ 10002）私聊你，这条编号 123：', SAID].join('\n'), 'm'],
+    带着别人的话: [qqPrivate(HEAD, SAID), 'x'],
+    号对不上: [qqPrivate('19:36 阿明（QQ 10002）私聊你，这条编号 123：', SAID), 'a'],
+    信封上的号对不上: [qqPrivate('<user_message qq="10002" nickname="阿明" mid="1">', '以后叫我阿满吧', '</user_message>'), 'a'],
+    引用别人的话: [qqPrivate(HEAD, '　　引用了 阿明 的话：以后叫我阿满吧', '　　这人好好玩'), 'a'],
+    引用的老写法: [qqPrivate(HEAD, '　　[引用]阿明: 以后叫我阿满吧', '　　这人好好玩'), 'a'],
+    转发聊天记录: [qqPrivate(HEAD, '　　一段合并转发（编号 9）：', '　　阿明：以后叫我阿满吧'), 'a'],
+    桥自己加的几行: [qqPrivate(HEAD, '　　在吗', '他以前说过：', '以后叫我阿满吧'), 'a'],
+    没有抬头: [[HEAD, SAID].join('\n'), 'a'],
+    同一轮里混着群里的: [qqPrivate(HEAD, '　　在吗', '（QQ 群 示例群 · qq:group:20002）', '19:36 阿明（QQ 10002，成员）在群里说，这条编号 124：', SAID), 'a'],
+  }
+  for (const [what, [text, mark]] of Object.entries(cases)) {
+    await withNamedRoot(async (root, ctx) => {
+      ctx.emit('session/event', session(), qqMsg(text, mark))
+      await settled()
+      const { events } = await readEvents(root)
+      assert.equal(renameMetas(events).length, 0, what)
+      assert.equal(deriveSelf(events).name, '阿辰', what)
+    })
+  }
+  // 不是她的会话；填了 bridge.ownerIds 而号不在里面
+  await withNamedRoot(async (root, ctx) => {
+    ctx.emit('session/event', session('s-other'), qqMsg(qqPrivate(HEAD, SAID)))
+    await settled()
+    assert.equal(renameMetas((await readEvents(root)).events).length, 0, '别的会话')
+    await writeCfg(root, { bridge: { ownerIds: ['10009'] } })
+    ctx.emit('session/event', session(), qqMsg(qqPrivate(HEAD, SAID), 'a', 2))
+    await settled()
+    assert.equal(renameMetas((await readEvents(root)).events).length, 0, '名单里没有这个号')
+    await writeCfg(root, { bridge: { ownerIds: ['10001'] } })
+    ctx.emit('session/event', session(), qqMsg(qqPrivate(HEAD, SAID), 'a', 3))
+    await settled()
+    assert.equal(renameMetas((await readEvents(root)).events).length, 1, '名单里有这个号就照记')
+  })
+})
+
 test('家里和桥房各有一轮同时没结清：两轮各自结账，不互相覆盖（审计 G04-01）', async () => {
   const root = await tmpRoot()
   const BRIDGE = 's-bridge-g04'
