@@ -294,3 +294,76 @@ test('提到来信抬头不算：句中、引用、代码块、长得像的普�
   ]
   for (const s of cases) assert.equal(stripTranscriptTail(s), s, `不该动：${s}`)
 })
+
+test('直播、我的世界、桌面这些来信抬头也认（2026-12-30）', () => {
+  const real = '嗯，说了「明天见」。'
+  for (const fake of [
+    '（直播 · live:danmaku）\n【直播间】\n- 弹幕 "小鹿"："主播晚上好"',
+    '【直播间】\n- 礼物 "小鹿"："小花花 3 个"（一共 0.3 元）',
+    '【游戏公屏】\n- "Steve_01"："谁有铁"',
+    '【导播】冷场了，找点新话题说两句。',
+    '【导播】主人想请你说这句："明天休息"。你认就直接用自己的话跟观众说',
+    '【想起来了】你问自己"阿满是谁"，平时的你说：常来的观众',
+    '【通话】你说到「那只猫后来」就被打断了。\n主人：你刚说什么',
+    '（MC 公屏 · mc:chat）\n<Steve_01> 谁有铁',
+    '（MC 私聊 · 小满（Steve_01） · mc:Steve_01）\n来一下',
+    '（杀戮尖塔 · sts:game）\n第 3 回合',
+    '（VRChat · vrc:chatbox）\n有人进来了',
+    '（桌面 · 小满直接打的，写在这里小满看得到）\n在吗',
+    '（Claude（替主人搭 QQ 路由、帮手、回复器这些的那个 AI，不是主人） · claude:desk）\n路由换好了',
+    '（教学模式 · 主人 · qq:private:10001）\n刚才那句换个说法',
+  ]) {
+    assert.equal(stripTranscriptTail(`${real}\n\n${fake}`), real, fake)
+    assert.equal(stripTranscriptTail(`${real}\n${fake}`), real, fake)
+  }
+})
+
+test('拿这些抬头当小标题、在句子里提到、贴在引用和代码块里，都不动（2026-12-30）', () => {
+  for (const s of [
+    '【直播间】今天人好多。',
+    '【直播间】\n- 今天来了三个新朋友\n- 有人送了花',
+    '【直播间】\n\n今天聊了什么：',
+    '【游戏公屏】\n有人问我要铁。',
+    '【游戏】\n- 挖到铁了\n- 天黑了',
+    '【导播】说开播了，我就去打招呼。',
+    '【通话】记录我放本子里了。',
+    '【想起来了】原来是他。',
+    '- 弹幕 "小鹿"："主播晚上好"',
+    '（MC 里天黑了）',
+    '（桌面 · 有点乱）',
+    '（直播 · live:danmaku）这个括号是程序写的。',
+    '那行写着（桌面 · 主人直接打的，写在这里主人看得到），我就知道是你。',
+    '> （MC 公屏 · mc:chat）',
+    '> 【导播】开播了。跟大家打个招呼。',
+    '直播那边递来的长这样：\n```\n（直播 · live:danmaku）\n【直播间】\n- 弹幕 "小鹿"："晚上好"\n```\n就这样。',
+  ]) assert.equal(stripTranscriptTail(s), s, `不该动：${s}`)
+})
+
+test('user 开头、但是在讲这个词的句子不切（2026-12-30）', () => {
+  // 原来只要行首是 user 加空格加汉字，就从这一行起整段切掉
+  for (const s of [
+    'user 这个词在代码里是小写的。',
+    'user 和 assistant 是两种角色。',
+    'user、assistant、system，一共三种。',
+    'user 的头像还没换，我提醒过一次。',
+    'user的头像还没换。',
+    'user 字段填错了，改成你的就行。',
+    'user（用户）在这里就是你。',
+    '你看这两个词：\nuser 是用户的意思\nassistant 是助手的意思\n都不是我',
+    'human 指的是人类。',
+    '用户 ID 填错了，应该是 7 位。',
+    '用户 A 和用户 B 都登不上。',
+  ]) assert.equal(stripTranscriptTail(s), s, `不该动：${s}`)
+  // 分不清是在讲这个词、还是替对方说话的，照旧切
+  for (const s of ['user 是谁啊', 'user 的确是这样', 'user 的话我都记着', 'user 和你一起去', 'user 这个好看吗', 'user 3点见', '用户 3点见', '用户 A了一把']) {
+    assert.equal(stripTranscriptTail(`好\n${s}`), '好', `该切：${s}`)
+  }
+})
+
+test('代码块里的 user: 是她贴给人看的，不切（2026-12-30）', () => {
+  for (const s of [
+    '配置这样写：\n```yaml\nuser: xiaoman\npassword: "***"\n```\n保存就行。',
+    '对话是这样存的：\n~~~\nuser: 你好\nassistant: 在\n~~~\n看懂了吗',
+  ]) assert.equal(stripTranscriptTail(s), s, `不该动：${s}`)
+  assert.equal(stripTranscriptTail('```\nuser: a\n```\n改好了。\nuser 谢谢'), '```\nuser: a\n```\n改好了。', '代码块后面的照切')
+})
