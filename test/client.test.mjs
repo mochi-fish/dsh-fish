@@ -62,7 +62,7 @@ function textOf(node, out = []) {
   return out
 }
 
-async function loadClient({ react, document: givenDocument }) {
+async function loadClient({ react, document: givenDocument, localStorage: givenStorage }) {
   const src = await readFile(CLIENT, 'utf8')
   const loaded = []
   const window = {
@@ -71,7 +71,7 @@ async function loadClient({ react, document: givenDocument }) {
     },
   }
   // 客户端文件是**脚本**不是模块：用 Function 在当前作用域里跑，把 window 与 require 注进去
-  const fn = new Function('window', 'require', 'document', src)
+  const fn = new Function('window', 'require', 'document', 'localStorage', src)
   const document = givenDocument || {
     querySelector: () => null,
     createElement: () => ({ setAttribute() {}, textContent: '' }),
@@ -80,7 +80,7 @@ async function loadClient({ react, document: givenDocument }) {
   fn(window, (id) => {
     if (id === 'react') return react
     throw new Error(`unexpected require: ${id}`)
-  }, document)
+  }, document, givenStorage)
 
   assert.equal(loaded.length, 1, '必须调用一次 window.__ModuleLoader__.load')
   const spec = loaded[0]
@@ -191,8 +191,8 @@ test('压力胶囊点得开：reload 三件套必须接住，弹层用固定定�
 })
 
 /** 真的 apply 一次，收下它登记的每一样，和它放进控制台册子里的那一节 */
-async function applied(react = fakeReact(), { open = true } = {}) {
-  const { exports } = await loadClient({ react })
+async function applied(react = fakeReact(), { open = true, storage } = {}) {
+  const { exports } = await loadClient({ react, localStorage: storage })
   const registered = []
   const disposers = []
   const selected = []
@@ -263,6 +263,30 @@ test('apply 先只登记旧设置页和压力胶囊；侧栏控制台等点了�
   assert.deepEqual(selected, ['mochi-fish'], '点开后停在侧栏控制台这一页')
   disposers.forEach((off) => off?.())
   assert.equal(sectionsBefore.has('fish'), false, '插件停了，控制台里不能留着它的页')
+})
+
+test('点开过侧栏控制台后本机会记住，下次启动直接挂上侧栏', async () => {
+  // 2026-12-30（用户 m01437）：点一次以后不用每次重启再点；没点过仍要先点。
+  const store = new Map()
+  const storage = {
+    getItem: (key) => store.has(key) ? store.get(key) : null,
+    setItem: (key, value) => { store.set(key, String(value)) },
+  }
+  const first = await applied(fakeReact(), { open: false, storage })
+  assert.equal(first.registered.some((item) => item.meta.name === 'main'), false, '没点过不能自己出现')
+  assert.equal(store.get('mochi-fish.console.on'), undefined)
+  const settings = first.registered.find((item) => item.meta.name === 'settings.section')
+  settings.Component({}).props.openConsole()
+  assert.equal(store.get('mochi-fish.console.on'), '1', '点开一次要把记号留在本机')
+  assert.equal(first.registered.some((item) => item.meta.name === 'main'), true, '这次点开就挂上侧栏')
+  first.dispose()
+
+  const second = await applied(fakeReact(), { open: false, storage })
+  const names = second.registered.map((item) => item.meta.name)
+  assert.ok(names.includes('settings.section'), '旧设置页仍保留')
+  assert.ok(names.includes('main') && names.includes('sidebar.panellist'), '上次点过，这次启动直接挂上侧栏')
+  assert.deepEqual(second.selected, [], '启动时只挂上，不替用户跳页')
+  second.dispose()
 })
 
 test('apply 点开后的控制台登记，id 与 label 都对，十页元数据不变', async () => {
