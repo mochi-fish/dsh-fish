@@ -128,7 +128,7 @@ dsh plugin --profile <profile> add "link:<本目录绝对路径>"
 
 1. **依赖与 `bundles` 必须成对**：profile 的 `package.json` 里 `dependencies` 与 `dsh.profile.bundles` 都必须有带 scope 的完整包名 **`@ssamurias/dsh-fish`**（不能是裸名 `dsh-fish`，否则下次 `pnpm` 清理会删包或导致客户端界面静默不加载）。
 2. **全新 profile 需包含 `@deepseek-ai/dsh-web-app`**：只装 `dsh-base` 会停在 `pending (waiting for services: sessionController, webServer)`。
-3. **重启 DSH**，打开**侧栏的「大肥鱼」**即可进入观测台（1.4.6 和更早的在「设置 → 大肥鱼」）；亦可随时运行零依赖安装体检。脚本在装好的包里，要写全路径（`<DSH_HOME>` 是 DSH 的数据目录，没改过就是 `~/.dsh`）：
+3. **重启 DSH**，打开**「设置 → 大肥鱼」**，点页面顶部的**打开侧栏控制台**后，侧栏就会出现「大肥鱼」控制台（点一次本机会记住，重启后仍在）；亦可随时运行零依赖安装体检。脚本在装好的包里，要写全路径（`<DSH_HOME>` 是 DSH 的数据目录，没改过就是 `~/.dsh`）：
    ```bash
    node "<DSH_HOME>/profiles/<profile>/node_modules/@ssamurias/dsh-fish/tools/check-install.mjs"
    ```
@@ -389,7 +389,7 @@ dsh plugin --profile <profile> add "link:<本目录绝对路径>"
 
 ## 🔭 观测台、自检与运行日志
 
-打开**侧栏的「大肥鱼」**即可进入内置观测台（1.4.6 和更早的在「设置 → 大肥鱼」；受宿主连接信任栅栏保护，不支持在外部浏览器直接裸敲 `/dsh-fish`）：
+打开**「设置 → 大肥鱼」**，点页面顶部的**打开侧栏控制台**，之后就能从**侧栏的「大肥鱼」**进入内置观测台；侧栏底部可切换**界面大小：紧凑 / 标准 / 大**（点一次本机会记住，重启后仍在；受宿主连接信任栅栏保护，不支持在外部浏览器直接裸敲 `/dsh-fish`）：
 
 在「旧话提醒」里，可以分别选择聊天时提示旧话、聊天时提示未了事项、读材料时提示未了事项。总开关会保留分项选择。接入外部记忆后，旧判断默认暂停，可在这里单独开启。详见[记忆后端协议](https://github.com/mochi-fish/dsh-fish/blob/main/docs/记忆后端协议.md)。
 
@@ -436,7 +436,7 @@ dsh plugin --profile <profile> add "link:<本目录绝对路径>"
 lib/        插件本体，249 个模块。入口是 index.js，她看到的那段提示词在 persona.js，
             她唯一的写入口是 capture.js，判断规则的四层在 rules.js，默认值只在 settings.js，
             契约类型在 types.d.ts；浏览器那半边在 client.js（分片源码在 lib/client/）
-test/       351 个测试文件，node --test 直接跑，全量 5119 条
+test/       353 个测试文件，node --test 直接跑，全量 5145 条
 media/      README 与设置页用到的图
 scripts/    安装迁移与前端拼接脚本（fix-legacy-link.mjs、build-client.mjs）
 tools/      命令行自检（check-install.mjs，零依赖，插件没加载也能跑）
@@ -457,7 +457,7 @@ node --test
   接第三方桥、素材工具或记忆后端之前，先看 [第三方适配指南](https://github.com/mochi-fish/dsh-fish/blob/main/docs/第三方适配指南.md)、[插件扩展与接入](https://github.com/mochi-fish/dsh-fish/blob/main/docs/插件扩展与接入.md)、[记忆后端协议](https://github.com/mochi-fish/dsh-fish/blob/main/docs/记忆后端协议.md) 与 [外接扩展插件适配规则](https://github.com/mochi-fish/dsh-fish/blob/main/docs/外接扩展插件适配规则.md)；记忆后端的连接只能由你在 fish 设置页确认。
   第三方文档的总入口在 **[docs/README](https://github.com/mochi-fish/dsh-fish/blob/main/docs/README.md)**：先读指南，再按「加工具 / 送素材 / 接桥 / 换记忆后端 / 改界面」挑对应契约。
 - **白名单不会被人一次请求整份换掉（1.1.7）**：外部脚本提交的名单少了盘上原有的工具时默认挡下（409），只在设置页里由你亲手删、亲手保存才生效；真删掉的那次会在日志里留下少了哪几个。「装了但没放行」那一块还多了「补齐 N / 全部补齐 N」，只往框里加、不替你去掉。
-- **别的插件报上来的工具，默认先不放行（1.4.6 之后）**：设置页「她能用的工具」里列着谁报了哪些、此刻放行了没有；打开那里那颗「插件报上来的工具自动放行」（`tools.fromPlugins`，默认关）后，插件自己说明哪几件是给她用的，装上就能用。能跑命令、改文件、装插件、派活的工具（如 `bash`、`subagent`、`workflow`）谁报都不自动放；关着就只看白名单。报上来的工具只在你说话、或者她自己起头的那一轮能用；群友、来客、认不清是谁说的那几轮，没装按轮判的门时先收着（回话用的 `im_send`、压缩上下文用的 `compress`，还有弹幕那几轮里直播要用的那几样除外）。插件自己的工具说明进入她的提示词前也会过一遍 guard，冒充系统指令或想改设定的行会被拿掉。
+- **别的插件报上来的工具，默认先不放行（1.4.6 之后）**：只对专门对接了 `dsh-fish/tools` 报名事件、自己报上工具名的插件生效；没对接的插件装了也不会自动加进来，仍要在白名单里手填。设置页「她能用的工具」里列着谁报了哪些、此刻放行了没有；打开那里那颗「插件报上来的工具自动放行」（`tools.fromPlugins`，默认关）后，报上来的工具就放行。能跑命令、改文件、装插件、派活的工具（如 `bash`、`subagent`、`workflow`）谁报都不自动放；关着只是回到只看白名单，不是关闭「工具面收窄」。报上来的工具只在你说话、或者她自己起头的那一轮能用；群友、来客、认不清是谁说的那几轮，没装按轮判的门时先收着（回话用的 `im_send`、压缩上下文用的 `compress`，还有弹幕那几轮里直播要用的那几样除外）。插件自己的工具说明进入她的提示词前也会过一遍 guard，冒充系统指令或想改设定的行会被拿掉。
 - **放行的工具可以各写一句「什么时候想起它」（1.1.9）**：设置页白名单下面，一行一条「工具名=什么时候用」，最多念 8 条；只写处境、不写参数。另修好「新建或换房之后她的工具面被宿主默认 preset 吃空」——留空一律按 `standard` 建，宿主不认时回落并在日志里写明。
 - **发布到 npm 的独立兼容插件**：在独立仓库维护发包，遵守 **[插件约定（docs/插件约定.md）](https://github.com/mochi-fish/dsh-fish/blob/main/docs/%E6%8F%92%E4%BB%B6%E7%BA%A6%E5%AE%9A.md)**（必填 `keywords: ["dsh-plugin"]`、`engines.dsh`、不写安装期脚本、不改她的数据也不做人格入口）；结构化素材形状见 **[素材契约（docs/素材契约.md）](https://github.com/mochi-fish/dsh-fish/blob/main/docs/%E7%B4%A0%E6%9D%90%E5%A5%91%E7%BA%A6.md)**。目前通用第三方工具返回值不会自动进入素材流，须有具体来源接线。
 - **卸载与歇息**：卸载执行 `dsh plugin --profile <profile> remove @ssamurias/dsh-fish`（`~/.dsh-fish/` 记忆原样保留）；只想让她暂时歇着，把「每天醒几次」设为 `0` 即进入零后台活动状态。

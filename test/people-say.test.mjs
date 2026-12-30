@@ -515,3 +515,27 @@ test('/say 没标 relay：账本那句不带标记，递给她的话也不写「
     assert.doesNotMatch(sent, /转来的/)
   } finally { await rm(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }) }
 })
+
+test('她这一轮既说了正文、又用 growth_commit 记了判断：said 只发说出口的正文', async () => {
+  const root = await tmpRoot()
+  try {
+    await seed(root)
+    await config(root, { enabled: false })
+    const { ctx, emit } = fakeCtx()
+    speak(ctx, emit, '这是我对你说的话。')
+    const deliver = ctx.sessionController.prompt
+    ctx.sessionController.prompt = async (req) => {
+      await appendEvent(
+        { type: 'utterance', text: '这是她心里记下的判断。' },
+        { day: 1, stage: 1, source: 'tool' },
+        root,
+      )
+      return deliver(req)
+    }
+    const r = await sayToHer(ctx, '在吗', { root, waitMs: 5_000, channel: 'qq-group:1', scene: 'group', speaker: '张三' })
+    assert.equal(r.ok, true)
+    assert.deepEqual(r.said.map((s) => s.text), ['这是我对你说的话。'], '内心判断不能并进给桥的 said')
+    assert.equal(r.herReply, '这是我对你说的话。')
+    assert.ok(!r.herReply.includes('心里记下的判断'))
+  } finally { await rm(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }) }
+})

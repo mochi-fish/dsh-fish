@@ -20,6 +20,8 @@ import { normalizeConfig, dateKey } from '../lib/settings.js'
 import { getWakeSection, clearWakeSection } from '../lib/identity.js'
 import { registerCapture } from '../lib/capture.js'
 import { inWake } from '../lib/wakewin.js'
+import { WAKE_NOTICE_EVENT } from '../lib/deliver.js'
+import { addNote } from '../lib/note.js'
 
 const at = (h, m, day = 29) => new Date(2026, 9, day, h, m).getTime()
 const wakeEv = (t, dk = '2026-10-29') => ({ type: 'meta', text: `wake:${dk} x`, ts: new Date(t).toISOString() })
@@ -59,11 +61,15 @@ test('nextWakeAt：今天还没醒过不拦；醒过之后把剩下的摊到时�
 function fakeHost(onCreate) {
   const listeners = []
   const prompts = []
+  const wakeNotices = []
   const ctx = {
     on: (ev, fn) => {
       if (ev !== 'session/event') return () => {}
       listeners.push(fn)
       return () => { const i = listeners.indexOf(fn); if (i >= 0) listeners.splice(i, 1) }
+    },
+    emit: (name, payload) => {
+      if (name === WAKE_NOTICE_EVENT) wakeNotices.push(payload)
     },
     sessionController: {
       create: async () => { await onCreate?.(); throw new Error('exists') },
@@ -83,7 +89,8 @@ function fakeHost(onCreate) {
     },
   }
   const emit = (type) => { for (const fn of [...listeners]) fn({ id: 's-main' }, { type }) }
-  return { ctx, prompts, emit, listeners }
+  const emitEvent = (event) => { for (const fn of [...listeners]) fn({ header: { id: 's-main' }, id: 's-main' }, event) }
+  return { ctx, prompts, wakeNotices, emit, emitEvent, listeners }
 }
 
 async function withRoot(fn, baseNow = null) {
@@ -163,6 +170,27 @@ test('叫醒一直失败：不再每分钟试一次、写一行', async () => {
   })
 })
 
+test('醒来轮通知：定时醒来把这一轮主包摆的便条数一起告诉外部插件（issue #310）', async () => {
+  await withRoot(async (root) => {
+    const today = dateKey(new Date(Date.now()))
+    const added = await addNote(root, { text: '今天要把伞带上', due: today })
+    assert.equal(added.ok, true)
+    const h = fakeHost()
+    const s = startScheduler(h.ctx, { root, sessionId: 's-main', log: () => {} })
+    try {
+      await s.tick()
+      assert.equal(h.prompts.length, 1)
+      assert.equal(h.wakeNotices.length, 1)
+      assert.equal(h.wakeNotices[0].sessionId, 's-main')
+      assert.equal(h.wakeNotices[0].rpcId, h.prompts[0].req.message.source.rpcId)
+      assert.equal(h.wakeNotices[0].noteCount, 1)
+      assert.equal(h.wakeNotices[0].anchorReview, false)
+    } finally {
+      s.dispose()
+    }
+  })
+})
+
 test('落点之后不再一分钟一个地连着叫；第二次等时间到、也等她说完', async () => {
   // 固定在中午跑：这个用例要跨过「第二次落点」，贴着午夜跑会撞上换日、配额重算。
   await withRoot(async (root, { advance, sleep }) => {
@@ -173,7 +201,13 @@ test('落点之后不再一分钟一个地连着叫；第二次等时间到、�
       assert.equal(h.prompts.length, 1, '落点到了醒第一次')
       assert.match(h.prompts[0].section, /这一轮是你自己的/, '递进去时处境还在（叫醒说明常驻 system 段，不再随处境走）')
       assert.equal(h.prompts[0].req.message.source.label, '定时醒来')
-      h.emit('turn/start'); h.emit('turn/end')
+      let seq = 0
+      const begin = (rpcId) => {
+        h.emitEvent({ type: 'user/message', seq: ++seq, data: { source: { rpcId } } })
+        h.emitEvent({ type: 'turn/start', seq: ++seq })
+      }
+      const end = () => h.emitEvent({ type: 'turn/end', seq: ++seq })
+      begin(h.prompts[0].req.message.source.rpcId); end()
       assert.equal(getWakeSection(), '', '这一轮结束处境撤掉')
 
       advance(61_000); await s.tick()
@@ -184,18 +218,18 @@ test('落点之后不再一分钟一个地连着叫；第二次等时间到、�
       assert.ok(due >= Date.now() + 40 * 60_000, '第二次至少隔开几十分钟')
 
       advance(due - Date.now() + 1000)
-      h.emit('turn/start') // 到点时她正在跟人说话
+      h.emitEvent({ type: 'turn/start', seq: ++seq }) // 到点时她正在跟人说话
       await s.tick()
       assert.equal(h.prompts.length, 1, '她正在说话：先不叫')
-      h.emit('turn/end')
+      end()
       advance(61_000); await s.tick()
       assert.equal(h.prompts.length, 2, '她说完了再叫第二次')
       assert.equal(h.prompts[1].req.message.source.label, '定时醒来')
 
-      h.emit('turn/start') // 第二次醒来的这一轮迟迟没结束
+      begin(h.prompts[1].req.message.source.rpcId) // 第二次醒来的这一轮迟迟没结束
       await sleep(40)
       assert.notEqual(getWakeSection(), '', '90 秒兜底到点但这一轮还在：处境不抽走')
-      h.emit('turn/end')
+      end()
       assert.equal(getWakeSection(), '', '这一轮结束才撤')
 
       advance(6 * 3600_000); await s.tick()
@@ -383,8 +417,10 @@ test('审计 G13-04：这一轮结束收尾时立刻摘掉叫醒监听，不等 
     try {
       await s.tick()
       assert.equal(h.prompts.length, 1)
-      h.emit('turn/start')
-      h.emit('turn/end')
+      const rpcId = h.prompts[0].req.message.source.rpcId
+      h.emitEvent({ type: 'user/message', seq: 1, data: { source: { rpcId } } })
+      h.emitEvent({ type: 'turn/start', seq: 2 })
+      h.emitEvent({ type: 'turn/end', seq: 3 })
       assert.equal(h.listeners.length, 1, '叫醒监听在 done 后应立即 off，只剩忙闲监听')
     } finally {
       s.dispose()

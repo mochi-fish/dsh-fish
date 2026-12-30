@@ -31,6 +31,7 @@ import {
   HANDOFF_SECTION,
   HANDOFF_ORDER,
   HOST_PERSONA_SECTION,
+  HOST_SECTION_GONE,
   IDENTITY_ORDER,
   IDENTITY_SECTION,
   NOTES_TAIL_SHOWN,
@@ -1057,10 +1058,11 @@ test('trimToolDocs：0.4 的进度播报 / checkout 说明 / @ 文件引用规�
   ].sort())
   // 留一份空的，DSH 才会把历史里以前那份撤掉（换插件之前的会话里写过）；看工具表摘的不留，她的工具会按轮收放
   assert.deepEqual(out.sections.filter((s) => s.text === ''), [
-    { name: 'behavior:progress-updates', order: 9000, text: '' },
-    { name: 'harness:source', order: 500, text: '' },
-    { name: 'context:file-reference', order: 600, text: '' },
+    { name: 'behavior:progress-updates', order: 9000, text: '', replacement: HOST_SECTION_GONE },
+    { name: 'harness:source', order: 500, text: '', replacement: HOST_SECTION_GONE },
+    { name: 'context:file-reference', order: 600, text: '', replacement: HOST_SECTION_GONE },
   ])
+  assert.equal(HOST_SECTION_GONE, '（先前那段说明，这会儿不算了。）', '不拿英文内部段名给她看')
 })
 
 test('trimToolDocs：0.4 新段名字像但正文签名对不上时留着（宁可多留）', () => {
@@ -1448,6 +1450,12 @@ test('2026-12-30：她的话里带 {{…}} 也不会被宿主当成变量，占�
   assert.equal(bare[REFLECTIONS_SECTION].text + bare[BELIEFS_SECTION].text, '')
   assert.equal(bare[REFLECTIONS_SECTION].replacement, REFLECTIONS_GONE)
   assert.equal(bare[BELIEFS_SECTION].replacement, BELIEFS_GONE)
+})
+
+test('空段的撤回话只说不算了，不把提示词怎么拆段摊给她看（2026-12-30，用户 m00286）', () => {
+  assert.equal(REFLECTIONS_GONE, '（先前那些话，这会儿不算了。）')
+  assert.equal(BELIEFS_GONE, '（先前那些话，这会儿不算了。）')
+  assert.doesNotMatch(REFLECTIONS_GONE, /单列|那几节|不摆|清单/)
 })
 
 test('attachAssembleFix：整改过程炸了也必须原样放行（不能让她一整轮没有系统提示词）', async () => {
@@ -1867,6 +1875,35 @@ test('reorderVolatile：只抖一次不算「一直在变」', () => {
   const out = make('二')
   assert.equal(reorderVolatile(out, { key }), 0, '三次里只变了一次：不挪')
   assert.equal(out.sections[0].order, 700)
+})
+
+test('reorderVolatile：长期不在的段把格子让出来，新来的用空格也不撞号（2026-12-30）', () => {
+  const key = 'vol-slot-reclaim'
+  let tick = 0
+  const make = (...names) => ({
+    sections: [
+      { name: 'harness:identity', order: 0, text: 'h' },
+      ...names.map((name) => ({ name, order: 20000, text: `${name} 第 ${tick} 版 ${'长'.repeat(name === 'big' ? 90 : 5)}` })),
+    ],
+  })
+  const orderOf = (assembly, name) => assembly.sections.find((s) => s.name === name)?.order
+  for (; tick < 3; tick += 1) reorderVolatile(make('small'), { key })
+  let both
+  for (; tick < 8; tick += 1) { both = make('small', 'big'); reorderVolatile(both, { key }) }
+  assert.equal(orderOf(both, 'small'), 9400)
+  assert.equal(orderOf(both, 'big'), 9401)
+  // 缺席 19 次后回来：格子还留着，回来仍用原号。
+  for (let i = 0; i < 19; i += 1) { tick += 1; reorderVolatile(make('big'), { key }) }
+  tick += 1
+  const back = make('small', 'big')
+  reorderVolatile(back, { key })
+  assert.equal(orderOf(back, 'small'), 9400, '短暂缺席不换号')
+  // 这次连续缺席 20 次：0 号格收回，给新来的 fresh 用；big 的 1 号格不动。
+  for (let i = 0; i < 20; i += 1) { tick += 1; reorderVolatile(make('big'), { key }) }
+  let fresh
+  for (let i = 0; i < 3; i += 1) { tick += 1; fresh = make('big', 'fresh'); reorderVolatile(fresh, { key }) }
+  assert.equal(orderOf(fresh, 'big'), 9401, '还占着格的段号不动')
+  assert.equal(orderOf(fresh, 'fresh'), 9400, '让出来的空格给新段用，不和 big 撞号')
 })
 
 test('reorderVolatile：她自己的段和宿主的身份段永远不挪', () => {

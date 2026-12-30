@@ -592,16 +592,23 @@ test('桥接三块并成一张「桥接兼容」，另起一张「第三方推�
   assert.equal(byTitle('桥接投递口').length, 0, '「桥接投递口」不该再是一张独立的卡')
   assert.equal(byTitle('群聊场景隐私保护').length, 0, '「群聊场景隐私保护」不该再是一张独立的卡')
 
-  // 推荐卡：三件同组织的插件，每件一个外链。
+  // 推荐卡：六件同组织的插件，每件一个外链。
   const rec = byTitle('第三方推荐插件')
   assert.equal(rec.length, 1, '要有且只有一张「第三方推荐插件」')
   const recText = H.textOf(rec[0])
-  for (const name of ['trillion-context', 'fish-bridge', 'vrc-body']) {
+  for (const name of ['trillion-context', 'fish-bridge', 'fish-telegram', 'fish-live', 'fish-skills', 'vrc-body']) {
     assert.ok(recText.includes(name), `推荐里要有 ${name}`)
   }
   const hrefs = H.find((n) => n.type === 'a' && String(n.props?.href || '').startsWith('https://github.com/mochi-fish/'))
     .map((n) => n.props.href)
-  for (const url of ['https://github.com/mochi-fish/trillion-context', 'https://github.com/mochi-fish/fish-sessionless/tree/main/packages/fish-bridge', 'https://github.com/mochi-fish/vrc-body']) {
+  for (const url of [
+    'https://github.com/mochi-fish/trillion-context',
+    'https://github.com/mochi-fish/fish-sessionless/tree/main/packages/fish-bridge',
+    'https://github.com/mochi-fish/fish-sessionless/tree/main/packages/fish-telegram',
+    'https://github.com/mochi-fish/fish-live',
+    'https://github.com/mochi-fish/fish-sessionless/tree/main/packages/fish-skills',
+    'https://github.com/mochi-fish/vrc-body',
+  ]) {
     assert.ok(hrefs.includes(url), `要有指向 ${url} 的链接`)
   }
   noRenderErrors(H)
@@ -765,6 +772,8 @@ test('拨「插件报上来的工具自动放行」：自动存盘，存完重�
   assert.match(H.textOf(toolsCard(H)), /im_send（已放行）/)
   const sw = pluginSwitch(H)
   assert.ok(sw, '工具卡里要有这颗开关')
+  assert.match(H.textOf(toolsCard(H)), /只对专门对接过「报名」的插件生效/, '要说清不是装上任意插件都会自动生效')
+  assert.match(H.textOf(toolsCard(H)), /不是关闭上面的「工具面收窄」/, '要和关闭工具面收窄分开说')
   sw.props.onClick()
   await H.settle()
   await new Promise((r) => setTimeout(r, 900)) // 自动保存攒 700 毫秒

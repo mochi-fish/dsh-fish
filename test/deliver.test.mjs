@@ -12,9 +12,13 @@
  */
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import { mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 
 import {
   FISH_SOURCE_KIND,
+  WAKE_NOTICE_EVENT,
   WAKE_PING,
   fishMessage,
   resolveLiveAgent,
@@ -22,6 +26,7 @@ import {
   reviveIfBlank,
 } from '../lib/deliver.js'
 import { classifyMessage } from '../lib/turns.js'
+import { noteScene, sceneOf } from '../lib/shared.js'
 
 /** 假 sessionController：能给出 agent，也能不给。 */
 function fakeSc({ agent, error } = {}) {
@@ -129,6 +134,70 @@ test('flush 抛错不影响投递结论：消息已经进了收件箱', async ()
   assert.equal(why.length, 0, 'flush 自己抛错时静默处理，不要往日志里刷失败')
 })
 
+test('醒来轮通知：投递成功后、flush 前发一条冻结的只读快照（issue #310）', async () => {
+  const agent = fakeAgent({ id: 'session-1' })
+  const seen = []
+  const ctx = {
+    emit: (name, payload) => seen.push({ name, payload, frozen: Object.isFrozen(payload) }),
+    sessions: { flush: async () => { seen.push({ name: 'flush' }); return true } },
+  }
+  const out = await deliverWake(ctx, fakeSc({ agent }), 'session-1', {
+    rpcId: 'wake-9',
+    noteCount: 2,
+    anchorReview: true,
+  })
+  assert.equal(out.ok, true)
+  assert.deepEqual(seen.map((x) => x.name), [WAKE_NOTICE_EVENT, 'flush'], '通知要在 flush 前发出')
+  assert.equal(seen[0].frozen, true, '给监听器的载荷必须是冻结快照')
+  assert.deepEqual(seen[0].payload, {
+    sessionId: 'session-1',
+    rpcId: 'wake-9',
+    noteCount: 2,
+    anchorReview: true,
+  })
+})
+
+test('醒来轮通知：默认没有便条也没有锚点提醒，数字归一', async () => {
+  const agent = fakeAgent()
+  const seen = []
+  const ctx = { emit: (name, payload) => seen.push(payload), sessions: { flush: async () => true } }
+  await deliverWake(ctx, fakeSc({ agent }), 'session-2', { rpcId: 'wake-10' })
+  assert.deepEqual(seen[0], { sessionId: 'session-2', rpcId: 'wake-10', noteCount: 0, anchorReview: false })
+  await deliverWake(ctx, fakeSc({ agent }), 'session-2', { rpcId: 'wake-11', noteCount: -3, anchorReview: 'true' })
+  assert.equal(seen[1].noteCount, 0)
+  assert.equal(seen[1].anchorReview, false)
+})
+
+test('醒来轮通知：监听器抛错只记日志，不算投递失败', async () => {
+  const agent = fakeAgent()
+  const why = []
+  const ctx = {
+    emit: () => { throw new Error('listener exploded') },
+    sessions: { flush: async () => true },
+  }
+  const out = await deliverWake(ctx, fakeSc({ agent }), 'session-1', {
+    rpcId: 'wake-12',
+    log: (a, b) => why.push([a, b]),
+  })
+  assert.equal(out.ok, true)
+  assert.equal(agent.got.length, 1)
+  assert.equal(why.length, 1)
+  assert.equal(why[0][0], 'wake notice failed')
+  assert.match(String(why[0][1]), /listener exploded/)
+  assert.equal(why[0][1].length <= 160, true)
+})
+
+test('醒来轮通知：投递失败不发', async () => {
+  const seen = []
+  const out = await deliverWake(
+    { emit: (name) => seen.push(name) },
+    { resolveAgent: async () => { throw new Error('host down') } },
+    'session-1',
+  )
+  assert.equal(out.ok, false)
+  assert.equal(seen.length, 0)
+})
+
 test('宿主没给 sessions / 没给 agent.session：跳过 flush，照样算投递成功', async () => {
   const agent = fakeAgent(undefined)
   const out1 = await deliverWake({}, fakeSc({ agent }), 'session-1')
@@ -182,6 +251,58 @@ test('没有会话 id 直接拒绝，不去碰宿主', async () => {
   const out = await deliverWake({}, fakeSc({ agent }), '')
   assert.equal(out.ok, false)
   assert.equal(agent.got.length, 0)
+})
+
+test('自醒投递：主人在书房会话里的自醒记成书房（issue #304）', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'fish-wake-scene-'))
+  try {
+    await writeFile(join(root, 'home.json'), JSON.stringify({ sessionId: 'session-issue304-home' }))
+    const agent = fakeAgent({ id: 'session-issue304-home' })
+    const out = await deliverWake({}, fakeSc({ agent }), 'session-issue304-home', { root, rpcId: 'wake-home' })
+    assert.equal(out.ok, true)
+    assert.equal(sceneOf(root, 'session-issue304-home'), 'desk', '没有 user/message，自醒也该知道这是书房')
+  } finally {
+    await rm(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 })
+  }
+})
+
+test('自醒投递：别的会话、channels 里的房间和上一轮群聊都不记成书房', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'fish-wake-scene-'))
+  try {
+    await writeFile(join(root, 'home.json'), JSON.stringify({ sessionId: 'session-issue304-home-2' }))
+    await writeFile(join(root, 'channels.json'), JSON.stringify({
+      version: 1,
+      list: [{ key: 'qq:group:1', scene: 'group', sessionId: 'session-issue304-group' }],
+    }))
+    const other = fakeAgent({ id: 'session-issue304-other' })
+    await deliverWake({}, fakeSc({ agent: other }), 'session-issue304-other', { root })
+    assert.equal(sceneOf(root, 'session-issue304-other'), '', '不在 home.json 里的会话不能靠自醒拿到书房')
+    const group = fakeAgent({ id: 'session-issue304-group' })
+    await deliverWake({}, fakeSc({ agent: group }), 'session-issue304-group', { root })
+    assert.equal(sceneOf(root, 'session-issue304-group'), 'group', 'channels 里的群房也不能被改记成书房')
+    noteScene('session-issue304-home-2', 'group')
+    const home = fakeAgent({ id: 'session-issue304-home-2' })
+    await deliverWake({}, fakeSc({ agent: home }), 'session-issue304-home-2', { root })
+    assert.equal(sceneOf(root, 'session-issue304-home-2'), 'group', '上一轮明确是群聊时，不能因为叫醒而改口')
+  } finally {
+    await rm(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 })
+  }
+})
+
+test('自醒投递：channels 里登记过的会话即使是家也不记成书房', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'fish-wake-scene-'))
+  try {
+    await writeFile(join(root, 'home.json'), JSON.stringify({ sessionId: 'session-issue304-home-3' }))
+    await writeFile(join(root, 'channels.json'), JSON.stringify({
+      version: 1,
+      list: [{ key: 'qq:group:2', scene: 'group', sessionId: 'session-issue304-home-3' }],
+    }))
+    const agent = fakeAgent({ id: 'session-issue304-home-3' })
+    await deliverWake({}, fakeSc({ agent }), 'session-issue304-home-3', { root })
+    assert.equal(sceneOf(root, 'session-issue304-home-3'), 'group', '登记表里写的是群房，家也不能替它翻案')
+  } finally {
+    await rm(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 })
+  }
 })
 
 // ---- 退路不能再造空壳（2026-11-06 换房报告） ----

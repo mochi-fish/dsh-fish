@@ -555,7 +555,7 @@ test('不传 channel / scene：老调用点行为完全不变', async () => {
   } finally { await rm(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }) }
 })
 
-test('/say 的 requestId：主人书房私聊带 say-owner-，群聊和外客不带', async () => {
+test('/say 的 requestId：主人书房私聊 say-owner-，群聊 say-group-，外客私聊 say-guest-', async () => {
   const root = await tmpRoot()
   try {
     await seed(root)
@@ -573,8 +573,8 @@ test('/say 的 requestId：主人书房私聊带 say-owner-，群聊和外客不
       .map((c) => String(c.req?.requestId ?? ''))
     assert.equal(ids.length, 3)
     assert.match(ids[0], /^say-owner-/, '主人书房私聊用 say-owner- 前缀')
-    assert.match(ids[1], /^say-(?!owner-)/, '群聊仍用 say- 前缀')
-    assert.match(ids[2], /^say-(?!owner-)/, '外客私聊仍用 say- 前缀')
+    assert.match(ids[1], /^say-group-/, '群聊用 say-group- 前缀')
+    assert.match(ids[2], /^say-guest-/, '外客私聊用 say-guest- 前缀')
   } finally { await rm(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }) }
 })
 

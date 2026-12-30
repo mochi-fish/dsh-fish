@@ -515,7 +515,8 @@ test('一条消息算谁说的：要有凭据才算主人，看不出来的一�
     看分享的人点继续: { cls: 'human', source: { kind: 'retry', principal: { kind: 'guest' } } },
     桥什么都没说: { cls: 'human', source: { kind: 'user', rpcId: 'b-3' } },
     桥自己起的来源名: { cls: 'human', source: { kind: 'qq' } },
-    走say的群聊: { cls: 'plugin', source: { kind: 'user', rpcId: 'say-2026-01-01-1-1' } },
+    走say的群聊: { cls: 'plugin', source: { kind: 'user', rpcId: 'say-group-2026-01-01-1-1' } },
+    走say的外客私聊: { cls: 'plugin', source: { kind: 'user', rpcId: 'say-guest-2026-01-01-1-1' } },
     登记过期的桥来信: { cls: 'plugin', source: { kind: 'user', rpcId: 'sys-im-qq-1-1-m' } },
     聊完有人接话: { cls: 'plugin', source: { kind: 'user', rpcId: 'sys-after-1-r' } },
     分出去的活带回来的话: { cls: 'context', source: { kind: 'agent-message', form: 'relay' } },
@@ -574,6 +575,8 @@ test('tools.fromPlugins：缺省关，只有明写 true 才算开', () => {
   assert.equal(normalizeConfig({ tools: { fromPlugins: 'x' } }).tools.fromPlugins, false)
   const field = SETTINGS_GROUPS.flatMap((g) => g.fields).find((f) => f.path === 'tools.fromPlugins')
   assert.equal(field?.type, 'toggle', '独立设置页里也要有这颗')
+  assert.match(field?.hint ?? '', /只对专门对接过「报名」的插件生效/)
+  assert.match(field?.hint ?? '', /不是关闭上面的「收窄她的工具面」/)
 })
 
 test('关掉开关：回到只看白名单，拨回来又放行', async () => {

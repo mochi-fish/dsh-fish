@@ -53,6 +53,17 @@ test('报名放行（dsh-fish/tools）的约定写进四份文档：怎么写、
   for (const p of NEVER_AUTO_PREFIXES) assert.ok(guide.includes(`\`${p}\``), `指南里没写 ${p} 开头的不放`)
 })
 
+test('醒来轮只读通知（dsh-fish/wake）写进指南和接入口径：字段、只读、旧版', () => {
+  const guide = read('docs/第三方适配指南.md')
+  for (const word of ['dsh-fish/wake', 'noteCount', 'anchorReview', '1.4.6 和更早', '只读']) {
+    assert.ok(guide.includes(word), `指南里没写 ${word}`)
+  }
+  const rules = read('docs/外接扩展插件适配规则.md')
+  for (const word of ['dsh-fish/wake', '主人开口的第一轮', '旧话卡库']) {
+    assert.ok(rules.includes(word), `规则里没写 ${word}`)
+  }
+})
+
 function covered(files, target) {
   return files.some((f) => !f.includes('*') && (target === f || target.startsWith(`${f}/`)))
 }
