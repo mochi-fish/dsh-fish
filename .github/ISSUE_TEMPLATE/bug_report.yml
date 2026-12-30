@@ -21,7 +21,7 @@ body:
     id: version
     attributes:
       label: 插件版本
-      description: 设置 → 大肥鱼 → 插件页能看到；或读 profile 里 `node_modules/@ssamurias/dsh-fish/package.json` 的 version
+      description: 侧栏「大肥鱼」→ 插件页能看到；或读 profile 里 `node_modules/@ssamurias/dsh-fish/package.json` 的 version
       placeholder: 1.4.0
     validations:
       required: true

@@ -11,7 +11,7 @@
 不需要装任何东西。Node 20.11 以上（测试用到的 `mock.timers` 从 20.11 起才齐全），零依赖，没有 install 步骤。
 
 ```bash
-node --test        # 在仓库根目录，约 45 秒，当前基线 5051 条
+node --test        # 在仓库根目录，约 45 秒，当前基线 5053 条
 ```
 
 别写成 `node --test "test/*.test.mjs"`（Node 20 不展开 glob），也别写成 `node --test test/`（Node 26 + Windows 下 `MODULE_NOT_FOUND`）。沙箱里用 `node --test --test-isolation=none`，但有两条跨文件假红，逐文件跑才是准的。
@@ -38,7 +38,7 @@ Node 20 上 `test/archive-import.test.mjs` 里依赖 zstd 的 22 条用例会按
 
 用 [issue 模板](.github/ISSUE_TEMPLATE) 起头。最有用的信息是三样：
 
-- **版本号**（设置 → 大肥鱼 → 插件，或 profile 里 `node_modules/@ssamurias/dsh-fish/package.json` 的 `version`）
+- **版本号**（侧栏「大肥鱼」→ 插件，或 profile 里 `node_modules/@ssamurias/dsh-fish/package.json` 的 `version`）
 - **DSH 版本**（哪个 profile、桌面版还是 via `node`）
 - **`node tools/check-install.mjs` 的输出**（零依赖，插件没加载也能跑）
 

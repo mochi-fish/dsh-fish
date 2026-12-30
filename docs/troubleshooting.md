@@ -55,7 +55,7 @@ profile 里写 `"@ssamurias/dsh-fish": "file:D:/DSH/plugins-src/dsh-fish"` 时�
 
 0.8.0 起启动时会比一次：profile 里那条 `file:` 指向的目录版本 vs 正在跑的 `VERSION`。对不上就
 
-- 设置 → **数据** 页靠下的位置出现一张「升级没有真正装进去」的卡（在「导入」卡下面、最底下的重置按钮上面），写清两条修法：关掉 DSH 后 `pnpm install --force`，或者直接删掉 `node_modules\@ssamurias\dsh-fish`（老装法是 `node_modules\dsh-fish`）再启动；
+- 侧栏「大肥鱼」→ **数据** 页靠下的位置出现一张「升级没有真正装进去」的卡（在「导入」卡下面、最底下的重置按钮上面），写清两条修法：关掉 DSH 后 `pnpm install --force`，或者直接删掉 `node_modules\@ssamurias\dsh-fish`（老装法是 `node_modules\dsh-fish`）再启动；
 - 启动日志里留一行 warn，`/state.upgrade` 也带着 `{stale, older, running, source, sourcePath}`。
 
 只有 `link:` 安装、读不到源目录、`package.json` 坏了这几种情况会静默跳过，不影响启动。
@@ -94,7 +94,7 @@ node -p "require('C:/Users/你/.dsh/profiles/desktop/node_modules/@ssamurias/dsh
 
 以前「把她的会话归档」等于「下次启动重开一间」——判活只看工作区的会话清单、又把归档的排掉，归档之后就成了「这个家没有会话」，于是每启动一次多一间。0.6.8 起语义变了：
 
-- 归档 = **收起来**。`home.json` 里记 `status: 'archived'`（含 `archivedAt`），启动时不再自动新建。设置 → 大肥鱼 →「数据」页会出现一张「会话被收起来了」的卡片，点**「重新搭一間」**才会重开（对应 `POST /dsh-fish/home/rebuild`，要带 `confirm: 'rebuild'`）。插件自己的「重置一局」（`/reset`）不受影响，它本来就是要一局新的。
+- 归档 = **收起来**。`home.json` 里记 `status: 'archived'`（含 `archivedAt`），启动时不再自动新建。侧栏「大肥鱼」→「数据」页会出现一张「会话被收起来了」的卡片，点**「重新搭一間」**才会重开（对应 `POST /dsh-fish/home/rebuild`，要带 `confirm: 'rebuild'`）。插件自己的「重置一局」（`/reset`）不受影响，它本来就是要一局新的。
 - **同一间房不再并发建两条。** 启动链路和「她要说话」链路都会找会话，现在按 root 单飞（同一个 promise），另外 `home.json` 的 `createdAt` 在 10 分钟内时，即使宿主索引还没列出那条会话也按「可复用」算。
 - **换家留痕。** root 改了（`cordis.patch.yml` 里的 `root`）之后，新家从零开始，旧家原封不动留在旧路径——这正是「一夜之间多了个分身」的来源。现在数据目录之外记一份 `~/.dsh-fish-homes.json`（可用 `DSH_FISH_HOMES` 覆盖），root 变了会写一条 `meta` 事件「家换了：A → B。这不是搬家……」，进日志、进 `/state.homes`，设置页数据页顶部也会并排给出两条路径。
 - **归档的是那一条，不是整个家。** 以前 `home.json` 只认一条会话，它一归档，插件就说「这个家的会话被收起来了」——哪怕同一个工作区里还有另一条好好开着。现在两条归档判定（`home.json` 的 `status:'archived'` 与宿主的 `archivedSessionIds`）在拒绝之前都先看同屋：还有没归档的会话就认那一条（取 `ws.sessionIds` 里最近的一条），把 `home.json` 改指过去、清掉归档标记，并记一行日志。一条都不剩才说「被收起来了」，也不会因此硬造一条新的。
@@ -115,7 +115,7 @@ node -p "require('C:/Users/你/.dsh/profiles/desktop/node_modules/@ssamurias/dsh
 
 0.6.8 的单飞锁只在**一个进程内**有效。真把 DSH 开两遍、两边都落同一个 `root` 时，第二个进程照样会走到「建会话」那一步（房客日志里成对的 `home.json.*.tmp` 就是这么来的），于是每开一次多一条会话。0.8.0 补了两处：
 
-- **占用中的家只读**：`instance.json` 显示这个家已被别的实例占着时，启动**什么都不建**（连空工作区也不建），只把 `home.json` 里那条会话报上去，也不叫醒她。设置 → 数据页会出现「这个家在别处也开着」的卡片；关掉另一个实例后，下次启动自动接管。
+- **占用中的家只读**：`instance.json` 显示这个家已被别的实例占着时，启动**什么都不建**（连空工作区也不建），只把 `home.json` 里那条会话报上去，也不叫醒她。侧栏「大肥鱼」→ 数据页会出现「这个家在别处也开着」的卡片；关掉另一个实例后，下次启动自动接管。
 - **跨进程一把锁**：`ensureTalkSession` 从读 `home.json` 到写回整段在 `<root>/.talk-session.lock` 里跑（`wx` 独占创建、mtime 超过 30 秒算陈旧锁）。等 8 秒还拿不到就不硬建：读一眼 `home.json`，有会话就复用，没有就明确失败，下次再来。
 
 想真正并存，还是那句话：在 `cordis.patch.yml` 给每个条目配**不同的 `root`**，不要让两个实例住同一个家。
