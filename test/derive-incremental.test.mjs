@@ -191,30 +191,65 @@ test('盘上的文件被外面改过：算出来的还是盘上那份', async ()
   }
 })
 
-test('多记一句：不再把前面每两句都重新比一遍', () => {
-  const r = rng(9)
-  const events = Array.from({ length: 2400 }, (_, i) => ({
-    id: newId(T0 + i * 60_000), ts: new Date(T0 + i * 60_000).toISOString(), day: 1, stage: 1, refs: [], flags: [],
-    type: i % 3 ? 'utterance' : 'voice',
-    text: `${sentence(r)}，第${r.int(500)}回${r.pick(SUBJECTS)}`,
+/** 说来说去都是同一个题目：隔一周以上的两两都配得上，对数按平方长。 */
+function sameTopic(r, n) {
+  return Array.from({ length: n }, (_, i) => ({
+    id: newId(T0 + i * DAY_MS), ts: new Date(T0 + i * DAY_MS).toISOString(), day: 1 + i, stage: 1, refs: [], flags: [],
+    type: 'utterance', topic: '他', text: r.hit(0.3) ? r.pick(['他晚上不爱说话', '他晚上爱说话']) : `${sentence(r)}，第${i}回`,
   }))
-  const opts = { now: T0 + 3 * DAY_MS }
-  const took = (fn) => {
-    const t = process.cpuUsage()
-    fn()
-    const d = process.cpuUsage(t)
-    return d.user + d.system
-  }
-  // 各取最快的一次：别的进程挤占、垃圾回收都只会让它变慢
-  const full = Math.min(...[1, 2, 3].map(() => took(() => deriveSample([...events], opts))))
-  let snap = markEventSnapshot(events.slice(0, -8))
-  deriveSample(snap, opts)
-  const more = events.slice(-8).map((e) => {
-    snap = markEventSnapshot([...snap, e])
-    return took(() => deriveSample(snap, opts))
+}
+
+for (const [name, events] of [
+  ['两千四百条，三分之一是评论', (() => {
+    const r = rng(9)
+    return Array.from({ length: 2400 }, (_, i) => ({
+      id: newId(T0 + i * 60_000), ts: new Date(T0 + i * 60_000).toISOString(), day: 1, stage: 1, refs: [], flags: [],
+      type: i % 3 ? 'utterance' : 'voice',
+      text: `${sentence(r)}，第${r.int(500)}回${r.pick(SUBJECTS)}`,
+    }))
+  })()],
+  // 八百条能配出三十来万对：留不住全部，也不能因此每次都从头配
+  ['八百条说的都是同一个题目', sameTopic(rng(10), 800)],
+]) {
+  test(`多记一句：不再把前面每两句都重新比一遍（${name}）`, () => {
+    const opts = { now: T0 + 900 * DAY_MS }
+    const took = (fn) => {
+      const t = process.cpuUsage()
+      fn()
+      const d = process.cpuUsage(t)
+      return d.user + d.system
+    }
+    // 各取最快的一次：别的进程挤占、垃圾回收都只会让它变慢
+    const full = Math.min(...[1, 2, 3].map(() => took(() => deriveSample([...events], opts))))
+    let snap = markEventSnapshot(events.slice(0, -8))
+    deriveSample(snap, opts)
+    const more = events.slice(-8).map((e) => {
+      snap = markEventSnapshot([...snap, e])
+      return took(() => deriveSample(snap, opts))
+    })
+    const one = Math.min(...more)
+    assert.ok(one * 4 < full, `多记一句 ${one / 1000} ms，从头算 ${full / 1000} ms`)
   })
-  const one = Math.min(...more)
-  assert.ok(one * 4 < full, `多记一句 ${one / 1000} ms，从头算 ${full / 1000} ms`)
+}
+
+test('配得上的对多到留不下：扔掉排在后面的，摆出来的还是那些', () => {
+  const r = rng(31)
+  const list = sameTopic(r, 360)
+  // 隔几条改一次口，前面配好的对跟着离开
+  for (let i = 200; i < list.length; i += 9) list[i] = { ...list[i], type: 'revise', refs: [list[r.int(i)].id], verdict: 'refined' }
+  const beliefs = list.map((e) => ({ id: e.id, text: e.text, since: e.ts, topic: e.topic }))
+  const want = oldTensions(beliefs, { limit: 500 })
+  assert.equal(want.length, 500)
+  assert.deepStrictEqual(detectTensions(beliefs, { limit: 500 }), want, '六万多对里挑前五百')
+  // 同两句话各说两百遍：排在前面的全是同一处矛盾，留下来的不够摆，得整份重配
+  const twice = beliefs.map((b, i) => (i < 330 ? { ...b, text: i % 2 ? '他晚上不爱说话' : '他晚上爱说话' } : b))
+  assert.deepStrictEqual(detectTensions(twice, { limit: 500 }), oldTensions(twice, { limit: 500 }))
+
+  let snap = markEventSnapshot(list.slice(0, 190))
+  for (let i = 190; i < list.length; i += 1 + r.int(12)) {
+    snap = markEventSnapshot([...snap, ...list.slice(snap.length, i)])
+    same(snap, { now: T0 + 400 * DAY_MS }, `${snap.length} 条`)
+  }
 })
 
 // ---- 换写法之前的两段，原样抄来当标准答案 ----
