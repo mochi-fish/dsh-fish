@@ -4,7 +4,7 @@
  * 为什么这个测试值得存在：
  *   DSH 的客户端插件是**在浏览器里**通过 window.__ModuleLoader__.load 装载的。
  *   宿主侧 node --test 根本不会执行它 —— 一个拼错的分支、一个 undefined 的解构，
- *   只有在用户点开「设置 → 鱼」时才会炸，而那时报错信息是 "entries did not activate"，
+ *   只有在用户点开侧栏的「大肥鱼」时才会炸，而那时报错信息是 "entries did not activate"，
  *   完全指不出是哪一行。
  *
  *   所以这里造一个最小的 window / ModuleLoader / react 假环境，真的把 factory 跑一遍，
@@ -157,18 +157,16 @@ test('压力胶囊点得开：reload 三件套必须接住，弹层用固定定�
   assert.ok(src.includes("::backdrop{background:transparent}"), '宿主的深色 backdrop 会把弹层盖住，要显式设透明')
 })
 
-test('apply 注册到 settings.section，id 与 label 都对', async () => {
-  const react = fakeReact()
+/** 真的 apply 一次，收下它登记的每一样，和它放进控制台册子里的那一节 */
+async function applied(react = fakeReact()) {
   const { exports } = await loadClient({ react })
-
   const registered = []
-  const ctx = {
-    effect: (fn) => { fn(); return () => {} },
+  const disposers = []
+  exports.apply({
+    effect: (fn) => { disposers.push(fn()); return () => {} },
     slots: {
       inject(name, fn, label) {
-        // 2026-11-17：除了设置页，还注册了对话页的小胶囊与压力页签。
-        assert.ok(['settings.section', 'conversation.session.header.actions', 'conversation.view'].includes(name), name)
-        assert.ok(String(label).startsWith('dsh-fish:'), label)
+        assert.ok(String(label).includes('dsh-fish:'), label)
         fn()
         return () => {}
       },
@@ -177,15 +175,75 @@ test('apply 注册到 settings.section，id 与 label 都对', async () => {
         return () => {}
       },
     },
-  }
-  exports.apply(ctx)
+  })
+  const sections = globalThis[Symbol.for('mochi-fish.console')].sections
+  return { registered, section: sections.get('fish'), sections, dispose: () => disposers.forEach((off) => off?.()) }
+}
 
-  const fish = registered.find(item => item.meta.name === 'settings.section')
-  assert.ok(fish, '设置页仍要注册')
-  assert.equal(registered.length, 2)
-  assert.equal(fish.meta.id, 'fish')
-  assert.equal(typeof fish.meta.label, 'function')
-  assert.equal(fish.meta.label(), '大肥鱼')
+test('apply 登记到侧栏的控制台，id 与 label 都对，「设置」里不再有一份', async () => {
+  // 2026-12-30：设置页从 settings.section 搬到侧栏的「大肥鱼」控制台。
+  // 对话页的小胶囊照旧（2026-11-17）。
+  const { registered, section, sections, dispose } = await applied()
+  assert.deepEqual(registered.map((item) => item.meta.name).sort(),
+    ['conversation.session.header.actions', 'main', 'plugins.bundle.config', 'sidebar.panellist', 'sidebar.panellist.trailing'])
+
+  const entry = registered.find((item) => item.meta.name === 'sidebar.panellist')
+  const page = registered.find((item) => item.meta.name === 'main')
+  assert.equal(typeof entry.meta.label, 'function')
+  assert.equal(entry.meta.label(), '大肥鱼')
+  assert.equal(entry.meta.id, page.meta.key, '侧栏那一行点开的就是这一页，两边的名字要对得上')
+  assert.equal(registered.find((item) => item.meta.name === 'plugins.bundle.config').meta.key, '@ssamurias/dsh-fish')
+
+  assert.equal(section.title, '大肥鱼')
+  assert.equal(section.pkg, '@ssamurias/dsh-fish')
+  dispose()
+  assert.equal(sections.has('fish'), false, '插件停了，控制台里不能留着它的页')
+})
+
+test('控制台里十页一页不少，顺序不变，每一页都画得出来，自己不再画标题和页签', async () => {
+  const react = fakeReact({ 0: stateWith() })
+  const { section, dispose } = await applied(react)
+  assert.deepEqual(section.pages.map((p) => p.title), ['状态', '成长', '住所', '上网', '出门', '记忆', '插件', '原理', '数据', '反馈'])
+  const alone = (await loadClient({ react: fakeReact({ 0: stateWith() }) })).exports.FishSection()
+  for (const title of section.pages.map((p) => p.title)) assert.ok(textOf(alone).includes(title), `单独画的那一页，页签里也要有「${title}」`)
+  for (const page of section.pages) {
+    assert.ok(page.lead, `「${page.title}」要有一句说明`)
+    react.resetCursor()
+    const tree = section.view({ page: page.id, go() {} })
+    const find = (node, hit) => [...(hit(node) ? [node] : []), ...(node?.children ?? []).flatMap((child) => find(child, hit))]
+    assert.equal(tree.props.className, 'dfish con')
+    assert.equal(find(tree, (n) => n?.type === 'h2').length, 0, `「${page.title}」的标题由控制台画`)
+    assert.ok(textOf(tree).join('').length > 40, `「${page.title}」不能是空的`)
+  }
+  dispose()
+})
+
+test('控制台总览：等你答的、出了岔子的都列出来，点了到对的那一页；读不到时说读不到', async () => {
+  const { section, dispose } = await applied()
+  const status = { phase: 'awake-idle', label: '醒着，没事做' }
+  const quiet = section.sum({ data: { status, state: stateWith(), asks: { pending: [] } }, error: '' })
+  assert.equal(quiet.text, '醒着，没事做')
+  assert.equal(quiet.tone, 'good')
+  assert.deepEqual(quiet.todo, [])
+  assert.deepEqual(quiet.facts.map(([k]) => k), ['已成长', '阶段', '记录'])
+
+  const busy = section.sum({
+    data: {
+      status,
+      state: { ...stateWith(), pending: { title: '改一条规则' }, home: { status: 'archived', blocked: true }, upgrade: { stale: true }, meta: { configBroken: true } },
+      asks: { pending: [{ question: '明天能不能多看一会儿视频' }] },
+    },
+    error: '',
+  })
+  assert.deepEqual(busy.todo.map((t) => t.page), ['home', 'now', 'data', 'data', 'data', 'data'])
+  for (const t of busy.todo) assert.ok(section.pages.some((p) => p.id === t.page), `「${t.text}」要点得到一页`)
+  assert.match(busy.todo[0].text, /明天能不能多看一会儿视频/)
+
+  assert.equal(section.sum({ data: undefined, error: '' }).tone, undefined, '还没读到时不下结论')
+  const lost = section.sum({ data: undefined, error: '连不上' })
+  assert.equal(lost.tone, 'bad')
+  assert.match(lost.text, /连不上/)
+  dispose()
 })
 
 test('组件在"还没有数据"时也能渲染，不抛错', async () => {
@@ -282,8 +340,8 @@ test('「下载交接单模板」不挂在任何分支里：养着鱼的人也�
   // 这里不出渲染树（要精确命中 importInfo 那个 useState 下标太脆），只钉结构：
   // 按钮必须出现在「importCard」内部、且排在所有分支判断之前。
   const src = await readFile(CLIENT, 'utf8')
-  const cardStart = src.indexOf('const importCard = h(')
-  const cardEnd = src.indexOf('const resetCard = h(')
+  const cardStart = src.indexOf('const importCard = ')
+  const cardEnd = src.indexOf('const resetCard = ')
   assert.ok(cardStart > 0 && cardEnd > cardStart, '必须能定位到导入卡这段源码')
   const card = src.slice(cardStart, cardEnd)
 

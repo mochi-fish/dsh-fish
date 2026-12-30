@@ -19,7 +19,7 @@ async function stateNames() {
   const src = await readFile(CLIENT, 'utf8')
   // 只数 FishSection 自己：对话页的小胶囊/页签是另外两个组件（2026-11-17），
   // 它们不在这条渲染路径上，混进来会让「数出来的」永远多于「真调到的」。
-  const start = src.indexOf('function FishSection()')
+  const start = src.indexOf('function FishSection(')
   // 下一个顶层函数（4 个空格缩进）就是第一个组件外面；对话页的小胶囊/页签是另外两个
   // 组件（2026-11-17），它们不在这条渲染路径上，混进来会让「数出来的」永远多于「真调到的」。
   const rest = src.slice(start)

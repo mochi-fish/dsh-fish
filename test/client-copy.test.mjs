@@ -25,7 +25,7 @@ const SRC = await readFile(CLIENT, 'utf8')
 
 /** FishSection 里每个 useState 的下标，按变量名取，免得用例里写死数字。 */
 function stateIndex(src) {
-  const start = src.indexOf('function FishSection()')
+  const start = src.indexOf('function FishSection(')
   const end = src.indexOf('function apply(ctx)', start)
   assert.ok(start > 0 && end > start, '要能定位 FishSection')
   // FishSection 之后、apply 之前还定义着别的组件（压力胶囊等），它们自己的 useState
