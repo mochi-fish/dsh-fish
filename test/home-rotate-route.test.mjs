@@ -11,19 +11,20 @@
  */
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { mkdtempSync, rmSync, mkdirSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, readFileSync, rmSync, mkdirSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { Readable } from 'node:stream'
 
 import { registerObserve } from '../lib/observe.js'
 
-function harness(root, { sessionController } = {}) {
+function harness(root, { sessionController, workspaceRegistry } = {}) {
   const routes = new Map()
   const ctx = {
     get(name) {
       if (name === 'connection') return { requestRejection: () => null }
       if (name === 'agents') return { get: () => null, list: () => [] }
+      if (name === 'workspaceRegistry') return workspaceRegistry
       if (name === 'webServer') {
         return { register(ex) { routes.set(ex.path, ex.handler); return () => {} } }
       }
@@ -113,3 +114,49 @@ test('换房路由：真换的时候回新会话、旧房间和叫醒结果', as
     assert.match(String(renamed[0].title || ''), /之前/)
   } finally { rmSync(root, { recursive: true, force: true }) }
 })
+
+test('换房路由：上次开好的那间还空着，就搬进那间，不再另开（2026-12-30）', async () => {
+  const root = withRoot()
+  const home = JSON.parse(readFileSync(join(root, 'home.json'), 'utf8'))
+  writeFileSync(join(root, 'home.json'), JSON.stringify({ ...home, rotatedTo: 's2' }, null, 2), 'utf8')
+  let created = 0
+  const sessionController = {
+    create() { created += 1; return { sessionId: 's3' } },
+    rename() { return Promise.resolve({ ok: true }) },
+    list() { return Promise.resolve({ items: [{ sessionId: 's1', blank: false }, { sessionId: 's2', blank: false }] }) },
+  }
+  const { call } = harness(root, { sessionController })
+  try {
+    const r = await call('POST', '/home/rotate', { confirm: 'rotate' })
+    assert.equal(r.status, 200, r.json?.error)
+    assert.equal(r.json.sessionId, 's2')
+    assert.equal(r.json.old, 's1')
+    assert.equal(created, 0)
+    assert.match(r.json.note, /没有再开一间/)
+    const saved = JSON.parse(readFileSync(join(root, 'home.json'), 'utf8'))
+    assert.deepEqual(saved.roomCounts, { s1: 12 }, '离开的那间聊了多少轮要记着')
+  } finally { rmSync(root, { recursive: true, force: true }) }
+})
+
+for (const [why, patch, rows, extra] of [
+  ['宿主那边已经没有这一间', {}, [{ sessionId: 's1', blank: false }], {}],
+  ['他把那间收起来了', {}, [{ sessionId: 's2', blank: false }], { archivedSessionIds: ['s2'] }],
+  ['他在那间说过话', { roomCounts: { s2: 4 } }, [{ sessionId: 's2', blank: false }], {}],
+  ['那间是按别的组合建的', { preset: 'coding' }, [{ sessionId: 's2', blank: false }], {}],
+]) {
+  test(`换房路由：${why}，照旧新开一间`, async () => {
+    const root = withRoot()
+    const home = JSON.parse(readFileSync(join(root, 'home.json'), 'utf8'))
+    writeFileSync(join(root, 'home.json'), JSON.stringify({ ...home, rotatedTo: 's2', ...patch }, null, 2), 'utf8')
+    const sessionController = {
+      create() { return { sessionId: 's3' } },
+      rename() { return Promise.resolve({ ok: true }) },
+      list() { return Promise.resolve({ items: rows }) },
+    }
+    const { call } = harness(root, { sessionController, workspaceRegistry: extra })
+    try {
+      const r = await call('POST', '/home/rotate', { confirm: 'rotate' })
+      assert.equal(r.json.sessionId, 's3', r.json?.error)
+    } finally { rmSync(root, { recursive: true, force: true }) }
+  })
+}

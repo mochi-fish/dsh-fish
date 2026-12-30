@@ -34,7 +34,7 @@ import { appendEvent, readEvents, writeAtomic, paths, mutateJson } from '../lib/
 import { recentExchanges } from '../lib/talkmem.js'
 import { saveChannel } from '../lib/channels.js'
 import { setWakeSection, getWakeSection, clearWakeSection } from '../lib/identity.js'
-import { armHandoff, handoffArmed, handoffShown, markHandoffShown, resetHandoff } from '../lib/handoff.js'
+import { armHandoff, handoffArmed, handoffShown, handoffTextSync, markHandoffShown, resetHandoff } from '../lib/handoff.js'
 import { deriveSelf, NAME_SET_PREFIX } from '../lib/derive.js'
 import { forgetClaimed, markBridgeSession, setBridgeDirs } from '../lib/claim.js'
 import { listUnclaimed } from '../lib/unclaimed.js'
@@ -2131,6 +2131,149 @@ for (const [name, home] of [
     }
   })
 }
+
+/**
+ * 像真宿主那样的会话列表（2026-12-30）：建出来是空白，叫醒那一轮跑起来以后 blank 翻成 false。
+ * `wakes: false` = 叫醒一直不落地（模型不通），新会话永远是看不见的空白。
+ */
+function roomHost({ wakes = true } = {}) {
+  const host = fakeCtx()
+  const rows = new Map([[HER_SESSION, false]])
+  const sc = host.ctx.sessionController
+  const { create, prompt } = sc
+  sc.create = async () => {
+    const made = await create()
+    rows.set(made.sessionId, true)
+    return made
+  }
+  sc.prompt = async (arg, signal) => {
+    const out = await prompt(arg, signal)
+    if (wakes) rows.set(arg.sessionId, false)
+    return out
+  }
+  sc.list = async () => ({ items: [...rows].map(([sessionId, blank]) => ({ sessionId, blank })) })
+  return { ...host, rows }
+}
+
+// 2026-12-30（长跑里量到的）：换房以后他只在旧窗口里说话，新的那间一句没进过。
+// 以前「说话总数还是 0」就算「叫醒没落地」，屋子每次都认回旧窗口，还顺手把旧窗口的
+// 轮数清零——换房等于没换，每聊满一段再多建一间空房（真 DSH 上 778 轮攒了一排）。
+test('换房以后他只在旧窗口说话：新房只开一间，旧房聊满就真的搬走，话一句不丢', async () => {
+  const root = await tmpRoot()
+  try {
+    await writeCfg(root, { chat: { rotateAfter: 3 } })
+    const { ctx, created, prompted } = roomHost()
+    const off = registerTurns(ctx, { root, log: () => {} })
+    try {
+      const homes = []
+      for (let i = 1; i <= 45; i++) {
+        ctx.emit('session/event', session(HER_SESSION), humanMsg(`旧窗口第${i}句`))
+        ctx.emit('session/event', session(HER_SESSION), herMsg([{ type: 'text', text: `第${i}句我听见了。` }]))
+        await ctx.emit('session/event', session(HER_SESSION), TURN_END)
+        homes.push((await homeStatus(root)).sessionId)
+      }
+      assert.deepEqual(created, ['s-new-1'], '开好的那间还空着，不再另建')
+      assert.equal(prompted.length, 1, '同一间房只叫醒一次')
+      // 第 13 轮（3 + 宽限 10）换过去，他还在旧窗口里接着打 → 认回；轮数接着旧窗口的数，
+      // 再宽限 10 轮就又该换了，第二次搬走就不再认回。
+      assert.equal(homes[12], 's-new-1')
+      assert.equal(homes[13], HER_SESSION, '换房那一刻他正卡在旧窗口里，认回一次')
+      assert.deepEqual([...new Set(homes.slice(23))], ['s-new-1'], '旧窗口早就满了，搬走以后不再搬回来')
+
+      const { events } = await readEvents(root)
+      assert.equal(events.filter((e) => e.type === 'utterance' && e.flags?.includes('uncommitted')).length, 45, '她的话一句不少')
+      assert.equal(events.filter((e) => e.type === 'meta' && String(e.text).startsWith('rotate:')).length, 2)
+      const said = await recentExchanges(root, 1)
+      assert.match(said[0].me, /第45句/)
+    } finally {
+      off()
+    }
+  } finally {
+    resetHandoff()
+    await rm(root, { recursive: true, force: true, maxRetries: 20, retryDelay: 50 })
+  }
+})
+
+test('新会话已经醒过来，隔了一阵他还在旧窗口说：屋子不搬回去，话照记', async () => {
+  const root = await tmpRoot({
+    sessionId: 's-new-1',
+    turns: 0,
+    rotatedFrom: HER_SESSION,
+    rotatedTo: 's-new-1',
+    rotatedAt: new Date(Date.now() - 3 * 60 * 60_000).toISOString(),
+  })
+  try {
+    await writeCfg(root, { chat: { rotateAfter: 40 } })
+    const { ctx, rows } = roomHost()
+    rows.set('s-new-1', false)
+    const off = registerTurns(ctx, { root, log: () => {} })
+    try {
+      ctx.emit('session/event', session(HER_SESSION), humanMsg('新窗口早就醒了，我还在旧窗口'))
+      await ctx.emit('session/event', session(HER_SESSION), TURN_END)
+      const h = await homeStatus(root)
+      assert.equal(h.sessionId, 's-new-1')
+      assert.equal(h.turns, 1)
+      assert.equal(h.roomTurns, 0, '新房的预算不替旧窗口出')
+      assert.equal((await recentExchanges(root, 5)).length, 1)
+    } finally {
+      off()
+    }
+  } finally {
+    await rm(root, { recursive: true, force: true, maxRetries: 20, retryDelay: 50 })
+  }
+})
+
+test('新会话一直叫不醒：屋子跟着他留在旧窗口，隔一段再叫一次，不另建', async () => {
+  const root = await tmpRoot()
+  try {
+    await writeCfg(root, { chat: { rotateAfter: 3 } })
+    const { ctx, created, prompted } = roomHost({ wakes: false })
+    const off = registerTurns(ctx, { root, log: () => {} })
+    try {
+      for (let i = 1; i <= 34; i++) {
+        ctx.emit('session/event', session(HER_SESSION), humanMsg(`第${i}句`))
+        await ctx.emit('session/event', session(HER_SESSION), TURN_END)
+      }
+      assert.equal((await homeStatus(root)).sessionId, HER_SESSION, '看不见的那间不能当家')
+      assert.deepEqual(created, ['s-new-1'])
+      assert.equal(prompted.length, 3, '第 13、23、33 轮各叫一次')
+    } finally {
+      off()
+    }
+  } finally {
+    resetHandoff()
+    await rm(root, { recursive: true, force: true, maxRetries: 20, retryDelay: 50 })
+  }
+})
+
+test('在旧窗口又聊了好一阵才进新房：交接页带的是最近说的，不是换房那一刻的', async () => {
+  resetHandoff()
+  const root = await tmpRoot()
+  try {
+    await writeCfg(root, { chat: { rotateAfter: 3 } })
+    const { ctx } = roomHost()
+    const off = registerTurns(ctx, { root, log: () => {} })
+    try {
+      for (let i = 1; i <= 40; i++) {
+        ctx.emit('session/event', session(HER_SESSION), humanMsg(`旧窗口第${i}句`))
+        ctx.emit('session/event', session(HER_SESSION), herMsg([{ type: 'text', text: `第${i}句我听见了。` }]))
+        await ctx.emit('session/event', session(HER_SESSION), TURN_END)
+      }
+      await ctx.emit('session/event', session('s-new-1'), humanMsg('我终于看见新窗口了'))
+      assert.equal(handoffArmed('s-new-1'), true, '隔了 17 轮也要摆')
+      assert.match(handoffTextSync(root), /第40句/)
+      await ctx.emit('session/event', session('s-new-1'), TURN_END)
+      const h = await homeStatus(root)
+      assert.equal(h.sessionId, 's-new-1')
+      assert.equal(h.roomTurns, 1)
+    } finally {
+      off()
+    }
+  } finally {
+    resetHandoff()
+    await rm(root, { recursive: true, force: true, maxRetries: 20, retryDelay: 50 })
+  }
+})
 
 // 叫醒没落地时，新会话一轮都没跑过（turns 还是 0）。那种情况他只能还在旧窗口里说话，
 // 隔多久都得认回——不然这一整段话全丢。
