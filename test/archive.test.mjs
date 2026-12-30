@@ -6,6 +6,7 @@ import { join } from 'node:path'
 import { appendFrame, archiveDoctor, archiveExportManifest, archiveLockPath, archivePaths, archiveReadScope, archiveUsage, archiveWriterPath, clearArchive, disposeArchive, ensureArchiveWriter, entityTable, framePath, loadIndex, migrateArchive, noteArchiveSkip, readBatches, readSkips, rebuildIndex, registerArchive, releaseArchiveWriter, relatedChain, renderArchive, roomTitleMap, searchFrames, setBatchStatus } from '../lib/archive.js'
 import { repairArchive } from '../lib/archive-repair.js'
 import { channelsPath } from '../lib/channels.js'
+import { setRetiredSessions } from '../lib/claim.js'
 import { mutateJson, readJson, writeAtomic } from '../lib/store.js'
 import { withFileLock } from '../lib/tenant.js'
 
@@ -230,6 +231,32 @@ test('群房只读本房，主人按 includeGroup 决定跨不跨群房', async 
   const open = await archiveReadScope(root, { sessionId: 'g1' }, { archive: { enabled: true, includeGroup: true } })
   assert.equal(open.ok, true)
   assert.equal(open.fixed, 'g1')
+})
+
+test('换下来的旧书房还是书房：那边说的记成他说的，她在那边也翻得到别的房', async (t) => {
+  const root = await tmpRoot(t)
+  await writeAtomic(join(root, 'home.json'), JSON.stringify({
+    sessionId: 'session-now', rotatedFrom: 'session-last', pressureRoomIds: ['session-older', 'session-last', 'session-now', 'session-g2', 'session-gone'],
+  }))
+  await writeAtomic(join(root, 'channels.json'), JSON.stringify({ list: [{ key: 'qq-group:2', scene: 'group', sessionId: 'g2' }] }))
+  setRetiredSessions(['session-gone'])
+  t.after(() => setRetiredSessions([]))
+  const cfg = { archive: { enabled: true, includeGroup: true } }
+  await writeAtomic(join(root, 'config.json'), JSON.stringify(cfg))
+  for (const [sid, scene, mode] of [
+    ['session-last', 'desk/owner', 'owner'],
+    ['older', 'desk/owner', 'owner'],
+    ['session-g2', 'group/other', 'group'], // 登记成群房的，不因为以前当过书房就放开
+    ['session-gone', 'unknown/unknown', 'room'], // 上一局的
+    ['session-stranger', 'unknown/unknown', 'room'],
+  ]) {
+    const [frame] = await appendFrame(root, { sessionId: sid, ts: Date.parse('2026-12-30T09:00:00+08:00'), text: '窗台那盆花又开了。' })
+    assert.equal(`${frame.scene}/${frame.identity}`, scene, sid)
+    assert.equal((await archiveReadScope(root, { sessionId: sid }, cfg)).mode, mode, sid)
+  }
+  // 开着共用会话保护时照样先问这一轮有没有外人
+  const shared = { ...cfg, privacy: { sharedSession: true } }
+  assert.equal((await archiveReadScope(root, { sessionId: 'session-last' }, shared)).ok, false)
 })
 
 test('按日期窗口筛 frame', async (t) => {
