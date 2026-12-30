@@ -7,7 +7,7 @@ import assert from 'node:assert/strict'
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
-import { aggregateFrames, framePath, rebuildIndex, renderArchive, searchFrames } from '../lib/archive.js'
+import { aggregateFrames, framePath, rebuildIndex, renderArchive, renderArchiveAggregate, searchFrames } from '../lib/archive.js'
 
 const FIRST_DAY = new Date(2026, 0, 5, 9).getTime()
 const DAY = 86_400_000
@@ -88,6 +88,14 @@ test('没翻完就说停在哪一天；照它说的带上 to 再翻，正好接�
   const faint = await searchFrames(root, { query: '晚饭 螺丝 灯塔 帐篷 雨靴', scanLimit: 5 })
   assert.match(renderArchive(faint, {}), /没有很像的/)
   assert.match(renderArchive(faint, {}), told, '翻到的都不像')
+  assert.match(renderArchive(await searchFrames(root, { query: '晚饭', scanLimit: 5, offset: 9 }), {}), told, '往后翻页翻空了')
+
+  // 只数条数、列日子时也一样：「命中 0 条」不能听着像从来没有过
+  const count = async (query, more = {}) => renderArchiveAggregate(await aggregateFrames(root, { mode: 'count', query, scanLimit: 5, ...more }))
+  assert.match(await count('旧收音机'), /命中 0 条/)
+  assert.match(await count('旧收音机'), told, '一条都没数到')
+  assert.match(await count('晚饭'), told, '数到了一些')
+  assert.doesNotMatch(await count('旧收音机', { scanLimit: 12 }), /就停了/, '全翻完了就不提')
 
   const until = new Date(`${stopped}T00:00:00`).getTime() + DAY - 1
   assert.deepEqual(idsOf(await searchFrames(root, { query: '旧收音机', scanLimit: 5, until })), ['ar_s-desk_000007'])
@@ -117,15 +125,17 @@ test('不给看的那几条不翻也不数：条数、停在哪天、最新到�
 
 test('为了快先看一眼原始行，不能因此漏掉显示时才认得出来的那几条', async (t) => {
   const at = (n) => FIRST_DAY + n * 60_000
-  const escaped = frame(6, { say: '灯塔 看海/看星' })
+  // 单放一间房：文件里有转义过的字就会整份拆开，别的几条跟它同一个文件就等于没考
+  const escaped = frame(6, { sessionId: 's-import', say: '灯塔 看海/看星' })
   const root = await archiveOf(t, [
     frame(1, { say: '他说要买 Radio' }),
     frame(2, { turns: [{ role: 'unknown', speaker: '', text: '这句不知道谁说的' }] }),
     frame(3, { turns: [{ role: 'other', speaker: '阿树', text: '带了帐篷' }] }),
-    frame(4, { say: '她念了一句 "晚安" 和 C:\\tmp' }),
+    frame(4, { say: '她念了一句 "晚安" 和 C:\\tmp\\cat' }),
     frame(5, { turns: [], text: '旧格式只有一整段：雨靴' }),
     frame(7, { turns: [], text: '📦 [ACP] Compressed 灯塔 灯塔 灯塔' }),
     frame(8, { ts: at(8), say: '第一次写的蜂蜜' }),
+    frame(9, { turns: [], text: '画了三条：🐟🐟🐟' }),
   ], [
     // 别的程序写的 JSON 可以把汉字和斜杠转义，拆开以后是同一句话
     [escaped, JSON.stringify(escaped).replace(/[\u4e00-\u9fff]/g, (c) => `\\u${c.charCodeAt(0).toString(16)}`).replaceAll('/', '\\/')],
@@ -135,17 +145,18 @@ test('为了快先看一眼原始行，不能因此漏掉显示时才认得出�
   ])
   const ask = async (query, more = {}) => {
     const got = await searchFrames(root, { query, limit: 10, ownerLabel: '小满', ...more })
-    return idsOf(got).map((id) => Number(id.slice(-6)))
+    return idsOf(got).map((id) => Number(id.slice(-6))).sort((a, b) => a - b)
   }
   assert.deepEqual(await ask('radio'), [1], '大小写')
   assert.deepEqual(await ask('小满'), [1, 4, 6, 8], '主人的称呼是显示时才换上去的')
   assert.deepEqual(await ask('来源不明'), [2])
   assert.deepEqual(await ask('阿树'), [3])
-  assert.deepEqual(await ask('c:\\tmp'), [4])
+  assert.deepEqual(await ask('tmp\\cat'), [4], '反斜杠写进文件是两个')
   assert.deepEqual(await ask('雨靴'), [5])
   assert.deepEqual(await ask('灯塔'), [6], '折叠摘要不算原话')
   assert.deepEqual(await ask('海/看'), [6])
   assert.deepEqual(await ask('松饼'), [8])
+  assert.deepEqual(await ask('🐟🐟'.slice(0, 3)), [9], '查询词从 emoji 中间被截断')
   assert.deepEqual(await ask('旅行帐', { entities: [['旅行帐', '雨靴']] }), [5], '换个叫法')
-  assert.deepEqual(await ask(''), [1, 2, 3, 4, 5, 6, 8])
+  assert.deepEqual(await ask(''), [1, 2, 3, 4, 5, 6, 8, 9])
 })
