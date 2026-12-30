@@ -107,6 +107,34 @@ test('别处重建过、删过、换回过旧的一份，拿到的都和盘上�
   await agree('清空以后')
 })
 
+test('新写的那几轮被原地换过（同步盘、手改），或者有一次没读成：下一眼就对', async (t) => {
+  const root = await homeOf(t)
+  const { pending } = archivePaths(root)
+  await say(root, 'a', '头一句')
+  await rebuildIndex(root)
+  for (let i = 0; i < 3; i++) await say(root, 'a', `第 ${i} 句`)
+  const rows = (await readFile(pending, 'utf8')).trim().split('\n')
+  const seen = async () => (await readIndexReadOnly(root)).entries.slice(1).map((e) => e.id)
+  const want = (...at) => at.map((i) => JSON.parse(rows[i]).id)
+  await writeFile(pending, `${rows[0]}\n`)
+  assert.deepEqual(await seen(), want(0))
+
+  // writeFile 是原地改写：文件编号没变，还比上次看见的长
+  const { ino } = await stat(pending)
+  await writeFile(pending, `${rows[1]}\n${rows[2]}\n`)
+  assert.equal((await stat(pending)).ino, ino, '前提：还是同一个文件')
+  assert.deepEqual(await seen(), want(1, 2))
+  await writeFile(pending, `${rows[1]}\n`)
+  assert.deepEqual(await seen(), want(1), '变短了')
+
+  await appendFile(pending, `${rows[2]}\n`)
+  const open = t.mock.method(fs.promises, 'open')
+  open.mock.mockImplementationOnce(async () => { throw Object.assign(new Error('文件开得太多'), { code: 'EMFILE' }) })
+  await seen()
+  assert.equal(open.mock.callCount(), 1, '前提：真有一次没打开')
+  assert.deepEqual(await seen(), want(1, 2), '一次没读成，不能记成「没有新的」')
+})
+
 test('正好看在一轮写到一半的时候：等它写完，不整份重建', async (t) => {
   const root = await homeOf(t)
   for (let i = 0; i < 3; i++) await say(root, 'a', `第 ${i} 句`)
