@@ -243,7 +243,7 @@ test('apply 先只登记旧设置页和压力胶囊；侧栏控制台等点了�
     },
   })
   assert.deepEqual(registered.map((item) => item.meta.name).sort(),
-    ['conversation.session.header.actions', 'settings.section'])
+    ['conversation.chat.user.before', 'conversation.session.header.actions', 'settings.section'])
   const settings = registered.find((item) => item.meta.name === 'settings.section')
   assert.equal(settings.meta.id, 'fish')
   assert.equal(settings.meta.order, 7)
@@ -259,10 +259,29 @@ test('apply 先只登记旧设置页和压力胶囊；侧栏控制台等点了�
   assert.equal(typeof tree.props.openConsole, 'function')
   tree.props.openConsole()
   assert.deepEqual(registered.map((item) => item.meta.name).sort(),
-    ['conversation.session.header.actions', 'main', 'plugins.bundle.config', 'settings.section', 'sidebar.panellist', 'sidebar.panellist.trailing'])
+    ['conversation.chat.user.before', 'conversation.session.header.actions', 'main', 'plugins.bundle.config', 'settings.section', 'sidebar.panellist', 'sidebar.panellist.trailing'])
   assert.deepEqual(selected, ['mochi-fish'], '点开后停在侧栏控制台这一页')
   disposers.forEach((off) => off?.())
   assert.equal(sectionsBefore.has('fish'), false, '插件停了，控制台里不能留着它的页')
+})
+
+test('群聊和外客私聊的用户气泡挂来源标签；主人私聊和普通消息不打', async () => {
+  const { registered, dispose } = await applied(fakeReact(), { open: false })
+  const slot = registered.find((item) => item.meta.name === 'conversation.chat.user.before')
+  assert.ok(slot, '要注册 conversation.chat.user.before 槽')
+  const pick = (source, kind = 'user') => slot.meta.select({ kind, source })
+  assert.equal(pick({ rpcId: 'say-group-2026-12-31-1-1' }), '群聊消息')
+  assert.equal(pick({ rpcId: 'say-guest-2026-12-31-1-1' }), '外客私聊')
+  assert.equal(pick({ rpcId: 'say-owner-2026-12-31-1-1' }), null, '主人书房私聊保持融合，不打标')
+  assert.equal(pick({ rpcId: 'r-1', clientTimeZone: 'Asia/Shanghai' }), null)
+  assert.equal(pick({ rpcId: 'say-group-x' }, 'steering'), '群聊消息')
+  assert.equal(pick({ rpcId: 'say-group-x' }, 'assistant'), null)
+  const tree = slot.Component({ matched: '群聊消息' })
+  assert.equal(tree.type, 'span')
+  assert.equal(tree.props['data-fish-origin'], '群聊消息')
+  assert.ok(textOf(tree).includes('群聊消息'))
+  assert.equal(slot.Component({ matched: null }), null)
+  dispose()
 })
 
 test('点开过侧栏控制台后本机会记住，下次启动直接挂上侧栏', async () => {
