@@ -131,8 +131,8 @@ export default async function run({ events, frames, reps, home, once, smoke, ful
     )
   }
   if (full) {
-    // 一次最多往回翻两万轮（lib/archive.js 的 SEARCH_SCAN_MAX），更早的要她给日期才翻得到。
-    // 档案越大，不给日期就问不到的旧事越多；这一项量的就是这个，不设底线。
+    // 一次最多往回翻多少轮有个上限（lib/archive.js 的 SEARCH_SCAN_MAX），更早的要她给日期才翻得到。
+    // 上限以前是两万，五万轮的档案里一百件旧事只问得到一件（2026-12-30）；这一项盯着它别再退回去，不设底线。
     const all = await runArchiveEvalV2({ fixtureDir: await buried(frames) })
     results.push(quality('archive.all-time.found', '不给日期，随便问一件档案里有的旧事：翻得到', all.recall5 * 100, { n: all.positives, params }))
   }

@@ -222,4 +222,5 @@ declare module 'node:tls' {
 
 declare module 'node:timers/promises' {
   export function setTimeout<T = void>(delay?: number, value?: T, options?: any): Promise<T>
+  export function setImmediate<T = void>(value?: T, options?: any): Promise<T>
 }
