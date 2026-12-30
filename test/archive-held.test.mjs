@@ -4,7 +4,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import { appendFile, copyFile, mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises'
+import { appendFile, copyFile, mkdtemp, readFile, rename, rm, stat, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import {
@@ -130,4 +130,24 @@ test('正好看在一轮写到一半的时候：等它写完，不整份重建',
   })
   assert.equal((await looking).entries.length, 4)
   assert.equal((await stat(paths.index)).ino, ino)
+})
+
+test('家搬了地方、旧地方也没了：以前聊的照样翻得到', async (t) => {
+  const old = await homeOf(t)
+  await say(old, 'room-old', '潜水证考试改到周五')
+  await rebuildIndex(old)
+  await say(old, 'room-old', '潜水证的照片要重拍')
+  const root = `${old}-moved`
+  t.after(() => rm(root, { recursive: true, force: true }))
+  await rename(old, root)
+  const found = async () => (await searchFrames(root, { query: '潜水证' })).rows.map((r) => r.text)
+  const want = ['潜水证的照片要重拍', '潜水证考试改到周五']
+  assert.deepEqual((await found()).sort(), want.sort(), '压实过的、还没压实的都要在')
+
+  // 别的系统上写的备份：路径用反斜杠
+  const { index } = archivePaths(root)
+  const kept = JSON.parse(await readFile(index, 'utf8'))
+  for (const e of kept.entries) e.file = `X:\\fish\\archive\\frames\\${e.file.split(/[\\/]/).slice(-4).join('\\')}`
+  await writeFile(index, JSON.stringify(kept))
+  assert.deepEqual((await found()).sort(), want, '换过系统')
 })
