@@ -83,6 +83,7 @@ test('没翻完就说停在哪一天；照它说的带上 to 再翻，正好接�
   const miss = await searchFrames(root, { query: '旧收音机', scanLimit: 5 })
   assert.equal(miss.total, 0)
   assert.match(renderArchive(miss, {}), told, '没翻到')
+  assert.doesNotMatch(renderArchive(miss, {}), /确实没有/, '还有没翻的，不能一口咬定')
   assert.match(renderArchive(await searchFrames(root, { query: '晚饭', scanLimit: 5 }), {}), told, '翻到了一些')
   // 对上的字太少也算没翻到，以前这一句里不提没翻完
   const faint = await searchFrames(root, { query: '晚饭 螺丝 灯塔 帐篷 雨靴', scanLimit: 5 })
