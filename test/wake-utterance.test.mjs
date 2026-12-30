@@ -8,6 +8,7 @@ import { startScheduler } from '../lib/scheduler.js'
 import { appendEvent, readEvents, writeConfig } from '../lib/store.js'
 import { normalizeConfig, dateKey } from '../lib/settings.js'
 import { clearWakeSection } from '../lib/identity.js'
+import { registerCapture } from '../lib/capture.js'
 
 const at = (h, m, day = 29) => new Date(2026, 9, day, h, m).getTime()
 
@@ -67,6 +68,15 @@ async function withRoot(fn, baseNow = at(12, 0)) {
   }
 }
 
+function growthCommit(root) {
+  const regs = new Map()
+  registerCapture(
+    { tools: { register: (spec) => { regs.set(spec.name, spec); return () => {} } } },
+    { root, tenant: { root } },
+  )
+  return regs.get('growth_commit')
+}
+
 test('叫醒回合她说出口的话进事件流：uncommitted、source=timer、带 sessionId', async () => {
   await withRoot(async (root, { sleep }) => {
     const h = fakeHost()
@@ -88,6 +98,39 @@ test('叫醒回合她说出口的话进事件流：uncommitted、source=timer、
       assert.equal(ut[0].source, 'timer')
       assert.equal(ut[0].who?.id, 'owner')
       assert.equal(ut[0].sessionId, 's-main')
+    } finally { s.dispose() }
+  })
+})
+
+test('叫醒回合同轮 growth_commit 认领过的话，不再以 uncommitted 记一遍', async () => {
+  await withRoot(async (root, { sleep }) => {
+    const h = fakeHost()
+    const s = startScheduler(h.ctx, { root, sessionId: 's-main', log: () => {} })
+    try {
+      await s.tick()
+      assert.equal(h.prompts.length, 1)
+      const msg = h.prompts[0].req.message
+      const commit = growthCommit(root)
+      const out = await commit.execute(
+        { type: 'utterance', text: '认下来的那句。' },
+        { session: { id: 's-main', header: { cwd: root } } },
+      )
+      assert.equal(out.ok, true, `growth_commit 应写成功：${out.note ?? ''}`)
+      h.emit('user/message', { seq: 1, data: { source: { rpcId: msg.source.rpcId } } })
+      h.emit('assistant/message', {
+        seq: 2,
+        data: { message: { content: [{ type: 'text', text: '认下来的那句。\n\n没认下来的那句。' }] } },
+      })
+      h.emit('turn/end', { seq: 3 })
+      await sleep(60)
+      const { events } = await readEvents(root)
+      const ut = events.filter((e) => e.type === 'utterance')
+      const committed = ut.filter((e) => e.source === 'tool')
+      const uncommitted = ut.filter((e) => Array.isArray(e.flags) && e.flags.includes('uncommitted'))
+      assert.equal(committed.length, 1)
+      assert.equal(committed[0].text, '认下来的那句。')
+      assert.equal(uncommitted.length, 1, '同轮认领过的句子不能又以 uncommitted 写一遍')
+      assert.equal(uncommitted[0].text, '没认下来的那句。')
     } finally { s.dispose() }
   })
 })
