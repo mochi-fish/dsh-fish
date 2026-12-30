@@ -1,9 +1,9 @@
 {
   "schema": "mochi-bench/1",
   "repo": "dsh-fish",
-  "commit": "d9210bbf55d74e3b1b08e865ba27cdafb699c523",
+  "commit": "bd12dee8b88482af0f74caa06970cf58c936cbc7",
   "dirty": true,
-  "date": "2026-12-30T01:29:18.168Z",
+  "date": "2026-12-30T06:03:26.427Z",
   "env": {
     "runtime": "node v24.24.0",
     "cpu": "Intel(R) Xeon(R) Processor @ 2.10GHz",
@@ -19,9 +19,9 @@
       "unit": "ms",
       "better": "lower",
       "n": 60,
-      "p50": 3.41,
-      "p95": 4.38,
-      "min": 2.66,
+      "p50": 2.99,
+      "p95": 3.57,
+      "min": 2.43,
       "params": {
         "events": 4000,
         "frames": 20000
@@ -34,9 +34,9 @@
       "unit": "ms",
       "better": "lower",
       "n": 60,
-      "p50": 18.65,
-      "p95": 25.91,
-      "min": 14.25,
+      "p50": 15.17,
+      "p95": 19.05,
+      "min": 11.54,
       "params": {
         "events": 4000,
         "frames": 20000
@@ -49,9 +49,9 @@
       "unit": "ms",
       "better": "lower",
       "n": 12,
-      "p50": 33.49,
-      "p95": 53.95,
-      "min": 28.1,
+      "p50": 29.68,
+      "p95": 47.15,
+      "min": 26.49,
       "params": {
         "events": 4000,
         "frames": 20000
@@ -64,9 +64,9 @@
       "unit": "ms",
       "better": "lower",
       "n": 20,
-      "p50": 30.04,
-      "p95": 50.44,
-      "min": 25.43,
+      "p50": 25.99,
+      "p95": 34.19,
+      "min": 21.57,
       "params": {
         "events": 4000,
         "frames": 20000
@@ -79,9 +79,9 @@
       "unit": "ms",
       "better": "lower",
       "n": 10,
-      "p50": 84.13,
-      "p95": 115,
-      "min": 81.64,
+      "p50": 70.78,
+      "p95": 107,
+      "min": 62.74,
       "params": {
         "events": 4000,
         "meta": "20%"
@@ -119,9 +119,9 @@
       "unit": "ms",
       "better": "lower",
       "n": 40,
-      "p50": 23.77,
-      "p95": 32.78,
-      "min": 18.27,
+      "p50": 23.13,
+      "p95": 33.48,
+      "min": 16.64,
       "params": {
         "events": 4000
       }
@@ -133,9 +133,9 @@
       "unit": "ms",
       "better": "lower",
       "n": 20,
-      "p50": 14.24,
-      "p95": 15.11,
-      "min": 12.42,
+      "p50": 13.31,
+      "p95": 16.07,
+      "min": 11.8,
       "params": {
         "events": 4000,
         "diaries": 90
@@ -243,14 +243,14 @@
     },
     {
       "id": "archive.search",
-      "title": "她翻一次原文（刚聊过一句，索引要重读）",
+      "title": "她翻一次原文（刚聊过一句）",
       "kind": "speed",
       "unit": "ms",
       "better": "lower",
       "n": 20,
-      "p50": 192,
-      "p95": 224,
-      "min": 160,
+      "p50": 114,
+      "p95": 136,
+      "min": 63.91,
       "params": {
         "events": 4000,
         "frames": 20000
@@ -263,9 +263,9 @@
       "unit": "ms",
       "better": "lower",
       "n": 20,
-      "p50": 73.85,
-      "p95": 101,
-      "min": 45.55,
+      "p50": 97.1,
+      "p95": 113,
+      "min": 45.08,
       "params": {
         "events": 4000,
         "frames": 20000
@@ -278,9 +278,9 @@
       "unit": "ms",
       "better": "lower",
       "n": 5,
-      "p50": 111,
-      "p95": 113,
-      "min": 105,
+      "p50": 93.59,
+      "p95": 124,
+      "min": 93.18,
       "params": {
         "frames": 20000
       }
@@ -292,9 +292,9 @@
       "unit": "ms",
       "better": "lower",
       "n": 4,
-      "p50": 296,
-      "p95": 320,
-      "min": 271,
+      "p50": 278,
+      "p95": 299,
+      "min": 265,
       "params": {
         "frames": 20000
       }
@@ -306,9 +306,9 @@
       "unit": "ms",
       "better": "lower",
       "n": 5,
-      "p50": 926,
-      "p95": 998,
-      "min": 751,
+      "p50": 52.81,
+      "p95": 56.96,
+      "min": 51.07,
       "params": {
         "frames": 20000
       }
@@ -425,9 +425,9 @@
       "unit": "ms",
       "better": "lower",
       "n": 7,
-      "p50": 475,
-      "p95": 493,
-      "min": 454,
+      "p50": 480,
+      "p95": 497,
+      "min": 440,
       "params": {
         "events": 4000,
         "frames": 20000
@@ -440,9 +440,9 @@
       "unit": "ms",
       "better": "lower",
       "n": 7,
-      "p50": 566,
-      "p95": 594,
-      "min": 548,
+      "p50": 563,
+      "p95": 583,
+      "min": 524,
       "params": {
         "events": 4000,
         "frames": 20000
@@ -455,7 +455,7 @@
       "unit": "MB",
       "better": "lower",
       "n": 3,
-      "value": 25.02,
+      "value": 25.05,
       "params": {
         "events": 4000,
         "frames": 20000
@@ -463,12 +463,12 @@
     },
     {
       "id": "mem.searched",
-      "title": "刚翻完一次原文，JS 堆里还占着的（下次再翻才放掉）",
+      "title": "刚翻完一次原文，JS 堆里还占着的",
       "kind": "speed",
       "unit": "MB",
       "better": "lower",
       "n": 3,
-      "value": 57.26,
+      "value": 36.02,
       "params": {
         "events": 4000,
         "frames": 20000
@@ -481,7 +481,7 @@
       "unit": "MB",
       "better": "lower",
       "n": 3,
-      "value": 305,
+      "value": 255,
       "params": {
         "events": 4000,
         "frames": 20000
@@ -494,9 +494,9 @@
       "unit": "ms",
       "better": "lower",
       "n": 5,
-      "p50": 33.53,
-      "p95": 38.73,
-      "min": 32.98,
+      "p50": 39.27,
+      "p95": 46.94,
+      "min": 33.24,
       "params": {
         "events": 4000,
         "frames": 20000
@@ -504,14 +504,14 @@
     },
     {
       "id": "panel.stability",
-      "title": "设置页打开后，「稳定」那一行还要显示多久「正在量」",
+      "title": "设置页打开后，「稳定」要多久才算完（刚聊过一句）",
       "kind": "speed",
       "unit": "ms",
       "better": "lower",
       "n": 5,
-      "p50": 924,
-      "p95": 955,
-      "min": 830,
+      "p50": 471,
+      "p95": 484,
+      "min": 463,
       "params": {
         "events": 4000,
         "frames": 20000
@@ -524,9 +524,9 @@
       "unit": "ms",
       "better": "lower",
       "n": 10,
-      "p50": 200,
-      "p95": 214,
-      "min": 176,
+      "p50": 10.09,
+      "p95": 12.96,
+      "min": 8.74,
       "params": {
         "events": 4000,
         "frames": 20000
@@ -539,9 +539,9 @@
       "unit": "ms",
       "better": "lower",
       "n": 10,
-      "p50": 38.36,
-      "p95": 49.9,
-      "min": 33.06,
+      "p50": 37.75,
+      "p95": 56.41,
+      "min": 31.45,
       "params": {
         "events": 4000,
         "frames": 20000
@@ -554,9 +554,9 @@
       "unit": "ms",
       "better": "lower",
       "n": 10,
-      "p50": 54.52,
-      "p95": 60.89,
-      "min": 43.02,
+      "p50": 50.79,
+      "p95": 61.73,
+      "min": 42.47,
       "params": {
         "events": 4000,
         "frames": 20000
@@ -582,9 +582,9 @@
       "unit": "ms",
       "better": "lower",
       "n": 8,
-      "p50": 52.46,
-      "p95": 58.36,
-      "min": 45.92,
+      "p50": 51.7,
+      "p95": 60.28,
+      "min": 48.59,
       "params": {
         "events": 4000,
         "frames": 20000
@@ -610,9 +610,9 @@
       "unit": "ms",
       "better": "lower",
       "n": 5,
-      "p50": 373,
-      "p95": 408,
-      "min": 360,
+      "p50": 423,
+      "p95": 447,
+      "min": 395,
       "params": {
         "events": 4000,
         "frames": 20000
@@ -638,9 +638,9 @@
       "unit": "ms",
       "better": "lower",
       "n": 4,
-      "p50": 137,
-      "p95": 143,
-      "min": 114,
+      "p50": 133,
+      "p95": 161,
+      "min": 126,
       "params": {
         "events": 4000,
         "frames": 20000
