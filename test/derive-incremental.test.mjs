@@ -220,15 +220,23 @@ for (const [name, events] of [
       const d = process.cpuUsage(t)
       return d.user + d.system
     }
-    // 各取最快的一次：别的进程挤占、垃圾回收都只会让它变慢
-    const full = Math.min(...[1, 2, 3].map(() => took(() => deriveSample([...events], opts))))
+    // 2026-12-31（CI run 52950334100，Node 24）：第一次从头算赶上了 JIT 预热，
+    // 再遇上一阵忙，64ms/237ms 就假红了。两种量法每轮紧挨着交替，各取最快的一次，
+    // 门槛仍是四倍；先把底稿热起来，不让第一次从头算独吞预热（同 test/derive.test.mjs）。
     let snap = markEventSnapshot(events.slice(0, -8))
-    deriveSample(snap, opts)
-    const more = events.slice(-8).map((e) => {
-      snap = markEventSnapshot([...snap, e])
-      return took(() => deriveSample(snap, opts))
-    })
-    const one = Math.min(...more)
+    deriveSample(snap, opts) // 预热底稿与 JIT，正式计时前已完成
+    const fulls = []
+    const ones = []
+    for (let round = 0; round < 3; round++) {
+      fulls.push(took(() => deriveSample([...events], opts)))
+      let cur = snap
+      ones.push(Math.min(...events.slice(-8).map((e) => {
+        cur = markEventSnapshot([...cur, e])
+        return took(() => deriveSample(cur, opts))
+      })))
+    }
+    const full = Math.min(...fulls)
+    const one = Math.min(...ones)
     assert.ok(one * 4 < full, `多记一句 ${one / 1000} ms，从头算 ${full / 1000} ms`)
   })
 }
