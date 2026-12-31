@@ -16,7 +16,7 @@ import assert from 'node:assert/strict'
 
 import { computeStabilityPlan, stability, stabilityLazy, clearStabilityCache } from '../lib/quality.js'
 import { enterLoad, leaveLoad } from '../lib/loadgate.js'
-import { deriveSample, deriveSelf, lastDerived } from '../lib/derive.js'
+import { compareTally, deriveSample, deriveSelf, lastDerived } from '../lib/derive.js'
 
 const DAY = 86_400_000
 const T0 = Date.parse('2026-11-01T10:00:00.000Z')
@@ -252,15 +252,15 @@ test('量一次稳定：只起一个线程，花的也远不到抽几次就从�
   }
   assert.equal(started.length, 1, '多一个线程就多一份账本、多从头算一遍')
 
-  // 数 CPU 不数钟，各取最快的一次：别的进程挤占、垃圾回收都只会让它变慢
-  const least = (fn) => Math.min(...[1, 2, 3].map(() => {
+  // 数比过几句，不掐表：掐表在别人的机器上忙一点就不准
+  const compared = (fn) => {
     clearStabilityCache()
-    const t = process.cpuUsage()
+    const from = { ...compareTally }
     fn()
-    const d = process.cpuUsage(t)
-    return (d.user + d.system) / 1000
-  }))
-  const once = least(() => deriveSample([...events], opts))
-  const all = least(() => assert.equal(stability(events, opts).sample, 24, '前提：真抽了二十四次'))
-  assert.ok(all < once * 8, `从头算一遍 ${once} ms，抽二十四次 ${all} ms`)
+    return Object.fromEntries(Object.entries(compareTally).map(([k, n]) => [k, n - from[k]]))
+  }
+  const once = compared(() => deriveSample([...events], opts))
+  const all = compared(() => assert.equal(stability(events, opts).sample, 24, '前提：真抽了二十四次'))
+  assert.ok(Object.values(once).every((n) => n > 100_000), `前提：从头算真要比很多 ${JSON.stringify(once)}`)
+  for (const [k, n] of Object.entries(all)) assert.ok(n < once[k] * 2, `${k}：从头算一遍比 ${once[k]} 句，抽二十四次比了 ${n} 句`)
 })

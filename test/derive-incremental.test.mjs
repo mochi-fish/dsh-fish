@@ -11,7 +11,7 @@
  *   3. 挑候选的写法换过了，配出来的「对不上」和「认下的评论」跟换之前一样——
  *      老写法原样抄在下面当标准答案。
  *
- *   4. 省下来的是真的：多记一句的开销不到从头算的四分之一（实际差十倍上下）；
+ *   4. 省下来的是真的：多记一句，拿去比的句子不到从头算的百分之一（数比过几句，不掐表）；
  *   5. 「稳定」抽掉几条再算（deriveSampler），和给一份少了几条的账本从头算一样。
  *
  * 从头算：给 `deriveSample` 一份普通数组（不是 store 的快照），它就不碰底稿。
@@ -23,13 +23,14 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
 import {
-  contentKey, DAY_MS, deriveSample, deriveSampler, deriveSelf, detectTensions, orderEvents, polarity, resetDeriveCache,
+  compareTally, contentKey, DAY_MS, deriveSample, deriveSampler, deriveSelf, detectTensions, orderEvents, polarity, resetDeriveCache,
   similarity, stripNegation, TENSION_DRIFT_DAYS, PERSON_DRIFT_MIN_DAYS,
 } from '../lib/derive.js'
 import { getEventToken, isEventSnapshot, markEventSnapshot } from '../lib/eventtoken.js'
 import { newId } from '../lib/schema.js'
 import { appendEvent, paths, readEvents } from '../lib/store.js'
 import { findEcho, negationParity, normVoice } from '../lib/voices.js'
+import { freshStamps } from '../test-support/file-stamp.mjs'
 
 const T0 = Date.parse('2026-08-01T00:00:00Z')
 
@@ -162,6 +163,8 @@ test('盘上的文件被外面改过：算出来的还是盘上那份', async ()
     try {
       writeFileSync(file, lines(60))
       copyFileSync(file, `${file}.bak`)
+      const changed = freshStamps()
+      changed(file)
       for (let step = 0; step < 40; step++) {
         const raw = readFileSync(file, 'utf8')
         const { events: now } = await readEvents(root)
@@ -176,6 +179,7 @@ test('盘上的文件被外面改过：算出来的还是盘上那份', async ()
           default:
             await appendEvent({ type: 'utterance', text: sentence(r), refs: [], confidence: 0.5 }, { day: 1, stage: 1, source: 'tool' }, root)
         }
+        changed(file)
         const { events } = await readEvents(root)
         assert.ok(isEventSnapshot(events))
         const opts = { now: Date.now() }
@@ -200,7 +204,7 @@ function sameTopic(r, n) {
   }))
 }
 
-for (const [name, events] of [
+for (const [name, events, floors] of [
   ['两千四百条，三分之一是评论', (() => {
     const r = rng(9)
     return Array.from({ length: 2400 }, (_, i) => ({
@@ -208,36 +212,26 @@ for (const [name, events] of [
       type: i % 3 ? 'utterance' : 'voice',
       text: `${sentence(r)}，第${r.int(500)}回${r.pick(SUBJECTS)}`,
     }))
-  })()],
+  })(), { pairs: 100_000, mentions: 10_000, echoes: 1_000_000 }],
   // 八百条能配出三十来万对：留不住全部，也不能因此每次都从头配
-  ['八百条说的都是同一个题目', sameTopic(rng(10), 800)],
+  ['八百条说的都是同一个题目', sameTopic(rng(10), 800), { pairs: 100_000, mentions: 10_000 }],
 ]) {
   test(`多记一句：不再把前面每两句都重新比一遍（${name}）`, () => {
     const opts = { now: T0 + 900 * DAY_MS }
-    const took = (fn) => {
-      const t = process.cpuUsage()
+    const compared = (fn) => {
+      const from = { ...compareTally }
       fn()
-      const d = process.cpuUsage(t)
-      return d.user + d.system
+      return Object.fromEntries(Object.entries(compareTally).map(([k, n]) => [k, n - from[k]]))
     }
-    // 2026-12-31（CI run 52950334100，Node 24）：第一次从头算赶上了 JIT 预热，
-    // 再遇上一阵忙，64ms/237ms 就假红了。两种量法每轮紧挨着交替，各取最快的一次，
-    // 门槛仍是四倍；先把底稿热起来，不让第一次从头算独吞预热（同 test/derive.test.mjs）。
+    const full = compared(() => deriveSample([...events], opts))
     let snap = markEventSnapshot(events.slice(0, -8))
-    deriveSample(snap, opts) // 预热底稿与 JIT，正式计时前已完成
-    const fulls = []
-    const ones = []
-    for (let round = 0; round < 3; round++) {
-      fulls.push(took(() => deriveSample([...events], opts)))
-      let cur = snap
-      ones.push(Math.min(...events.slice(-8).map((e) => {
-        cur = markEventSnapshot([...cur, e])
-        return took(() => deriveSample(cur, opts))
-      })))
+    deriveSample(snap, opts)
+    for (const e of events.slice(-8)) {
+      snap = markEventSnapshot([...snap, e])
+      const one = compared(() => deriveSample(snap, opts))
+      for (const [k, n] of Object.entries(one)) assert.ok(n * 100 <= full[k], `${k}：多记一句比了 ${n} 句，从头算 ${full[k]} 句`)
     }
-    const full = Math.min(...fulls)
-    const one = Math.min(...ones)
-    assert.ok(one * 4 < full, `多记一句 ${one / 1000} ms，从头算 ${full / 1000} ms`)
+    for (const [k, n] of Object.entries(floors)) assert.ok(full[k] > n, `前提：从头算 ${k} 要足够多（>${n}），实际 ${full[k]} ${JSON.stringify(full)}`)
   })
 }
 
