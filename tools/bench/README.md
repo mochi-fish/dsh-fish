@@ -34,15 +34,15 @@ npm run bench -- --write-baseline                # 写成 tools/bench/baseline.j
 | `recall.search`、`recall.diary` | 她翻旧事、按词翻日记要多久 |
 | `recall.exam-*`、`recall.buried-*` | 考卷：该翻到的翻到没有、排第几、没有的事会不会硬翻出来。`buried` 是把同样的题混进几千条不相干的事件里再考 |
 | `recall.sentence.passed` | 还是那些题，把关键词换成一整句话来问。有的事说「没翻到」，或者没有的事翻出一堆不相干的，都算错 |
-| `archive.search`、`archive.search-again` | 她翻聊天原文要多久；刚聊过一句再翻要重读索引，所以分两种 |
+| `archive.search`、`archive.search-again` | 她翻聊天原文要多久。刚聊过一句再翻，要先把新的那轮并进索引，所以分两种 |
 | `archive.load`、`archive.rebuild` | 索引冷读和整份重建。攒满五百轮没并进去、或索引坏了时会重建一次 |
 | `archive.import` | 把一间十轮的旧房导进档案要多久。真的旧房有几百上千轮，照比例乘上去，只会更久。Node 20 读不了宿主的会话文件，没有这一项 |
 | `archive.exam-*`、`archive.buried.*` | 原文考卷：`found` 前五条里有没有答案，`rank` 排第几，`wrong` 翻出了几道不该出现的 |
-| `archive.all-time.found` | 只在 `--full` 里有。不给日期，随便问一件档案里有的旧事翻不翻得到。她一次最多往回翻两万轮，档案超过这个数，更早的就要给日期才行 |
+| `archive.all-time.found` | 只在 `--full` 里有。不给日期，随便问一件档案里有的旧事翻不翻得到。她一次最多往回翻二十万轮；档案超过这个数，会告诉她翻到哪一天为止，更早的要给日期 |
 | `start.restart`、`start.next-day` | 重启之后要等多久她才能用；隔天第一次要重算她是谁，会慢一些 |
 | `mem.idle`、`mem.searched`、`mem.peak` | 占多少内存：平时、刚翻完一次原文、最高的时候。她和宿主在同一个进程里，占多了整个应用一起卡 |
 | `panel.*` | 打开设置页、原文档案页、观测台、星图要等多久，星图那一页有多大。浏览器画出来的时间不算 |
-| `panel.stability` | 设置页打开后，「稳定」那一行要过多久才从「正在量」变成结果。这段时间后台线程一直在算，电脑也跟着忙 |
+| `panel.stability` | 聊过一句再打开设置页，「稳定」要多久才算完。重启后头一次打开，那一行会显示这么久的「正在量」；之后先显示上次的数。这段时间后台线程一直在算，电脑也跟着忙 |
 | `backup.auto`、`backup.export`、`backup.restore` | 后台自动备份、手动导出、恢复各要多久，文件有多大 |
 | `backup.kept` | 导出再恢复一遍，账本、日记、聊天原文有几成一字不差。少一个文件都不行 |
 

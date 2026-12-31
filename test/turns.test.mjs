@@ -28,13 +28,13 @@ import {
   testAnswerCredit,
   TURN_TEXT_MAX,
 } from '../lib/turns.js'
-import { homeStatus } from '../lib/home.js'
+import { ensureTalkSession, homeStatus } from '../lib/home.js'
 import { renderArchive, searchFrames } from '../lib/archive.js'
 import { appendEvent, readEvents, writeAtomic, paths, mutateJson } from '../lib/store.js'
 import { recentExchanges } from '../lib/talkmem.js'
 import { saveChannel } from '../lib/channels.js'
 import { setWakeSection, getWakeSection, clearWakeSection } from '../lib/identity.js'
-import { armHandoff, handoffArmed, handoffShown, markHandoffShown, resetHandoff } from '../lib/handoff.js'
+import { armHandoff, handoffArmed, handoffShown, handoffTextSync, markHandoffShown, resetHandoff } from '../lib/handoff.js'
 import { deriveSelf, NAME_SET_PREFIX } from '../lib/derive.js'
 import { forgetClaimed, markBridgeSession, setBridgeDirs } from '../lib/claim.js'
 import { listUnclaimed } from '../lib/unclaimed.js'
@@ -2134,6 +2134,260 @@ for (const [name, home] of [
   })
 }
 
+/**
+ * 像真宿主那样的会话列表（2026-12-30）：建出来是空白，叫醒那一轮跑起来以后 blank 翻成 false。
+ * `wakes: false` = 叫醒一直不落地（模型不通），新会话永远是看不见的空白。
+ */
+function roomHost({ wakes = true } = {}) {
+  const host = fakeCtx()
+  const rows = new Map([[HER_SESSION, false]])
+  const sc = host.ctx.sessionController
+  const { create, prompt } = sc
+  sc.create = async () => {
+    const made = await create()
+    rows.set(made.sessionId, true)
+    return made
+  }
+  sc.prompt = async (arg, signal) => {
+    const out = await prompt(arg, signal)
+    if (wakes) rows.set(arg.sessionId, false)
+    return out
+  }
+  sc.list = async () => ({ items: [...rows].map(([sessionId, blank]) => ({ sessionId, blank })) })
+  return { ...host, rows }
+}
+
+// 2026-12-30（长跑里量到的）：换房以后他只在旧窗口里说话，新的那间一句没进过。
+// 以前「说话总数还是 0」就算「叫醒没落地」，屋子每次都认回旧窗口，还顺手把旧窗口的
+// 轮数清零——换房等于没换，每聊满一段再多建一间空房（真 DSH 上 778 轮攒了一排）。
+test('换房以后他只在旧窗口说话：新房只开一间，旧房聊满就真的搬走，话一句不丢', async () => {
+  const root = await tmpRoot()
+  try {
+    await writeCfg(root, { chat: { rotateAfter: 3 } })
+    const { ctx, created, prompted } = roomHost()
+    const off = registerTurns(ctx, { root, log: () => {} })
+    try {
+      const homes = []
+      for (let i = 1; i <= 45; i++) {
+        ctx.emit('session/event', session(HER_SESSION), humanMsg(`旧窗口第${i}句`))
+        ctx.emit('session/event', session(HER_SESSION), herMsg([{ type: 'text', text: `第${i}句我听见了。` }]))
+        await ctx.emit('session/event', session(HER_SESSION), TURN_END)
+        homes.push((await homeStatus(root)).sessionId)
+      }
+      assert.deepEqual(created, ['s-new-1'], '开好的那间还空着，不再另建')
+      assert.equal(prompted.length, 1, '同一间房只叫醒一次')
+      // 第 13 轮（3 + 宽限 10）换过去，他还在旧窗口里接着打 → 认回；轮数接着旧窗口的数，
+      // 再宽限 10 轮就又该换了，第二次搬走就不再认回。
+      assert.equal(homes[12], 's-new-1')
+      assert.equal(homes[13], HER_SESSION, '换房那一刻他正卡在旧窗口里，认回一次')
+      assert.deepEqual([...new Set(homes.slice(23))], ['s-new-1'], '旧窗口早就满了，搬走以后不再搬回来')
+
+      const { events } = await readEvents(root)
+      assert.equal(events.filter((e) => e.type === 'utterance' && e.flags?.includes('uncommitted')).length, 45, '她的话一句不少')
+      assert.equal(events.filter((e) => e.type === 'meta' && String(e.text).startsWith('rotate:')).length, 2)
+      const said = await recentExchanges(root, 1)
+      assert.match(said[0].me, /第45句/)
+    } finally {
+      off()
+    }
+  } finally {
+    resetHandoff()
+    await rm(root, { recursive: true, force: true, maxRetries: 20, retryDelay: 50 })
+  }
+})
+
+test('新会话已经醒过来，隔了一阵他还在旧窗口说：屋子不搬回去，话照记', async () => {
+  const root = await tmpRoot({
+    sessionId: 's-new-1',
+    turns: 0,
+    rotatedFrom: HER_SESSION,
+    rotatedTo: 's-new-1',
+    rotatedAt: new Date(Date.now() - 3 * 60 * 60_000).toISOString(),
+  })
+  try {
+    await writeCfg(root, { chat: { rotateAfter: 40 } })
+    const { ctx, rows } = roomHost()
+    rows.set('s-new-1', false)
+    const off = registerTurns(ctx, { root, log: () => {} })
+    try {
+      ctx.emit('session/event', session(HER_SESSION), humanMsg('新窗口早就醒了，我还在旧窗口'))
+      await ctx.emit('session/event', session(HER_SESSION), TURN_END)
+      const h = await homeStatus(root)
+      assert.equal(h.sessionId, 's-new-1')
+      assert.equal(h.turns, 1)
+      assert.equal(h.roomTurns, 0, '新房的预算不替旧窗口出')
+      assert.equal((await recentExchanges(root, 5)).length, 1)
+    } finally {
+      off()
+    }
+  } finally {
+    await rm(root, { recursive: true, force: true, maxRetries: 20, retryDelay: 50 })
+  }
+})
+
+test('新会话一直叫不醒：屋子跟着他留在旧窗口，隔一段再叫一次，不另建', async () => {
+  const root = await tmpRoot()
+  try {
+    await writeCfg(root, { chat: { rotateAfter: 3 } })
+    const { ctx, created, prompted } = roomHost({ wakes: false })
+    const off = registerTurns(ctx, { root, log: () => {} })
+    try {
+      for (let i = 1; i <= 45; i++) {
+        ctx.emit('session/event', session(HER_SESSION), humanMsg(`第${i}句`))
+        await ctx.emit('session/event', session(HER_SESSION), TURN_END)
+      }
+      assert.equal((await homeStatus(root)).sessionId, HER_SESSION, '看不见的那间不能当家')
+      assert.deepEqual(created, ['s-new-1'])
+      assert.equal(prompted.length, 3, '第 13、26、39 轮各叫一次')
+    } finally {
+      off()
+    }
+  } finally {
+    resetHandoff()
+    await rm(root, { recursive: true, force: true, maxRetries: 20, retryDelay: 50 })
+  }
+})
+
+// 没有房可搬的时候，旧窗口得重新给一整段预算。接着旧数算的话它永远是满的：每歇一会儿再开口
+// 就又换一次——叫不醒的白叫一声，宿主没有会话列表的还每次多建一间。
+for (const [name, listed, rooms] of [['新会话一直叫不醒', true, 1], ['宿主没有会话列表', false, 6]]) {
+  test(`${name}，他隔一阵说一句：聊满一整段才再试一次，不是每句都试`, async (t) => {
+    const root = await tmpRoot()
+    t.mock.timers.enable({ apis: ['Date'], now: Date.parse('2026-12-30T01:00:00Z') })
+    try {
+      await writeCfg(root, { chat: { rotateAfter: 5 } })
+      const { ctx, created, prompted } = roomHost({ wakes: false })
+      if (!listed) delete ctx.sessionController.list
+      const off = registerTurns(ctx, { root, log: () => {} })
+      try {
+        for (let i = 1; i <= 30; i++) {
+          t.mock.timers.tick(25 * 60_000)
+          ctx.emit('session/event', session(HER_SESSION), humanMsg(`第${i}句`))
+          await ctx.emit('session/event', session(HER_SESSION), TURN_END)
+        }
+        assert.equal(created.length, rooms)
+        assert.equal(prompted.length, 6, '每五轮叫一次')
+        assert.equal((await homeStatus(root)).turns, 0, '刚又试了一次')
+      } finally {
+        off()
+      }
+    } finally {
+      t.mock.timers.reset()
+      resetHandoff()
+      await rm(root, { recursive: true, force: true, maxRetries: 20, retryDelay: 50 })
+    }
+  })
+}
+
+test('他把新开的那间收起来：回到旧窗口重新给一整段预算，不会歇一会儿又冒出一间', async () => {
+  const root = await tmpRoot({ sessionId: 's-new-1', rotatedTo: 's-new-1', rotatedFrom: HER_SESSION, rotatedAt: new Date().toISOString(), roomCounts: { [HER_SESSION]: 40, 's-new-1': 30 } })
+  try {
+    const { ctx } = roomHost()
+    const workspaceRegistry = {
+      archivedSessionIds: ['s-new-1'],
+      get: () => ({ sessionIds: ['s-new-1', HER_SESSION] }),
+    }
+    ctx.get = (name) => (name === 'workspaceRegistry' ? workspaceRegistry : null)
+    const got = await ensureTalkSession(ctx, { root, wsId: 'ws-1' })
+    assert.equal(got.sessionId, HER_SESSION)
+    assert.equal((await homeStatus(root)).roomTurns, 0)
+    // 收起来的那间以后又放回来，不能当成一句没说过的空房
+    const saved = JSON.parse(await readFile(join(paths(root).root, 'home.json'), 'utf8'))
+    assert.deepEqual(saved.roomCounts, { 's-new-1': 30 })
+  } finally {
+    await rm(root, { recursive: true, force: true, maxRetries: 20, retryDelay: 50 })
+  }
+})
+
+// 手机上说的话落进新房，桌面上还在旧窗口说：两边来回时，新房说过几句也照样接着用。
+// 只认「一句没说过」的话，每歇一会儿就多一间。
+test('一边在手机上说、一边在旧窗口说：没聊满的那间接着用，不另开', async (t) => {
+  const root = await tmpRoot()
+  t.mock.timers.enable({ apis: ['Date'], now: Date.parse('2026-12-30T01:00:00Z') })
+  try {
+    await writeCfg(root, { chat: { rotateAfter: 40 } })
+    const { ctx, created } = roomHost()
+    const off = registerTurns(ctx, { root, log: () => {} })
+    const say = async (id, text) => {
+      t.mock.timers.tick(60_000)
+      ctx.emit('session/event', session(id), humanMsg(text))
+      await ctx.emit('session/event', session(id), TURN_END)
+    }
+    try {
+      for (let block = 0; block < 25; block++) {
+        t.mock.timers.tick(25 * 60_000)
+        for (let i = 0; i < 4; i++) await say(HER_SESSION, `旧窗口 ${block}-${i}`)
+        const { sessionId } = await homeStatus(root)
+        if (sessionId !== HER_SESSION) await say(sessionId, `手机上 ${block}`)
+      }
+      assert.deepEqual(created, ['s-new-1'])
+    } finally {
+      off()
+    }
+  } finally {
+    t.mock.timers.reset()
+    resetHandoff()
+    await rm(root, { recursive: true, force: true, maxRetries: 20, retryDelay: 50 })
+  }
+})
+
+test('新会话还没醒，中间先来了一句 QQ：他在旧窗口说话，屋子照样认回旧窗口', async () => {
+  const root = await tmpRoot({
+    sessionId: 's-new-1',
+    turns: 1, // QQ 那边的一轮：算在说话总数里，不算在这间房里
+    roomTurns: 0,
+    roomCounts: { [HER_SESSION]: 40 },
+    rotatedFrom: HER_SESSION,
+    rotatedTo: 's-new-1',
+    rotatedAt: new Date(Date.now() - 3 * 60 * 60_000).toISOString(),
+  })
+  try {
+    await writeCfg(root, { chat: { rotateAfter: 40 } })
+    const { ctx, rows } = roomHost({ wakes: false })
+    rows.set('s-new-1', true)
+    const off = registerTurns(ctx, { root, log: () => {} })
+    try {
+      ctx.emit('session/event', session(HER_SESSION), humanMsg('新窗口还是看不见'))
+      await ctx.emit('session/event', session(HER_SESSION), TURN_END)
+      assert.equal((await homeStatus(root)).sessionId, HER_SESSION)
+    } finally {
+      off()
+    }
+  } finally {
+    resetHandoff()
+    await rm(root, { recursive: true, force: true, maxRetries: 20, retryDelay: 50 })
+  }
+})
+
+test('在旧窗口又聊了好一阵才进新房：交接页带的是最近说的，不是换房那一刻的', async () => {
+  resetHandoff()
+  const root = await tmpRoot()
+  try {
+    await writeCfg(root, { chat: { rotateAfter: 3 } })
+    const { ctx } = roomHost()
+    const off = registerTurns(ctx, { root, log: () => {} })
+    try {
+      for (let i = 1; i <= 40; i++) {
+        ctx.emit('session/event', session(HER_SESSION), humanMsg(`旧窗口第${i}句`))
+        ctx.emit('session/event', session(HER_SESSION), herMsg([{ type: 'text', text: `第${i}句我听见了。` }]))
+        await ctx.emit('session/event', session(HER_SESSION), TURN_END)
+      }
+      await ctx.emit('session/event', session('s-new-1'), humanMsg('我终于看见新窗口了'))
+      assert.equal(handoffArmed('s-new-1'), true, '隔了 17 轮也要摆')
+      assert.match(handoffTextSync(root), /第40句/)
+      await ctx.emit('session/event', session('s-new-1'), TURN_END)
+      const h = await homeStatus(root)
+      assert.equal(h.sessionId, 's-new-1')
+      assert.equal(h.roomTurns, 1)
+    } finally {
+      off()
+    }
+  } finally {
+    resetHandoff()
+    await rm(root, { recursive: true, force: true, maxRetries: 20, retryDelay: 50 })
+  }
+})
+
 // 叫醒没落地时，新会话一轮都没跑过（turns 还是 0）。那种情况他只能还在旧窗口里说话，
 // 隔多久都得认回——不然这一整段话全丢。
 test('新会话一轮都没跑过时，隔了几个钟头回旧窗口说话仍然认回', async () => {
@@ -3356,6 +3610,73 @@ test('桥没声明场次、正文是群消息转述：不从他人口中认他�
     const { events } = await readEvents(root)
     assert.equal(renameMetas(events).length, 0, '群里别人的自我介绍不该写成他的称呼')
     assert.equal(deriveSelf(events).name, '阿辰')
+  })
+})
+
+// 2026-12-30：QQ 桥把他的私聊直接 prompt 进她的会话（rpcId 是 sys-im-qq-…-a），不走 /say、也不登记来源，
+// 这边按插件消息放下，他在 QQ 上说「以后叫我 X」就一直没人记。只补这一样：不涨轮数、不写「他来过」。
+const qqMsg = (text, mark = 'a', n = 1) => ({
+  type: 'user/message',
+  data: { id: `qq-${n}-${mark}`, role: 'user', content: [{ type: 'text', text }], source: { kind: 'user', rpcId: `sys-im-qq-1700000000001-${n}-${mark}` } },
+})
+const qqPrivate = (...said) => ['（QQ 私聊 · 主人 · qq:private:10001）', ...said].join('\n')
+
+test('他在 QQ 私聊里改口：记下来，但不算一轮、也不写「他来过」（2026-12-30）', async () => {
+  for (const [what, text] of [
+    ['平常话写法', qqPrivate('19:36 小满（QQ 10001）私聊你，这条编号 123：', '　　[图片:一只猫]以后叫我俊儇吧')],
+    ['攒成一轮的两条', qqPrivate('这个私聊里接连来了 2 条，攒成这一轮一起给你，按先后排：', '19:36 小满（QQ 10001）私聊你，这条编号 123：', '　　在吗', '19:37 小满（QQ 10001）私聊你，这条编号 124：', '　　以后叫我俊儇吧')],
+    ['信封写法', qqPrivate('<user_message qq="10001" nickname="小满" mid="123">', '以后叫我俊儇吧', '</user_message>')],
+  ]) {
+    await withNamedRoot(async (root, ctx) => {
+      ctx.emit('session/event', session(), qqMsg(text))
+      await settled()
+      const { events } = await readEvents(root)
+      assert.deepEqual(renameMetas(events).map((e) => e.text), [`${NAME_SET_PREFIX}俊儇`], what)
+      assert.equal(events.filter((e) => String(e.text).startsWith('seen:')).length, 0, `${what}：来没来过归桥管`)
+      assert.equal((await homeStatus(root)).turns, 0, `${what}：不涨轮数`)
+    })
+  }
+})
+
+test('QQ 上不能确定是他本人在私聊里说的，一律不改称呼（2026-12-30）', async () => {
+  const HEAD = '19:36 小满（QQ 10001）私聊你，这条编号 123：'
+  const SAID = '　　以后叫我阿满吧'
+  const cases = {
+    群里他自己说的: [['（QQ 群 示例群 · qq:group:20002）', '19:36 小满（QQ 10001，管理员）在群里说，这条编号 123：', SAID].join('\n'), 'a'],
+    群友说的: [['（QQ 群 示例群 · qq:group:20002）', '19:36 阿明（QQ 10002，成员）在群里@了你，这条编号 123：', SAID].join('\n'), 'm'],
+    来客的私聊: [['（QQ 私聊 · 阿明 · qq:private:10002）', '19:36 阿明（QQ 10002）私聊你，这条编号 123：', SAID].join('\n'), 'm'],
+    带着别人的话: [qqPrivate(HEAD, SAID), 'x'],
+    号对不上: [qqPrivate('19:36 阿明（QQ 10002）私聊你，这条编号 123：', SAID), 'a'],
+    信封上的号对不上: [qqPrivate('<user_message qq="10002" nickname="阿明" mid="1">', '以后叫我阿满吧', '</user_message>'), 'a'],
+    引用别人的话: [qqPrivate(HEAD, '　　引用了 阿明 的话：以后叫我阿满吧', '　　这人好好玩'), 'a'],
+    引用的老写法: [qqPrivate(HEAD, '　　[引用]阿明: 以后叫我阿满吧', '　　这人好好玩'), 'a'],
+    转发聊天记录: [qqPrivate(HEAD, '　　一段合并转发（编号 9）：', '　　阿明：以后叫我阿满吧'), 'a'],
+    桥自己加的几行: [qqPrivate(HEAD, '　　在吗', '他以前说过：', '以后叫我阿满吧'), 'a'],
+    没有抬头: [[HEAD, SAID].join('\n'), 'a'],
+    同一轮里混着群里的: [qqPrivate(HEAD, '　　在吗', '（QQ 群 示例群 · qq:group:20002）', '19:36 阿明（QQ 10002，成员）在群里说，这条编号 124：', SAID), 'a'],
+  }
+  for (const [what, [text, mark]] of Object.entries(cases)) {
+    await withNamedRoot(async (root, ctx) => {
+      ctx.emit('session/event', session(), qqMsg(text, mark))
+      await settled()
+      const { events } = await readEvents(root)
+      assert.equal(renameMetas(events).length, 0, what)
+      assert.equal(deriveSelf(events).name, '阿辰', what)
+    })
+  }
+  // 不是她的会话；填了 bridge.ownerIds 而号不在里面
+  await withNamedRoot(async (root, ctx) => {
+    ctx.emit('session/event', session('s-other'), qqMsg(qqPrivate(HEAD, SAID)))
+    await settled()
+    assert.equal(renameMetas((await readEvents(root)).events).length, 0, '别的会话')
+    await writeCfg(root, { bridge: { ownerIds: ['10009'] } })
+    ctx.emit('session/event', session(), qqMsg(qqPrivate(HEAD, SAID), 'a', 2))
+    await settled()
+    assert.equal(renameMetas((await readEvents(root)).events).length, 0, '名单里没有这个号')
+    await writeCfg(root, { bridge: { ownerIds: ['10001'] } })
+    ctx.emit('session/event', session(), qqMsg(qqPrivate(HEAD, SAID), 'a', 3))
+    await settled()
+    assert.equal(renameMetas((await readEvents(root)).events).length, 1, '名单里有这个号就照记')
   })
 })
 

@@ -1,0 +1,664 @@
+{
+  "schema": "mochi-bench/1",
+  "repo": "dsh-fish",
+  "commit": "bd12dee8b88482af0f74caa06970cf58c936cbc7",
+  "dirty": true,
+  "date": "2026-12-30T06:03:26.427Z",
+  "env": {
+    "runtime": "node v24.24.0",
+    "cpu": "Intel(R) Xeon(R) Processor @ 2.10GHz",
+    "cores": 4,
+    "os": "Linux 6.18.44-fc-v5796 x64"
+  },
+  "mode": "default",
+  "results": [
+    {
+      "id": "turn.before",
+      "title": "她开口前多等的时间（装提示词、想起旧事）",
+      "kind": "speed",
+      "unit": "ms",
+      "better": "lower",
+      "n": 60,
+      "p50": 2.99,
+      "p95": 3.57,
+      "min": 2.43,
+      "params": {
+        "events": 4000,
+        "frames": 20000
+      }
+    },
+    {
+      "id": "turn.settle",
+      "title": "把这一轮记下来的时间（写账本、写档案）",
+      "kind": "speed",
+      "unit": "ms",
+      "better": "lower",
+      "n": 60,
+      "p50": 15.17,
+      "p95": 19.05,
+      "min": 11.54,
+      "params": {
+        "events": 4000,
+        "frames": 20000
+      }
+    },
+    {
+      "id": "turn.commit",
+      "title": "她记下一句判断（重算她是谁）",
+      "kind": "speed",
+      "unit": "ms",
+      "better": "lower",
+      "n": 12,
+      "p50": 29.68,
+      "p95": 47.15,
+      "min": 26.49,
+      "params": {
+        "events": 4000,
+        "frames": 20000
+      }
+    },
+    {
+      "id": "turn.say",
+      "title": "从桥投一句话到拿到回话，插件占的时间",
+      "kind": "speed",
+      "unit": "ms",
+      "better": "lower",
+      "n": 20,
+      "p50": 25.99,
+      "p95": 34.19,
+      "min": 21.57,
+      "params": {
+        "events": 4000,
+        "frames": 20000
+      }
+    },
+    {
+      "id": "turn.commit-dense",
+      "title": "同上，账本里八成都是判断时",
+      "kind": "speed",
+      "unit": "ms",
+      "better": "lower",
+      "n": 10,
+      "p50": 70.78,
+      "p95": 107,
+      "min": 62.74,
+      "params": {
+        "events": 4000,
+        "meta": "20%"
+      }
+    },
+    {
+      "id": "prompt.size",
+      "title": "每轮发给模型的系统提示词",
+      "kind": "speed",
+      "unit": "字",
+      "better": "lower",
+      "n": 1,
+      "value": 8542,
+      "params": {
+        "events": 4000
+      }
+    },
+    {
+      "id": "prompt.stable",
+      "title": "隔二十分钟聊一句、她没记新东西，系统提示词没变的轮数",
+      "kind": "quality",
+      "unit": "%",
+      "better": "higher",
+      "value": 100,
+      "n": 24,
+      "floor": 90,
+      "params": {
+        "events": 4000
+      }
+    },
+    {
+      "id": "recall.search",
+      "title": "她翻一次旧事（刚聊过一句）",
+      "kind": "speed",
+      "unit": "ms",
+      "better": "lower",
+      "n": 40,
+      "p50": 23.13,
+      "p95": 33.48,
+      "min": 16.64,
+      "params": {
+        "events": 4000
+      }
+    },
+    {
+      "id": "recall.diary",
+      "title": "她按词翻九十篇日记（刚聊过一句）",
+      "kind": "speed",
+      "unit": "ms",
+      "better": "lower",
+      "n": 20,
+      "p50": 13.31,
+      "p95": 16.07,
+      "min": 11.8,
+      "params": {
+        "events": 4000,
+        "diaries": 90
+      }
+    },
+    {
+      "id": "recall.exam-100.passed",
+      "title": "百题卷：答对",
+      "kind": "quality",
+      "unit": "%",
+      "better": "higher",
+      "value": 88,
+      "n": 100,
+      "params": {}
+    },
+    {
+      "id": "recall.exam-100.rank",
+      "title": "百题卷：排名（100 = 该找到的都排第一）",
+      "kind": "quality",
+      "unit": "分",
+      "better": "higher",
+      "value": 94.3,
+      "n": 79,
+      "params": {}
+    },
+    {
+      "id": "recall.exam-user.passed",
+      "title": "真实用法卷：答对",
+      "kind": "quality",
+      "unit": "%",
+      "better": "higher",
+      "value": 100,
+      "n": 21,
+      "params": {}
+    },
+    {
+      "id": "recall.exam-user.rank",
+      "title": "真实用法卷：排名（100 = 该找到的都排第一）",
+      "kind": "quality",
+      "unit": "分",
+      "better": "higher",
+      "value": 94.12,
+      "n": 17,
+      "params": {}
+    },
+    {
+      "id": "recall.buried-32.passed",
+      "title": "三十二题卷，混进不相干的事件：答对",
+      "kind": "quality",
+      "unit": "%",
+      "better": "higher",
+      "value": 100,
+      "n": 31,
+      "params": {
+        "events": 4000
+      }
+    },
+    {
+      "id": "recall.buried-32.rank",
+      "title": "三十二题卷，混进不相干的事件：排名（100 = 该找到的都排第一）",
+      "kind": "quality",
+      "unit": "分",
+      "better": "higher",
+      "value": 100,
+      "n": 22,
+      "params": {
+        "events": 4000
+      }
+    },
+    {
+      "id": "recall.sentence.passed",
+      "title": "三十二题卷，换成整句问（……是什么时候的事）：答对",
+      "kind": "quality",
+      "unit": "%",
+      "better": "higher",
+      "value": 69.23,
+      "n": 26,
+      "params": {
+        "events": 4000
+      }
+    },
+    {
+      "id": "recall.buried-user.passed",
+      "title": "真实用法卷，混进不相干的事件：答对",
+      "kind": "quality",
+      "unit": "%",
+      "better": "higher",
+      "value": 100,
+      "n": 21,
+      "params": {
+        "events": 4000
+      }
+    },
+    {
+      "id": "recall.buried-user.rank",
+      "title": "真实用法卷，混进不相干的事件：排名（100 = 该找到的都排第一）",
+      "kind": "quality",
+      "unit": "分",
+      "better": "higher",
+      "value": 90.2,
+      "n": 17,
+      "params": {
+        "events": 4000
+      }
+    },
+    {
+      "id": "archive.search",
+      "title": "她翻一次原文（刚聊过一句）",
+      "kind": "speed",
+      "unit": "ms",
+      "better": "lower",
+      "n": 20,
+      "p50": 114,
+      "p95": 136,
+      "min": 63.91,
+      "params": {
+        "events": 4000,
+        "frames": 20000
+      }
+    },
+    {
+      "id": "archive.search-again",
+      "title": "紧接着再翻一次",
+      "kind": "speed",
+      "unit": "ms",
+      "better": "lower",
+      "n": 20,
+      "p50": 97.1,
+      "p95": 113,
+      "min": 45.08,
+      "params": {
+        "events": 4000,
+        "frames": 20000
+      }
+    },
+    {
+      "id": "archive.load",
+      "title": "冷读一份索引（还有一百轮没并进去）",
+      "kind": "speed",
+      "unit": "ms",
+      "better": "lower",
+      "n": 5,
+      "p50": 93.59,
+      "p95": 124,
+      "min": 93.18,
+      "params": {
+        "frames": 20000
+      }
+    },
+    {
+      "id": "archive.rebuild",
+      "title": "索引整份重建",
+      "kind": "speed",
+      "unit": "ms",
+      "better": "lower",
+      "n": 4,
+      "p50": 278,
+      "p95": 299,
+      "min": 265,
+      "params": {
+        "frames": 20000
+      }
+    },
+    {
+      "id": "archive.import",
+      "title": "把一间十轮的旧房导进来",
+      "kind": "speed",
+      "unit": "ms",
+      "better": "lower",
+      "n": 5,
+      "p50": 52.81,
+      "p95": 56.96,
+      "min": 51.07,
+      "params": {
+        "frames": 20000
+      }
+    },
+    {
+      "id": "archive.exam-short.found",
+      "title": "短语卷：前五条里有答案",
+      "kind": "quality",
+      "unit": "%",
+      "better": "higher",
+      "value": 100,
+      "n": 10,
+      "floor": 80,
+      "params": {}
+    },
+    {
+      "id": "archive.exam-short.rank",
+      "title": "短语卷：排名（100 = 答案都排第一）",
+      "kind": "quality",
+      "unit": "分",
+      "better": "higher",
+      "value": 100,
+      "n": 10,
+      "floor": 70,
+      "params": {}
+    },
+    {
+      "id": "archive.exam-short.wrong",
+      "title": "短语卷：不该翻出来的翻了出来",
+      "kind": "quality",
+      "unit": "题",
+      "better": "lower",
+      "value": 0,
+      "n": 7,
+      "floor": 0,
+      "params": {}
+    },
+    {
+      "id": "archive.exam-long.found",
+      "title": "四十三间房卷：前五条里有答案",
+      "kind": "quality",
+      "unit": "%",
+      "better": "higher",
+      "value": 99.19,
+      "n": 124,
+      "floor": 90,
+      "params": {}
+    },
+    {
+      "id": "archive.exam-long.rank",
+      "title": "四十三间房卷：排名（100 = 答案都排第一）",
+      "kind": "quality",
+      "unit": "分",
+      "better": "higher",
+      "value": 96.71,
+      "n": 124,
+      "floor": 70,
+      "params": {}
+    },
+    {
+      "id": "archive.exam-long.wrong",
+      "title": "四十三间房卷：不该翻出来的翻了出来",
+      "kind": "quality",
+      "unit": "题",
+      "better": "lower",
+      "value": 0,
+      "n": 14,
+      "floor": 0,
+      "params": {}
+    },
+    {
+      "id": "archive.buried.found",
+      "title": "同一份卷，混进不相干的对话：前五条里有答案",
+      "kind": "quality",
+      "unit": "%",
+      "better": "higher",
+      "value": 99.19,
+      "n": 124,
+      "floor": 90,
+      "params": {
+        "frames": 10000
+      }
+    },
+    {
+      "id": "archive.buried.rank",
+      "title": "同一份卷，混进不相干的对话：排名（100 = 答案都排第一）",
+      "kind": "quality",
+      "unit": "分",
+      "better": "higher",
+      "value": 96.3,
+      "n": 124,
+      "floor": 70,
+      "params": {
+        "frames": 10000
+      }
+    },
+    {
+      "id": "archive.buried.wrong",
+      "title": "同一份卷，混进不相干的对话：不该翻出来的翻了出来",
+      "kind": "quality",
+      "unit": "题",
+      "better": "lower",
+      "value": 0,
+      "n": 14,
+      "floor": 0,
+      "params": {
+        "frames": 10000
+      }
+    },
+    {
+      "id": "start.restart",
+      "title": "同一天里重启",
+      "kind": "speed",
+      "unit": "ms",
+      "better": "lower",
+      "n": 7,
+      "p50": 480,
+      "p95": 497,
+      "min": 440,
+      "params": {
+        "events": 4000,
+        "frames": 20000
+      }
+    },
+    {
+      "id": "start.next-day",
+      "title": "隔天第一次启动（要重算她是谁）",
+      "kind": "speed",
+      "unit": "ms",
+      "better": "lower",
+      "n": 7,
+      "p50": 563,
+      "p95": 583,
+      "min": 524,
+      "params": {
+        "events": 4000,
+        "frames": 20000
+      }
+    },
+    {
+      "id": "mem.idle",
+      "title": "聊了十轮之后，JS 堆里还占着的",
+      "kind": "speed",
+      "unit": "MB",
+      "better": "lower",
+      "n": 3,
+      "value": 25.05,
+      "params": {
+        "events": 4000,
+        "frames": 20000
+      }
+    },
+    {
+      "id": "mem.searched",
+      "title": "刚翻完一次原文，JS 堆里还占着的",
+      "kind": "speed",
+      "unit": "MB",
+      "better": "lower",
+      "n": 3,
+      "value": 36.02,
+      "params": {
+        "events": 4000,
+        "frames": 20000
+      }
+    },
+    {
+      "id": "mem.peak",
+      "title": "整个进程到过的最高内存（含 Node 自己）",
+      "kind": "speed",
+      "unit": "MB",
+      "better": "lower",
+      "n": 3,
+      "value": 255,
+      "params": {
+        "events": 4000,
+        "frames": 20000
+      }
+    },
+    {
+      "id": "panel.settings",
+      "title": "打开设置页首屏（刚聊过一句）",
+      "kind": "speed",
+      "unit": "ms",
+      "better": "lower",
+      "n": 5,
+      "p50": 39.27,
+      "p95": 46.94,
+      "min": 33.24,
+      "params": {
+        "events": 4000,
+        "frames": 20000
+      }
+    },
+    {
+      "id": "panel.stability",
+      "title": "设置页打开后，「稳定」要多久才算完（刚聊过一句）",
+      "kind": "speed",
+      "unit": "ms",
+      "better": "lower",
+      "n": 5,
+      "p50": 471,
+      "p95": 484,
+      "min": 463,
+      "params": {
+        "events": 4000,
+        "frames": 20000
+      }
+    },
+    {
+      "id": "panel.archive",
+      "title": "设置页里看原文档案的占用和房间（刚聊过一句）",
+      "kind": "speed",
+      "unit": "ms",
+      "better": "lower",
+      "n": 10,
+      "p50": 10.09,
+      "p95": 12.96,
+      "min": 8.74,
+      "params": {
+        "events": 4000,
+        "frames": 20000
+      }
+    },
+    {
+      "id": "panel.webui",
+      "title": "打开观测台首屏（刚聊过一句）",
+      "kind": "speed",
+      "unit": "ms",
+      "better": "lower",
+      "n": 10,
+      "p50": 37.75,
+      "p95": 56.41,
+      "min": 31.45,
+      "params": {
+        "events": 4000,
+        "frames": 20000
+      }
+    },
+    {
+      "id": "panel.map",
+      "title": "打开星图（刚聊过一句）",
+      "kind": "speed",
+      "unit": "ms",
+      "better": "lower",
+      "n": 10,
+      "p50": 50.79,
+      "p95": 61.73,
+      "min": 42.47,
+      "params": {
+        "events": 4000,
+        "frames": 20000
+      }
+    },
+    {
+      "id": "panel.map-size",
+      "title": "星图那一页有多大",
+      "kind": "speed",
+      "unit": "MB",
+      "better": "lower",
+      "n": 1,
+      "value": 1.17,
+      "params": {
+        "events": 4000,
+        "frames": 20000
+      }
+    },
+    {
+      "id": "backup.auto",
+      "title": "后台刷一次自动备份",
+      "kind": "speed",
+      "unit": "ms",
+      "better": "lower",
+      "n": 8,
+      "p50": 51.7,
+      "p95": 60.28,
+      "min": 48.59,
+      "params": {
+        "events": 4000,
+        "frames": 20000
+      }
+    },
+    {
+      "id": "backup.auto-size",
+      "title": "自动备份那份文件",
+      "kind": "speed",
+      "unit": "MB",
+      "better": "lower",
+      "n": 1,
+      "value": 1.94,
+      "params": {
+        "events": 4000,
+        "frames": 20000
+      }
+    },
+    {
+      "id": "backup.export",
+      "title": "手动导出一份完整备份",
+      "kind": "speed",
+      "unit": "ms",
+      "better": "lower",
+      "n": 5,
+      "p50": 423,
+      "p95": 447,
+      "min": 395,
+      "params": {
+        "events": 4000,
+        "frames": 20000
+      }
+    },
+    {
+      "id": "backup.export-size",
+      "title": "手动导出的那份文件",
+      "kind": "speed",
+      "unit": "MB",
+      "better": "lower",
+      "n": 1,
+      "value": 19.93,
+      "params": {
+        "events": 4000,
+        "frames": 20000
+      }
+    },
+    {
+      "id": "backup.restore",
+      "title": "从备份恢复",
+      "kind": "speed",
+      "unit": "ms",
+      "better": "lower",
+      "n": 4,
+      "p50": 133,
+      "p95": 161,
+      "min": 126,
+      "params": {
+        "events": 4000,
+        "frames": 20000
+      }
+    },
+    {
+      "id": "backup.kept",
+      "title": "导出再恢复，账本、日记、聊天原文一字不差的文件",
+      "kind": "quality",
+      "unit": "%",
+      "better": "higher",
+      "value": 100,
+      "n": 292,
+      "floor": 100,
+      "params": {
+        "events": 4000,
+        "frames": 20000
+      }
+    }
+  ]
+}

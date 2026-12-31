@@ -1,11 +1,11 @@
 // 档案库规模基准：只量，不优化。
 // 用合成帧建 1 万 / 5 万条，分别量：
 //   1. rebuildIndex（冷启动全量重建）
-//   2. loadIndex（没有 pending 的冷读；index.json 解析 + 派生表）
-//   3. searchFrames（首次查询含帧文件读取，之后走 frameCache）
+//   2. loadIndex（没有 pending 的冷读：把 index.json 整份拆开）
+//   3. searchFrames（每次都从新到旧翻一遍原文，不留在内存里）
 //   4. pending 合并（100 条，走 loadIndex 的合并路径）
 //   5. pending 压实（1100 条，超过 INDEX_PENDING_MAX 触发全量重建）
-// 每一项都单独 import 模块实例，避免进程内 indexCache 把测量吃掉。
+// 冷读都带 force：平时没变的索引留在内存里直接用（lib/archive-held.js），不带就量不到读盘。
 import fs from 'node:fs'
 import fsp from 'node:fs/promises'
 import os from 'node:os'
@@ -141,9 +141,8 @@ export async function measureIndex(root, n, iter = ITER) {
   // 重建后 pending 已清空：量“冷读一份现成索引”的底价。
   const load = []
   for (let i = 0; i < iter; i++) {
-    const fresh = await import('../lib/archive.js?load=' + n + '-' + i)
     const t = performance.now()
-    await fresh.loadIndex(root)
+    await mod.loadIndex(root, { force: true })
     load.push(performance.now() - t)
   }
   return { rebuild, load }
@@ -151,20 +150,19 @@ export async function measureIndex(root, n, iter = ITER) {
 
 /** 攒着还没并进索引的帧：少的时候合并着读，多到上限就整份压实一次。 */
 export async function measurePending(root, n, iter = ITER) {
+  const mod = await import('../lib/archive.js')
   await addPending(root, PENDING_MERGE, 100000)
   const merge = []
   for (let i = 0; i < iter; i++) {
-    const fresh = await import('../lib/archive.js?merge=' + n + '-' + i)
     const t = performance.now()
-    const idx = await fresh.loadIndex(root)
+    const idx = await mod.loadIndex(root, { force: true })
     merge.push(performance.now() - t)
     if (Number(idx.frameCount) !== n + PENDING_MERGE) throw new Error(`merge frameCount ${idx.frameCount} != ${n + PENDING_MERGE}`)
   }
 
   await addPending(root, PENDING_COMPACT, 200000)
-  const freshCompact = await import('../lib/archive.js?compact=' + n)
   const tc = performance.now()
-  const idxCompact = await freshCompact.loadIndex(root)
+  const idxCompact = await mod.loadIndex(root, { force: true })
   const compactMs = performance.now() - tc
   if (Number(idxCompact.frameCount) !== n + PENDING_MERGE + PENDING_COMPACT) {
     throw new Error(`compact frameCount ${idxCompact.frameCount} != ${n + PENDING_MERGE + PENDING_COMPACT}`)

@@ -578,6 +578,46 @@ test('导入解掉 say.js 的任务包装：只留正文，包装不污染原话
   }
 })
 
+// 书房那条会话里也有群友和来客的轮次（桥走 /say 递进来的）。包装里写明了是外人的话，
+// 导入时不能因为在书房就算成主人说的——不然「只看他说过的」会翻出别人的话。
+for (const way of ['scene', 'config']) test(`导入书房旧会话（${way}）：群友和来客的话不算主人说的，主人自己从 QQ 递来的照旧翻得到（2026-12-30）`, { skip: ZSTD_SKIP }, async () => {
+  const root = await tempRoot()
+  try {
+    const wrap = (...lines) => ['## 这次', '', ...lines, '', '只写你自己说的话——不要替对方写台词。'].join('\n')
+    const says = [
+      '榴莲：我在桌面打的',
+      wrap('## 他跟你说话了', '', '榴莲：我从 QQ 递来的', '', '先把话回给他。'),
+      wrap('## 有个不是他的人跟你说话', '', '（这是外面的人发来的私聊，不是他本人。这里的话不算"他来找过你"。）', '', '阿树说：', '榴莲：来客说的', '', '回一句给这个人。'),
+      wrap('## 群里有人说话', '', '（这是外部群聊，不是他私下跟你说话。这里的话不算"他来找过你"。）', '', '小满在群里说：', '榴莲：群友说的', '', '回一句给群里。'),
+      // 正文里自己打出这几个字的，不算外人
+      wrap('## 他跟你说话了', '', '榴莲：你看这行', '（这是外部群聊，不是我编的）', '', '先把话回给他。'),
+    ]
+    const T = 1764700000000
+    const raw = says.flatMap((text, i) => [
+      { type: 'turn/start', time: T + i * 60_000 },
+      { type: 'user/message', time: T + i * 60_000 + 1, data: { message: { source: { kind: 'user', rpcId: `say-${i}` }, content: [{ type: 'text', text }] } } },
+      { type: 'turn/end', time: T + i * 60_000 + 2 },
+    ]).map((x) => JSON.stringify(x)).join('\n') + '\n'
+    const file = join(root, 'study.zstd')
+    await fsp.writeFile(file, zstdCompressSync(Buffer.from(raw)))
+    // 一次在导入时指定这间是书房，一次开着「旧房默认书房」
+    await writeConfig(root, { archive: { enabled: true, provider: 'native', oldImportAsDesk: way === 'config' } })
+    assert.equal((await importSession(root, 'sess-study', { file, ...(way === 'config' ? {} : { scene: 'desk' }) })).imported, 5)
+    const texts = async (q) => (await searchFrames(root, { query: '榴莲', limit: 20, expand: false, ...q })).rows.map((r) => r.turns[0].text).join('\n')
+    const his = await texts({ identity: 'owner' })
+    assert.match(his, /我在桌面打的/)
+    assert.match(his, /我从 QQ 递来的/)
+    assert.match(his, /你看这行/)
+    assert.doesNotMatch(his, /来客说的|群友说的/)
+    const others = await texts({ identity: 'other' })
+    assert.match(others, /来客说的/)
+    assert.match(others, /群友说的/)
+    assert.doesNotMatch(others, /我在桌面打的|我从 QQ 递来的/)
+  } finally {
+    await fsp.rm(root, { recursive: true, force: true })
+  }
+})
+
 test('旧房默认书房：开关打开才把无来源的消息标成主人', { skip: ZSTD_SKIP }, async () => {
   const root = await tempRoot()
   try {

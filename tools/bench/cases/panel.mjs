@@ -26,7 +26,8 @@ export default async function run({ events, frames, reps, home }) {
   }
 
   // 设置页回了话，「稳定」那一项还要在后台线程里算一阵。放最后量，每次都等它算完，
-  // 不然下一次、下一页都是在跟上一次抢 CPU。等的这段也记下来：他看见的「正在量」就是这么久。
+  // 不然下一次、下一页都是在跟上一次抢 CPU。等的这段也记下来：重启后头一次打开时，
+  // 「正在量」就显示这么久；之后刚聊过一句再打开，页面先给上次的数，这是它跟上来要的时间。
   const stable = []
   const settled = async () => {
     const from = performance.now()
@@ -47,7 +48,7 @@ export default async function run({ events, frames, reps, home }) {
   const params = { events, frames }
   return [
     speed('panel.settings', '打开设置页首屏（刚聊过一句）', times.settings, params),
-    speed('panel.stability', '设置页打开后，「稳定」那一行还要显示多久「正在量」', stable, params),
+    speed('panel.stability', '设置页打开后，「稳定」要多久才算完（刚聊过一句）', stable, params),
     speed('panel.archive', '设置页里看原文档案的占用和房间（刚聊过一句）', times.archive, params),
     speed('panel.webui', '打开观测台首屏（刚聊过一句）', times.webui, params),
     speed('panel.map', '打开星图（刚聊过一句）', times.map, params),
