@@ -45,7 +45,7 @@ import {
   WAKE_ORDER,
   WAKE_SECTION,
   attachAssembleFix,
-  attachForeignMemoryFilter,
+  attachPreStepFilter,
   clockLine,
   attachIdentity,
   detachOutside,
@@ -1743,7 +1743,7 @@ test('quietForeignMemory：默认关，config 里打开才算（2026-11-14，用
   assert.equal(quietForeignMemory(root), false, '关掉之后立刻按关走')
 })
 
-test('attachForeignMemoryFilter：摘掉她房间里的 auto-memory pre-step 消息（2026-12-31，用户 m00398）', async (t) => {
+test('attachPreStepFilter：摘掉她房间里的 auto-memory pre-step 消息（2026-12-31，用户 m00398）', async (t) => {
   resetIdentityCache()
   resetHerSessions()
   const root = tmp(t)
@@ -1769,7 +1769,7 @@ test('attachForeignMemoryFilter：摘掉她房间里的 auto-memory pre-step 消
     },
   }
   const logs = []
-  const off = attachForeignMemoryFilter(agent, { root, herDir, log: (line) => logs.push(String(line)) })
+  const off = attachPreStepFilter(agent, { root, herDir, log: (line) => logs.push(String(line)) })
   assert.equal(typeof off, 'function', '必须返回卸载函数')
   assert.equal(opts?.prepend, true, '排最外层先跑，等下游把注入消息加上后再摘')
 
@@ -1804,7 +1804,7 @@ test('attachForeignMemoryFilter：摘掉她房间里的 auto-memory pre-step 消
     session: { header: { id: 'session-owner-work' } },
     ctx: { on: (_evt, fn) => { otherHandler = fn; return () => {} } },
   }
-  attachForeignMemoryFilter(otherAgent, { root, herDir })
+  attachPreStepFilter(otherAgent, { root, herDir })
   const other = await otherHandler({}, async () => ({ kind: 'enter', messages: [human, notice] }))
   assert.deepEqual(other.messages.map((m) => m.id), ['m-human', 'm-notice'])
 
@@ -1812,11 +1812,85 @@ test('attachForeignMemoryFilter：摘掉她房间里的 auto-memory pre-step 消
   assert.equal(offCalls, 1, '卸载函数要转发给宿主')
 })
 
-test('attachForeignMemoryFilter：老宿主没有 ctx.on 时返回 undefined，不抛', () => {
-  assert.equal(attachForeignMemoryFilter({ ctx: {} }), undefined)
-  assert.equal(attachForeignMemoryFilter({}), undefined)
-  assert.equal(attachForeignMemoryFilter(undefined), undefined)
-  assert.equal(attachForeignMemoryFilter({ ctx: { on: () => { throw new Error('unsupported') } } }), undefined)
+test('attachPreStepFilter：老宿主没有 ctx.on 时返回 undefined，不抛', () => {
+  assert.equal(attachPreStepFilter({ ctx: {} }), undefined)
+  assert.equal(attachPreStepFilter({}), undefined)
+  assert.equal(attachPreStepFilter(undefined), undefined)
+  assert.equal(attachPreStepFilter({ ctx: { on: () => { throw new Error('unsupported') } } }), undefined)
+})
+
+test('attachPreStepFilter：requiresTools 缺她此刻可见的工具时默认摘掉整条（2026-12-31，用户 m00738）', async (t) => {
+  resetIdentityCache()
+  resetHerSessions()
+  const root = tmp(t)
+  const herDir = join(root, 'home')
+  fs.mkdirSync(herDir, { recursive: true })
+  fs.writeFileSync(join(root, 'home.json'), JSON.stringify({ sessionId: 'session-tools-home' }), 'utf8')
+  rememberHerSession('session-tools-home', herDir)
+
+  let handler = null
+  const agent = {
+    session: { header: { id: 'session-tools-home', cwd: herDir } },
+    ctx: {
+      tools: { view: () => ({ visible: new Map([['read', {}], ['her_recall', {}]]) }) },
+      on: (_evt, fn) => { handler = fn; return () => {} },
+    },
+  }
+  attachPreStepFilter(agent, { root, herDir })
+
+  const human = { id: 'm-human', role: 'user', source: { kind: 'user' }, content: [{ type: 'text', text: '在吗' }] }
+  const missing = {
+    id: 'm-needs-reflect', role: 'user',
+    source: { kind: 'auto-memory', plugin: 'auto-memory', requiresTools: ['memory_reflect'] },
+    content: [{ type: 'text', text: '[昨日反思 — 待生成] 生成后必须调用 memory_reflect 保存落盘。' }],
+  }
+  const partial = {
+    id: 'm-needs-two', role: 'user',
+    source: { kind: 'other-plugin', requiresTools: ['her_recall', 'memory_note'] },
+    content: [{ type: 'text', text: '缺一个也要摘' }],
+  }
+  const present = {
+    id: 'm-has-tools', role: 'user',
+    source: { kind: 'other-plugin', requiresTools: ['her_recall'] },
+    content: [{ type: 'text', text: '有工具就留' }],
+  }
+  const decision = { kind: 'enter', messages: [human, missing, partial, present] }
+  const out = await handler({}, async () => decision)
+  assert.deepEqual(out.messages.map((m) => m.id), ['m-human', 'm-has-tools'], '未开 quietForeignMemory 也按声明的工具默认过滤')
+  assert.equal(decision.messages.length, 4, '不改下游给的原对象')
+
+  // 工具补齐后全部放行
+  agent.ctx.tools.view = () => ({ visible: new Map([['read', {}], ['her_recall', {}], ['memory_reflect', {}], ['memory_note', {}]]) })
+  const all = await handler({}, async () => decision)
+  assert.deepEqual(all.messages.map((m) => m.id), ['m-human', 'm-needs-reflect', 'm-needs-two', 'm-has-tools'])
+
+  // 形状不对 / 空数组 / 未声明：按没声明放行
+  const bad = [
+    { ...missing, id: 'm-bad-shape', source: { kind: 'other', requiresTools: ['memory_reflect', 42] } },
+    { ...missing, id: 'm-bad-empty-item', source: { kind: 'other', requiresTools: [''] } },
+    { ...missing, id: 'm-empty', source: { kind: 'other', requiresTools: [] } },
+    { ...missing, id: 'm-no-field', source: { kind: 'other' } },
+  ]
+  const loose = await handler({}, async () => ({ kind: 'enter', messages: [human, ...bad] }))
+  assert.deepEqual(loose.messages.map((m) => m.id), ['m-human', 'm-bad-shape', 'm-bad-empty-item', 'm-empty', 'm-no-field'])
+
+  // 读不到她此刻的工具表：保守放行
+  agent.ctx.tools.view = () => ({ visible: new Map() })
+  const unknownView = await handler({}, async () => ({ kind: 'enter', messages: [human, missing] }))
+  assert.deepEqual(unknownView.messages.map((m) => m.id), ['m-human', 'm-needs-reflect'])
+
+  // 不是她的会话：不按 requiresTools 摘
+  let otherHandler = null
+  const otherAgent = {
+    session: { header: { id: 'session-owner-tools' } },
+    ctx: {
+      tools: { view: () => ({ visible: new Map([['read', {}]]) }) },
+      on: (_evt, fn) => { otherHandler = fn; return () => {} },
+    },
+  }
+  attachPreStepFilter(otherAgent, { root, herDir })
+  const other = await otherHandler({}, async () => ({ kind: 'enter', messages: [human, missing] }))
+  assert.deepEqual(other.messages.map((m) => m.id), ['m-human', 'm-needs-reflect'])
 })
 
 test('reorderForHer：开了 quietForeign，别人的记忆段和 <memory_system> 都不再递给她', () => {
