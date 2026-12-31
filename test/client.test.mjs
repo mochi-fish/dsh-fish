@@ -116,12 +116,15 @@ test('观测站入口是可聚焦卡片，沿用同源路径并在应用内打�
 
 test('观测站关着时不摆入口（默认关，2026-12-04）', async () => {
   // 关着时后端连 /dsh-fish-webui 都不注册；摆一个点开 404 的按钮比没有更糟。
-  for (const state of [stateWith(), stateWith({ webui: { enabled: false } })]) {
+  // 刚在 config.json 里打开、还没重启也一样没注册：不摆入口，改说要重启（2026-12-31）。
+  const unready = stateWith({ webui: { enabled: true, ready: false } })
+  for (const state of [stateWith(), stateWith({ webui: { enabled: false, ready: false } }), unready]) {
     const { exports } = await loadClient({ react: fakeReact({ 0: state }) })
     const page = exports.FishSection()
     const collect = (node) => [...(node?.props?.className === 'webui-entry' ? [node] : []),
       ...(node?.children ?? []).flatMap(collect)]
     assert.deepEqual(collect(page), [], '/state 没开 webui（或缺这一项）就不该有入口')
+    assert.equal(textOf(page).some((text) => text.includes('重启 DSH 以后这里会出现入口')), state === unready)
   }
 })
 
@@ -257,10 +260,12 @@ test('apply 先只登记旧设置页和压力胶囊；侧栏控制台等点了�
   const tree = settings.Component({})
   assert.equal(tree.type, exports.FishSection, '旧设置页还是原来的页面组件')
   assert.equal(typeof tree.props.openConsole, 'function')
-  tree.props.openConsole()
+  // 设置是盖在最上面的一扇窗：不关掉的话，控制台开在它背后，看着像按钮坏了（2026-12-30 群友反馈）。
+  // 先开后关，顺序反了的话，没开成时人会对着空页面。
+  settings.Component({ close: () => { selected.push('关设置窗') } }).props.openConsole()
   assert.deepEqual(registered.map((item) => item.meta.name).sort(),
     ['conversation.chat.user.before', 'conversation.session.header.actions', 'main', 'plugins.bundle.config', 'settings.section', 'sidebar.panellist', 'sidebar.panellist.trailing'])
-  assert.deepEqual(selected, ['mochi-fish'], '点开后停在侧栏控制台这一页')
+  assert.deepEqual(selected, ['mochi-fish', '关设置窗'], '点开后停在侧栏控制台这一页，设置窗也关上')
   disposers.forEach((off) => off?.())
   assert.equal(sectionsBefore.has('fish'), false, '插件停了，控制台里不能留着它的页')
 })
@@ -417,6 +422,10 @@ test('控制台总览：等你答的、出了岔子的都列出来，点了到�
   assert.equal(quiet.text, '醒着，没事做')
   assert.equal(quiet.tone, 'good')
   assert.deepEqual(quiet.todo, [])
+  // 观测站的按钮和状态页那张卡同一个条件：打开了、这次启动也挂上了才给
+  const acts = (webui) => section.sum({ data: { status, state: stateWith({ webui }), asks: null }, error: '' }).acts.map((a) => a.text)
+  assert.ok(acts({ enabled: true, ready: true }).includes('打开观测站'))
+  assert.ok(!acts({ enabled: true, ready: false }).includes('打开观测站'))
   assert.deepEqual(quiet.facts.map(([k]) => k), ['已成长', '阶段', '记录'])
 
   const busy = section.sum({

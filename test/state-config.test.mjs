@@ -48,18 +48,23 @@ function fakeObserveCtx() {
   return { ctx, routes }
 }
 
-async function stateOf(root) {
+/** 启动一次，返回一个能反复读 /state 的函数 */
+function started(root) {
   const { ctx, routes } = fakeObserveCtx()
   registerObserve(ctx, { root, version: '0.0.0-test', tenancy: { tenant: { ok: true, instanceId: 'me' } } })
   const route = routes.find((r) => String(r.path || '').endsWith('/state'))
   assert.ok(route, '必须有 /state 路由')
-  let status = 0
-  let body = ''
-  const res = { writeHead: (s) => { status = s }, setHeader: () => {}, end: (s) => { body = String(s ?? '') } }
-  await route.handler({ method: 'GET', url: route.path, headers: {} }, res)
-  assert.equal(status, 200, `/state 要 200，实际 ${status}`)
-  return JSON.parse(body)
+  return async () => {
+    let status = 0
+    let body = ''
+    const res = { writeHead: (s) => { status = s }, setHeader: () => {}, end: (s) => { body = String(s ?? '') } }
+    await route.handler({ method: 'GET', url: route.path, headers: {} }, res)
+    assert.equal(status, 200, `/state 要 200，实际 ${status}`)
+    return { state: JSON.parse(body), webuiRoute: routes.some((r) => r.path === '/dsh-fish-webui') }
+  }
 }
+
+const stateOf = async (root) => (await started(root)()).state
 
 async function eventPage(root, query = '') {
   const handler = buildStateRoutes({ root, deps: {} }).find(([route]) => route === '/events')[1]
@@ -139,6 +144,17 @@ test('设置页的 config：盘上存成什么，/state 就说什么', async () 
     assert.deepEqual(c.cue, { enabled: false, judge: true, flash: false, material: true, withExternalMemory: false })
     assert.equal(c.memory?.selfWake, false)
     assert.equal(c.memory?.echo, false)
+
+    // 观测站还要多说一样：这次启动真把路由挂上没有。改完开关要重启才挂，
+    // 只报盘上的 enabled，界面会先摆出一个点开是空白的入口（2026-12-31）。
+    const read = started(root)
+    const off = await read()
+    assert.deepEqual([off.state.webui, off.webuiRoute], [{ enabled: false, ready: false }, false])
+    await writeConfig({ webui: { enabled: true } }, root)
+    const unready = await read()
+    assert.deepEqual([unready.state.webui, unready.webuiRoute], [{ enabled: true, ready: false }, false], '没重启就还没挂')
+    const restarted = await started(root)()
+    assert.deepEqual([restarted.state.webui, restarted.webuiRoute], [{ enabled: true, ready: true }, true])
   })
 })
 

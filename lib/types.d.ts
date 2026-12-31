@@ -468,6 +468,8 @@ export interface ObserveEnv {
   replyRestore: (res: HttpResponse, r: any) => void
   awayFromBeat: <T>(fn: () => Promise<T> | T) => Promise<T> | T
   reclaimTenant: () => Promise<void>
+  /** 观测站的路由这次启动挂上了没有；等读完配置才有答案 */
+  webuiReady?: () => Promise<boolean>
 }
 
 export interface ObserveStatusPayload {
@@ -539,7 +541,7 @@ export interface ObserveStatePayload {
   pending: { id: string; rule?: string; title: string; text: string; day: number | null } | null
   grants: any
   /** 观测站（lib/webui/）开着没有：false 时连 /dsh-fish-webui 都不会注册（2026-12-04）。 */
-  webui: { enabled: boolean }
+  webui: { enabled: boolean; ready: boolean }
   config: {
     window: TimeWindow
     windows: TimeWindow[]
