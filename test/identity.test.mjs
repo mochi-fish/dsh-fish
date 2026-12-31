@@ -45,6 +45,7 @@ import {
   WAKE_ORDER,
   WAKE_SECTION,
   attachAssembleFix,
+  attachForeignMemoryFilter,
   clockLine,
   attachIdentity,
   detachOutside,
@@ -1407,7 +1408,7 @@ test('attachIdentity 顺手挂上组装钩子与正文清洗钩子，且拆卸�
     assert.deepEqual(calls.filter((c) => c.name === name).map((c) => c.text), [''], name)
   }
   // 组装钩子（0.8.5 摘 persona-prefix）、正文清洗钩子（0.9.8 llm/stream）、空正文重试（1.0.2，新旧宿主的事件名各挂一个）
-  assert.deepEqual(hooks.map((h) => h.evt), ['system-prompt/assemble', 'llm/stream', 'agent/request-error', 'agent/request-finish'])
+  assert.deepEqual(hooks.map((h) => h.evt), ['system-prompt/assemble', 'agent/pre-step', 'llm/stream', 'agent/request-error', 'agent/request-finish'])
   for (const h of hooks) assert.equal(h.o?.prepend, true, '钩子都要排最外层')
   // mountedCount 只数段与守卫；钩子单独记，但回家时必须一起拆
   assert.equal(mountedCount(agent), 11)
@@ -1740,6 +1741,82 @@ test('quietForeignMemory：默认关，config 里打开才算（2026-11-14，用
   const later2 = new Date(Date.now() + 10000)
   fs.utimesSync(cfg, later2, later2)
   assert.equal(quietForeignMemory(root), false, '关掉之后立刻按关走')
+})
+
+test('attachForeignMemoryFilter：摘掉她房间里的 auto-memory pre-step 消息（2026-12-31，用户 m00398）', async (t) => {
+  resetIdentityCache()
+  resetHerSessions()
+  const root = tmp(t)
+  const herDir = join(root, 'home')
+  fs.mkdirSync(herDir, { recursive: true })
+  fs.writeFileSync(join(root, 'home.json'), JSON.stringify({ sessionId: 'session-quiet-home' }), 'utf8')
+  rememberHerSession('session-quiet-home', herDir)
+  const cfg = paths(root).config
+  fs.writeFileSync(cfg, JSON.stringify({ prompt: { quietForeignMemory: true } }), 'utf8')
+
+  let handler = null
+  let opts = null
+  let offCalls = 0
+  const agent = {
+    session: { header: { id: 'session-quiet-home', cwd: herDir } },
+    ctx: {
+      on: (evt, fn, o) => {
+        assert.equal(evt, 'agent/pre-step')
+        handler = fn
+        opts = o
+        return () => { offCalls++ }
+      },
+    },
+  }
+  const logs = []
+  const off = attachForeignMemoryFilter(agent, { root, herDir, log: (line) => logs.push(String(line)) })
+  assert.equal(typeof off, 'function', '必须返回卸载函数')
+  assert.equal(opts?.prepend, true, '排最外层先跑，等下游把注入消息加上后再摘')
+
+  const human = { id: 'm-human', role: 'user', source: { kind: 'user' }, content: [{ type: 'text', text: '在吗' }] }
+  const fishMemory = { id: 'm-fish', role: 'user', source: { kind: 'plugin:dsh-fish-memory', form: 'memory-recall' }, content: [{ type: 'text', text: '她的日常记忆' }] }
+  const notice = {
+    id: 'm-notice', role: 'user',
+    source: { kind: 'auto-memory', plugin: 'auto-memory', channel: 'dsh:auto-memory-notice-pre', form: 'notice', summary: 'Auto memory reminder' },
+    content: [{ type: 'text', text: '<system-reminder>\n[昨日反思 — 待生成]\n生成后必须调用 memory_reflect(date="x", text="完整反思内容")保存落盘。\n</system-reminder>' }],
+  }
+  const recallTail = {
+    id: 'm-tail', role: 'user',
+    source: { kind: 'auto-memory', plugin: 'auto-memory', channel: 'dsh:m6-reference-tail-pre', form: 'snapshot' },
+    content: [{ type: 'text', text: '<system-reminder>记忆尾注</system-reminder>' }],
+  }
+  const decision = { kind: 'enter', messages: [human, notice, recallTail, fishMemory] }
+  const out = await handler({}, async () => decision)
+  assert.deepEqual(out.messages.map((m) => m.id), ['m-human', 'm-fish'], '只摘 auto-memory 的注入，不动人的话和鱼自己的记忆')
+  assert.equal(decision.messages.length, 4, '不改下游给的原对象')
+  assert.ok(!out.messages.some((m) => m.id === 'm-notice'))
+  assert.ok(logs.some((line) => line.includes('摘了 2 条')), logs.join(' | '))
+
+  // 关闭开关后原样保留
+  fs.writeFileSync(cfg, JSON.stringify({ prompt: { quietForeignMemory: false } }), 'utf8')
+  const kept = await handler({}, async () => ({ kind: 'enter', messages: [human, notice] }))
+  assert.deepEqual(kept.messages.map((m) => m.id), ['m-human', 'm-notice'])
+
+  // 不是她的会话：开关开着也不碰
+  fs.writeFileSync(cfg, JSON.stringify({ prompt: { quietForeignMemory: true } }), 'utf8')
+  let otherHandler = null
+  const otherAgent = {
+    session: { header: { id: 'session-owner-work' } },
+    ctx: { on: (_evt, fn) => { otherHandler = fn; return () => {} } },
+  }
+  attachForeignMemoryFilter(otherAgent, { root, herDir })
+  const other = await otherHandler({}, async () => ({ kind: 'enter', messages: [human, notice] }))
+  assert.deepEqual(other.messages.map((m) => m.id), ['m-human', 'm-notice'])
+
+  off()
+  assert.equal(offCalls, 1, '卸载函数要转发给宿主')
+})
+
+test('attachForeignMemoryFilter：老宿主没有 ctx.on 时返回 undefined，不抛', () => {
+  assert.equal(attachForeignMemoryFilter({ ctx: {} }), undefined)
+  assert.equal(attachForeignMemoryFilter({}), undefined)
+  assert.equal(attachForeignMemoryFilter(undefined), undefined)
+  assert.equal(attachForeignMemoryFilter({ ctx: { on: () => { throw new Error('unsupported') } } }), undefined)
 })
 
 test('reorderForHer：开了 quietForeign，别人的记忆段和 <memory_system> 都不再递给她', () => {
