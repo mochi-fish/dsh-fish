@@ -247,6 +247,11 @@ test('源码守门：证书校验默认就开，CA 只是追加项', async () =>
     /if \(https\) \{\s*netArgs\.push\('-tls_verify', '1'\)\s*if \(caFile\) netArgs\.push\('-ca_file', caFile\)/,
     'https 默认开校验；给了 caFile 再追加 -ca_file',
   )
+  assert.match(
+    src,
+    /looseArgs\.push\('-tls_verify', '0'\)/,
+    '退回不校验必须显式关掉校验（新版 ffmpeg 默认也会校验证书）',
+  )
 })
 
 test('grabFrames：帧与拼图都从 stdout 拿，mp4 在本地也能跑通（不写盘给子进程）', async (t) => {
@@ -652,24 +657,32 @@ test('grabFrames：认准一条之后不再换；「打开了但不是视频」�
 
 test('grabFrames：证书对不上先换镜像（校验照开），条条都对不上才退回不校验（issue #228）', async (t) => {
   const root = await tmpRoot(t)
+  const verifies = (args) => {
+    const i = args.indexOf('-tls_verify')
+    return i >= 0 && args[i + 1] !== '0'
+  }
   try {
     // 只有主地址证书不对：换到下一条，校验一直开着，不退回不校验
     const f = fakeFfmpeg({ [H_AKAM]: 'tls' })
     const r = await grabFrames({ bvid: BVID, root, client: mirrorClient([M_AKAM, M_COS]), ffmpeg: f.ff, now: f.now, frames: 2 })
     assert.equal(r.ok, true, r.why)
     assert.deepEqual(f.calls.map((c) => c.host), [H_AKAM, H_COS, H_COS])
-    for (const c of f.calls) assert.ok(c.args.includes('-tls_verify'), '换镜像时证书校验照开')
+    for (const c of f.calls) assert.ok(verifies(c.args), '换镜像时证书校验照开')
     const log1 = await readFile(join(await mediaDir(root), 'ffmpeg.log'), 'utf8')
     assert.doesNotMatch(log1, /退回不校验/)
 
     // 条条都对不上（这台机器没有系统证书库）：退回一遍不校验，从主地址重新试
-    const strictOnly = (_n, args) => (args.includes('-tls_verify') ? 'tls' : 'ok')
+    const strictOnly = (_n, args) => (verifies(args) ? 'tls' : 'ok')
     const g = fakeFfmpeg({ [H_AKAM]: strictOnly, [H_COS]: strictOnly })
     const loose = await grabFrames({ bvid: BVID, root, client: mirrorClient([M_AKAM, M_COS]), ffmpeg: g.ff, now: g.now, frames: 2 })
     assert.equal(loose.ok, true, loose.why)
-    const looseCalls = g.calls.filter((c) => !c.args.includes('-tls_verify'))
+    const looseCalls = g.calls.filter((c) => !verifies(c.args))
     assert.deepEqual(looseCalls.map((c) => c.host), [H_AKAM, H_AKAM], '不校验那一遍从主地址开始')
-    for (const c of looseCalls) assert.equal(c.args[c.args.indexOf('-headers') + 1], headersFor(BVID), '不校验时也只带这一份头')
+    for (const c of looseCalls) {
+      const i = c.args.indexOf('-tls_verify')
+      assert.equal(c.args[i + 1], '0', '不校验那一遍要显式传 -tls_verify 0')
+      assert.equal(c.args[c.args.indexOf('-headers') + 1], headersFor(BVID), '不校验时也只带这一份头')
+    }
     const log2 = await readFile(join(await mediaDir(root), 'ffmpeg.log'), 'utf8')
     assert.match(log2, /证书校验失败，退回不校验/)
     assert.doesNotMatch(log2, /upsig|SIGFAKE|https?:\/\//)
