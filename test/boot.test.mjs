@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { mkdtemp, rm, stat, readdir, readFile, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, rm, stat, readdir, readFile, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
@@ -82,6 +82,7 @@ function fakeCtx({ allow = true, promptImpl } = {}) {
     },
     logger: { info() {}, warn() {}, error() {} },
     on() {},
+    provide(name, service) { ctx[name] = service },
     get(key) { return ctx[key] },
   }
   return { ctx, tools, routes, prompts, sessions, creates }
@@ -154,8 +155,11 @@ test('插件停用时收得干净：宿主只认 ctx.effect，定时器要停，
   })
 })
 
-test('重启后第一轮前就恢复提示去重、材料冷却和当天次数', async () => {
+test('重启后第一轮前就恢复会话归属、提示去重、材料冷却和当天次数', async () => {
   await withRoot(async (root) => {
+    await writeFile(join(root, 'home.json'), JSON.stringify({ sessionId: 'session-main', rotatedFrom: 'session-previous' }))
+    await writeFile(join(root, 'channels.json'), JSON.stringify([{ key: 'demo', sessionId: 'session-room' }]))
+    await writeFile(join(root, 'bridge.json'), JSON.stringify({ sessions: { linked: { via: 'claim' }, released: { releasedAt: 1 } } }))
     const now = new Date()
     await markShown({ root, text: '纸船漂到桥下' })
     await appendEvent({ type: 'meta', text: `cmatch:${now.toISOString()} loop1 material1` }, { source: 'system' }, root)
@@ -164,7 +168,14 @@ test('重启后第一轮前就恢复提示去重、材料冷却和当天次数',
     const { ctx, routes } = fakeCtx()
     const h = track(apply(ctx, { root }))
     try {
+      const identity = ctx.get('fishSessionIdentity')
+      assert.equal(identity.isCompanionSession('session-main'), undefined, '读回台账前不能误判为普通会话')
       assert.ok(await waitFor(() => routes.length > 0))
+      for (const sid of ['main', 'session-previous', 'session-room', 'session-linked']) {
+        assert.equal(identity.isCompanionSession(sid), true, sid)
+      }
+      assert.equal(identity.isCompanionSession('session-released'), false)
+      assert.equal(identity.isCompanionSession('session-ordinary'), false)
       assert.equal(recentlyShown('纸船漂到桥下', Date.now(), root), true)
       assert.ok(blockedCached(root).has('loop1\u0000material1'))
       assert.equal(shownToday(Date.now(), root), dateKey(now) === dateKey(new Date()) ? 1 : 0)
@@ -174,6 +185,17 @@ test('重启后第一轮前就恢复提示去重、材料冷却和当天次数',
       resetMatchState()
     }
   })
+  for (const [file, content] of [['home.json', '{'], ['channels.json', '{}'], ['bridge.json', '{'], ['bridge.json', null], [null]]) {
+    await withRoot(async (root) => {
+      if (content === null) await mkdir(join(root, file)) // 路径存在，但不能当文件读
+      else if (file) await writeFile(join(root, file), content)
+      const { ctx, routes } = fakeCtx()
+      track(apply(ctx, { root }))
+      assert.ok(await waitFor(() => routes.length > 0))
+      assert.equal(ctx.get('fishSessionIdentity').isCompanionSession('session-unknown'), file ? undefined : false,
+        file ? `${file} 损坏时不能把未认出的会话当普通会话` : '新家没有台账是正常情况')
+    })
+  }
 })
 
 test('首次启动会播种，且只播一次', async () => {
