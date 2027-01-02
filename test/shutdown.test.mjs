@@ -88,13 +88,16 @@ test('收尾：认领途中收尾：cleanup 的 Promise 落定时认领已放开
 test('收尾：只收一次：工具的 disposer 不跑第二遍', async () => {
   await withRoot(async (root) => {
     const f = fakeCtx()
-    apply(f.ctx, { root })
+    const cleanup = apply(f.ctx, { root })
     for (let i = 0; i < 300 && f.routes.length === 0; i++) await sleep(10)
     const n = f.tools.size
     assert.ok(n > 0)
     await f.cleanups[0]()
     const once = f.toolOffs
     assert.ok(once > 0)
+    // 新版 Cordis 会把 apply 的返回值也当作清理函数。
+    await cleanup()
+    await cleanup.dispose()
     await f.cleanups[0]()
     assert.equal(f.toolOffs, once)
   })
