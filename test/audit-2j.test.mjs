@@ -14,8 +14,10 @@ import { picked } from '../lib/askinchat.js'
 import { makeAppointment, markNotified, moveAppointment, readAppointments, writeAppointments } from '../lib/appoint.js'
 import { leaveLetter } from '../lib/letter.js'
 import { normalizeConfig, inWindow, dateKey, wakeDayKey, wakeDayEnd, minutesToWindowEnd, wallTime } from '../lib/settings.js'
-import { shouldLogSkip, wakeTimeLine, ensureSchedule } from '../lib/scheduler.js'
-import { readEvents } from '../lib/store.js'
+import { shouldLogSkip, wakeTimeLine, ensureSchedule, quietBrowse, lookBeforeWake } from '../lib/scheduler.js'
+import { readEvents, writeConfig, paths } from '../lib/store.js'
+import { postComment, postReply } from '../lib/comment.js'
+import { runChecks } from '../lib/selfcheck.js'
 
 async function withRoot(t) {
   const root = await mkdtemp(join(tmpdir(), 'fish-2j-'))
@@ -111,4 +113,59 @@ test('审计 G30-01：跳过日志的整点键与叫醒落点用配置时区', a
   const sched = await ensureSchedule(root, cfg, [], '2026-12-18', now)
   assert.ok(sched.at >= Date.parse('2026-12-18T12:00:00.000Z'), '不早于上海 20:00')
   assert.ok(sched.at <= Date.parse('2026-12-18T18:00:00.000Z'), '不晚于上海次日 02:00')
+})
+
+// 2027-01-02 用户截图反馈：宿主进程是 UTC、chat.timezone 设了上海时，
+// 评论/上网/自检的时段都要按配置时区判，不能只因调用点只传了 window 就退回进程时区。
+test('时区：评论时段按 chat.timezone 判（2027-01-02）', async (t) => {
+  // 北京 21:55，对应 UTC 13:55；19:00–07:00 只在配置时区下算「在说话时段」。
+  t.mock.timers.enable({ apis: ['Date'], now: new Date('2026-12-18T13:55:00Z') })
+  t.after(() => t.mock.timers.reset())
+  const root = await withRoot(t)
+  await mkdir(paths(root).root, { recursive: true })
+  await writeConfig(normalizeConfig({
+    chat: { timezone: SH_TZ },
+    comment: { enabled: true, perDay: 1, replyPerDay: 1, replyToReplies: true, window: ['19:00', '07:00'] },
+  }), root)
+
+  const c = await postComment({ root, bvid: 'BV1', text: '你好' })
+  assert.equal(c.ok, false)
+  assert.doesNotMatch(c.why, /说话的时候/, '北京 21:55 不该被 UTC 钟面挡在评论时段外')
+  assert.match(c.why, /没看/)
+
+  const r = await postReply({ root, bvid: 'BV1', parentRpid: 1, text: '你好' })
+  assert.equal(r.ok, false)
+  assert.doesNotMatch(r.why, /说话的时候/)
+})
+
+test('时区：上网时段用 chat.timezone，不退回宿主进程时区（2027-01-02）', async (t) => {
+  const root = await withRoot(t)
+  const now = new Date('2026-12-18T13:55:00Z') // 上海 21:55
+  const cfg = normalizeConfig({
+    chat: { timezone: SH_TZ },
+    browse: { enabled: true, perDay: 1, topN: 1, deepRead: 0, danmaku: 0, voices: false, window: ['19:00', '07:00'] },
+  })
+  const calls = []
+  const client = new Proxy({}, {
+    get: (_t, k) => (...a) => { calls.push(String(k)); return { ok: false, note: 'stub' } },
+  })
+  const q = await quietBrowse(root, { name: '测试' }, cfg, '2026-12-18', { client, now })
+  assert.doesNotMatch(String(q.note), /上网时段/)
+  const out = await lookBeforeWake(root, { name: '测试' }, cfg, '2026-12-18', { client, now, events: [] }, () => {})
+  assert.ok(calls.length > 0, '上海 21:55 已经在上网时段内，应继续去取数')
+  assert.equal(typeof out.text, 'string')
+})
+
+test('时区：自检的「现在在不在醒来时段里」按 chat.timezone 判（2027-01-02）', async (t) => {
+  const root = await withRoot(t)
+  const r = await runChecks({
+    root,
+    config: normalizeConfig({ window: ['19:00', '07:00'], chat: { timezone: SH_TZ } }),
+    now: new Date('2026-12-18T13:55:00Z'),
+    net: false,
+  })
+  const item = r.items.find((it) => it.id === 'window')
+  assert.ok(item)
+  assert.match(item.detail, /现在在里面/)
+  assert.match(item.detail, /2026-12-18/)
 })
