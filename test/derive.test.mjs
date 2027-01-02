@@ -837,7 +837,8 @@ test('判断计数按原话去重：同一句话说三遍只算一条（issue #8
   const same = '我不喜欢被催。'
   const events = [1, 2, 3].map((i) => ev(`ev_s${i}`, 'utterance', i, same))
   events.push(ev('ev_other', 'utterance', 4, '我喜欢夜里干活。'))
-  const m = deriveSelf(events, { now: T0 + 3 * DAY_MS })
+  // 2027-01-02：fixture 从 2026-10-01 起算，不传 now 会在 90 天后被固化过期窗判掉。
+  const m = deriveSelf(events, { now: T0 + 5 * DAY_MS })
   assert.equal(m.beliefCount, 2, '三遍那句 + 另一句 = 两条原话')
   assert.equal(m.solidTotal, 1, '三遍那句够格固化，但还是一句话')
   assert.equal(m.solid.length, 1, '摆出来的列表里也只有一条')

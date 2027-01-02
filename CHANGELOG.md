@@ -2,6 +2,10 @@
 
 这里只放近期面向使用者的摘要。逐版说明见 [发布记录索引](https://github.com/mochi-fish/dsh-fish/blob/main/docs/releases/README.md)，完整历史与迁移细节见 [历史变更记录](https://github.com/mochi-fish/dsh-fish/blob/main/docs/releases/CHANGELOG.md)。历史记录里的日期、测试数量与性能数据属于当时版本，不代表当前验证结果。
 
+## 未发布
+
+- **进程跑在 UTC 时，评论和上网的时段也按你设的时区算了。** 以前配置里写了 `chat.timezone`（比如 Asia/Shanghai），评论能不能发、自动刷 B 站和自检里的「现在在不在时段里」却仍按服务器进程的钟面判断，北京时间晚上会被当成下午拦掉。现在都跟着配置时区走。
+
 ## 1.4.7 — 2026-12-31
 
 - **设置页、侧栏控制台和观测台换了新样子。** 设置页按 DSH 的样子重画，十页一页不少，旧入口还在；页顶点「打开侧栏控制台」后本机会记住，侧栏底部可切换界面大小：紧凑 / 标准 / 大；她有请求等你答、会话被收起来、升级没装进去时，侧栏那一行会显示个数。观测站入口会先提示要重启 DSH，不再点开一片空白。插件页也多了 fish-live、fish-skills、fish-telegram 推荐。
